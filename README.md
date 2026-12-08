@@ -15,3 +15,7 @@ Infrastructure control plane for **Dvir OS**. Dvir Core inventories devices, sof
 See [requirements](docs/PRODUCT_REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [roadmap](docs/ROADMAP.md), and [decisions](docs/adr/0001-scope-and-boundaries.md).
 
 This repository is a proposed infrastructure companion to [Dvir OS](https://github.com/MeiRR17/dvir-os), subject to alignment with its latest ADRs and canonical plans.
+
+## Remote-access policy
+
+Tailscale is not a supported dependency or fallback. Do not install, configure, enable, recommend, or require it in project workflows. Use explicitly authorized authenticated access and preserve local operation.
