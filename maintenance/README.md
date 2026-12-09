@@ -52,3 +52,20 @@ restore those bounds. The screenshot smoke test captures the primary screen
 locally and removes the file by default. Explicit --keep retains a private local
 file. No image upload, continuous capture or visual interpretation is implemented.
 This is targeted desktop automation, not unrestricted GUI or security consent.
+
+## External display policy (opt-in)
+```sh
+python3 maintenance/external_workspace.py tile
+python3 maintenance/external_workspace.py page --page 2
+python3 maintenance/external_workspace.py status
+python3 maintenance/install_external_agent.py
+python3 maintenance/install_external_agent.py uninstall
+```
+Only windows belonging to the external display are managed; laptop windows are
+not modified. Up to eight are displayed per logical page. Additional pages use
+minimized Chrome windows, not native macOS Spaces. The user LaunchAgent observes
+display and membership changes every 15 seconds and preserves known external
+window IDs across unplug/replug. On disconnect it minimizes managed Chrome
+windows; it does not quit Chrome, close tabs, or modify other apps. On reconnect
+it reapplies the saved page. Native hotplug and overflow behavior require live
+testing. If GUI permission is missing, stop the agent and request normal consent.
