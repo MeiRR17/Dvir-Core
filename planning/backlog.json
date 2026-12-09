@@ -902,13 +902,18 @@
       "id": "A7-07",
       "workstream": "A7",
       "priority": "P2",
-      "status": "planned",
+      "status": "partial",
       "title": "Evaluate research tools and private corpus",
       "depends_on": [
         "A7-02",
         "A7-03"
       ],
-      "acceptance": "Zotero/Logseq integration tested on approved subset; dedupe and restore documented."
+      "acceptance": "Zotero/Logseq integration tested on approved subset; dedupe and restore documented.",
+      "evidence": {
+        "commit": "3a025954ad575743ed6d0f39d6a2a20512f67e75",
+        "tests": "Zotero 10.0.10 and Logseq 2.0.4 code signatures verified. Synthetic CSL JSON and Logseq Markdown import: two documents, byte deduplication, two real local semantic top-1 retrieval checks, SQLite backup to disposable directory, integrity check and identical restored query. 67 backend tests passed.",
+        "limitation": "Native app export and approved real private-library subset not tested. No automatic graph/attachment access, DOI-level deduplication, or production backup. Export-format integration only."
+      }
     },
     {
       "id": "A8-01",
