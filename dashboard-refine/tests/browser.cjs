@@ -16,6 +16,14 @@ const {chromium}=require('../../integrations/mcp/node_modules/playwright');
   await page.getByLabel('Task status',{exact:true}).selectOption('blocked');assert.equal(await page.locator('tbody tr').count(),8);
   await page.getByLabel('Task status',{exact:true}).selectOption('all');
   await nav('Projects');assert.ok(await page.locator('tbody tr').count()>1);
+  await page.getByLabel('Search projects',{exact:true}).fill('Dvir-Core-maintenance');
+  await page.getByRole('link',{name:'Dvir-Core-maintenance',exact:true}).click();
+  await page.getByText('Workstream ownership',{exact:true}).waitFor();
+  assert.equal(await page.locator('.panel').filter({has:page.getByText('Workstream ownership',{exact:true})}).locator('tbody tr').count(),10);
+  await page.getByRole('link',{name:'← All projects',exact:true}).click();
+  await page.getByLabel('Search projects',{exact:true}).waitFor();
+  console.log('PASS project detail and verified workstream mapping');
+
   await nav('Applications');assert.equal(await page.locator('tbody tr').count(),50);
   await page.getByLabel('Find application',{exact:true}).fill('Peekaboo');assert.equal(await page.locator('tbody tr').count(),1);
   await page.getByRole('link',{name:'Peekaboo',exact:true}).click();

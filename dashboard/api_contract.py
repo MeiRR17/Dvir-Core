@@ -17,7 +17,7 @@ SOURCES={
     "local_services":{"kind":"mixed","source":"Docker app state and saved HTTP commissioning evidence"},
     "container_engine":{"kind":"observed","source":"dedicated Docker context"},
     "registry":{"kind":"mixed","source":"candidate inventory and saved verification records"},
-    "projects":{"kind":"saved","source":"explicit local Git inventory refresh","timestamp_field":"at"},
+    "projects":{"kind":"saved","source":"explicit local Git inventory refresh; verified Dvir-Core worktree mapping","timestamp_field":"at"},
     "resource_history":{"kind":"history","source":"observed API samples","timestamp_field":"epoch"},
     "gateway":{"kind":"saved","source":"bounded local Gateway task records"},
     "agent_deck":{"kind":"observed","source":"Agent Deck managed sessions only"},

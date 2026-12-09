@@ -211,13 +211,17 @@
       "id": "A1-04",
       "workstream": "A1",
       "priority": "P1",
-      "status": "planned",
+      "status": "partial",
       "title": "Build project operations views",
       "depends_on": [
         "A2-02",
         "A2-03"
       ],
-      "acceptance": "Per-project pages include branch, commits, task links and safe actions; stale state labeled."
+      "acceptance": "Per-project pages include branch, commits, task links and safe actions; stale state labeled.",
+      "evidence": {
+        "tests": "Project detail, filters, recent commit IDs and workstream issue links implemented.",
+        "limitation": "Read-only views; controlled project operations and refresh action remain pending."
+      }
     },
     {
       "id": "A1-05",
@@ -286,24 +290,34 @@
       "id": "A2-02",
       "workstream": "A2",
       "priority": "P0",
-      "status": "partial",
+      "status": "accepted",
       "title": "Refresh local Git inventory safely",
       "depends_on": [
         "A0-02"
       ],
-      "acceptance": "33-repository baseline; repeatable snapshot with timestamp, partial scan and no unapproved remote writes."
+      "acceptance": "33-repository baseline; repeatable snapshot with timestamp, partial scan and no unapproved remote writes.",
+      "evidence": {
+        "commit": "9b6ac43",
+        "tests": "Repeatable bounded local inventory; 33 checkouts, non-partial snapshot, 3 project inventory tests; no remote Git operations.",
+        "limitation": "Manual refresh only; untracked files and submodules excluded; local checkouts are not necessarily distinct projects."
+      }
     },
     {
       "id": "A2-03",
       "workstream": "A2",
       "priority": "P1",
-      "status": "planned",
+      "status": "accepted",
       "title": "Map projects to tasks and worktrees",
       "depends_on": [
         "A2-02",
         "A0-03"
       ],
-      "acceptance": "Stable project ID, active branch and task ownership; unknown values remain unknown."
+      "acceptance": "Stable project ID, active branch and task ownership; unknown values remain unknown.",
+      "evidence": {
+        "commit": "9b6ac43",
+        "tests": "Stable local checkout IDs; repository identity and branch verified for all 10 Dvir-Core workstreams; unrelated checkout fixture rejected.",
+        "limitation": "Explicit Dvir-Core mapping only; no assignment inferred for other projects."
+      }
     },
     {
       "id": "A2-04",
