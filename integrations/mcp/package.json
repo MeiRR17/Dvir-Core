@@ -1,0 +1,11 @@
+{
+  "name": "dvir-core-local-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "dependencies": {
+    "@playwright/mcp": "0.0.86",
+    "chrome-devtools-mcp": "1.16.0",
+    "@upstash/context7-mcp": "4.9.8",
+    "repomix": "1.19.0"
+  }
+}

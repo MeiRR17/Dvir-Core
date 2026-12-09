@@ -22,7 +22,9 @@
     "name": "Playwright MCP",
     "stage": "C",
     "role": "Dedicated test browser, no default personal cookies",
-    "paths": []
+    "paths": [
+      "~/Documents/Projects/Dvir-Core-maintenance/integrations/mcp/node_modules/.bin/playwright-mcp"
+    ]
   },
   {
     "rank": 4,
@@ -55,7 +57,9 @@
     "name": "Chrome DevTools MCP",
     "stage": "C",
     "role": "Dedicated development browser; private transport",
-    "paths": []
+    "paths": [
+      "~/Documents/Projects/Dvir-Core-maintenance/integrations/mcp/node_modules/.bin/chrome-devtools-mcp"
+    ]
   },
   {
     "rank": 8,
@@ -78,7 +82,9 @@
     "name": "Context7",
     "stage": "B",
     "role": "External documentation lookup; no private code submission by default",
-    "paths": []
+    "paths": [
+      "~/Documents/Projects/Dvir-Core-maintenance/integrations/mcp/node_modules/.bin/context7-mcp"
+    ]
   },
   {
     "rank": 11,
@@ -108,7 +114,9 @@
     "name": "Dagu",
     "stage": "C",
     "role": "Local workflow orchestration; compare with Activepieces",
-    "paths": []
+    "paths": [
+      "/opt/homebrew/bin/dagu"
+    ]
   },
   {
     "rank": 15,
@@ -152,7 +160,9 @@
     "name": "Repomix",
     "stage": "B",
     "role": "Scoped code export; secret exclusion",
-    "paths": []
+    "paths": [
+      "~/Documents/Projects/Dvir-Core-maintenance/integrations/mcp/node_modules/.bin/repomix"
+    ]
   },
   {
     "rank": 21,
@@ -327,7 +337,9 @@
     "name": "Restic",
     "stage": "D",
     "role": "Encrypted backup, destination and restore test required",
-    "paths": []
+    "paths": [
+      "/opt/homebrew/bin/restic"
+    ]
   },
   {
     "rank": 43,
