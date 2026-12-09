@@ -4,7 +4,7 @@ Arguments are read as JSON from stdin, not placed in process argv.
 import asyncio,json,sys,pathlib
 from mcp import ClientSession,StdioServerParameters
 from mcp.client.stdio import stdio_client
-ALLOWED={"agent_list","agent_health","agent_usage","agent_status","agent_prompt","agent_resume","agent_review"}
+ALLOWED={"agent_list","agent_health","agent_usage","agent_status","agent_prompt","agent_resume","agent_review","agent_submit","agent_task_status","agent_task_output","agent_cancel","agent_history"}
 async def main():
     request=json.load(sys.stdin)
     name=request["tool"]
