@@ -58,7 +58,7 @@ def inventory(root,deadline):
         if time.time()-s.st_mtime>30*86400: old+=s.st_blocks*512
     return {"files":count,"logical_bytes":logical,"allocated_bytes":allocated,
             "older_than_30d_bytes":old,"errors":errors[0],
-            "complete":time.monotonic()<deadline and not errors[0],
+            "complete":time.monotonic()<deadline and not errors[0],"excluded_directory_names":sorted(SKIP),
             "largest_children":[{"name":k,"allocated_bytes":v} for k,v in groups.most_common(8)]}
 def fingerprint(path,original,full=False):
     # Avoid symlinks, changing files and hard-linked aliases. No file contents are exported.
@@ -82,7 +82,7 @@ def duplicates(roots,seconds=35,budget=2*GIB,min_size=1024**2):
             if s.st_size<min_size or k in seen or s.st_nlink!=1: continue
             seen.add(k);groups[s.st_size].append((p,s))
     sample=collections.defaultdict(list); used=0; truncated=time.monotonic()>=deadline
-    for size,items in groups.items():
+    for size,items in sorted(groups.items(),key=lambda pair: pair[0]*(len(pair[1])-1),reverse=True):
         if len(items)<2: continue
         for p,s in items:
             if time.monotonic()>=deadline or used+131072>budget:
@@ -92,7 +92,7 @@ def duplicates(roots,seconds=35,budget=2*GIB,min_size=1024**2):
             except OSError: errors[0]+=1
         if truncated: break
     exact=collections.defaultdict(list)
-    for (size,_),items in sample.items():
+    for (size,_),items in sorted(sample.items(),key=lambda pair: pair[0][0]*(len(pair[1])-1),reverse=True):
         if len(items)<2: continue
         for p,s in items:
             if time.monotonic()>=deadline or used+size>budget:
@@ -100,7 +100,8 @@ def duplicates(roots,seconds=35,budget=2*GIB,min_size=1024**2):
             used+=size
             try: exact[(size,fingerprint(p,s,True))].append((p,s))
             except OSError: errors[0]+=1
-        if time.monotonic()>=deadline or used>=budget: break
+        if time.monotonic()>=deadline or used>=budget:
+            truncated=True;break
     result=[]
     for (size,digest),items in exact.items():
         if len(items)<2: continue
@@ -110,7 +111,7 @@ def duplicates(roots,seconds=35,budget=2*GIB,min_size=1024**2):
     return {"groups":result,"group_count":len(result),"logical_duplicate_bytes":sum(r["logical_duplicate_bytes"] for r in result),
             "read_budget_bytes":budget,"charged_bytes":used,"partial":truncated or bool(errors[0]),"errors":errors[0],
             "note":"Logical duplicate bytes only; APFS clones/shared blocks, active references and actual free-space savings are not determined."}
-def report(keys,seconds,dupes):
+def report(keys,seconds,dupes,duplicate_budget=2*GIB):
     disk=shutil.disk_usage("/System/Volumes/Data")
     result={"created_at":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),
             "disk":{"total":disk.total,"used":disk.used,"free":disk.free},"targets":{}}
@@ -119,7 +120,7 @@ def report(keys,seconds,dupes):
         if root.is_dir() and not root.is_symlink():
             result["targets"][key]={"path":str(root),"policy":policy,**inventory(root,time.monotonic()+seconds)}
     if dupes:
-        result["duplicates"]=duplicates([HOME/TARGETS[k][0] for k in DUP_ROOTS],seconds=max(10,seconds*4))
+        result["duplicates"]=duplicates([HOME/TARGETS[k][0] for k in DUP_ROOTS],seconds=max(10,seconds*4),budget=duplicate_budget)
     return result
 def store(result):
     ROOT.mkdir(mode=0o700,parents=True,exist_ok=True)
@@ -130,10 +131,11 @@ def summary(r):
     return {"disk":r["disk"],"targets":{k:{x:v[x] for x in ("policy","files","allocated_bytes","complete","errors")} for k,v in r["targets"].items()},
             "duplicates":{k:v for k,v in r.get("duplicates",{}).items() if k!="groups"}}
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--targets",nargs="+",choices=TARGETS,default=list(TARGETS)[:11]);p.add_argument("--seconds",type=int,default=8);p.add_argument("--duplicates",action="store_true")
+    p=argparse.ArgumentParser();p.add_argument("--targets",nargs="+",choices=TARGETS,default=list(TARGETS)[:11]);p.add_argument("--seconds",type=int,default=8);p.add_argument("--duplicates",action="store_true");p.add_argument("--duplicate-budget-gib",type=int,default=2)
     a=p.parse_args()
     if not 1<=a.seconds<=60: p.error("seconds must be 1–60")
-    r=report(a.targets,a.seconds,a.duplicates);path=store(r);audit("storage:scan",None,True)
+    if not 1<=a.duplicate_budget_gib<=16: p.error("duplicate budget must be 1–16 GiB")
+    r=report(a.targets,a.seconds,a.duplicates,a.duplicate_budget_gib*GIB);path=store(r);audit("storage:scan",None,True)
     print(json.dumps({**summary(r),"local_report":path},indent=2))
 if __name__=="__main__":main()
 
