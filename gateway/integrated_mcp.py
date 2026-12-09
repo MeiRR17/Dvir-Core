@@ -11,6 +11,7 @@ import runtime as r
 import jobs as j
 import plans as p
 import workflow as w
+import productivity as productivity
 
 STR={"type":"string"}
 PROVIDER={"type":"string","enum":["claude","codex"]}
@@ -44,6 +45,11 @@ REGISTRY=[
  ("workflow_status",w.workflow_status,"Read gateway readiness, project inventory and task history.",{},[]),
  ("workflow_plan",w.workflow_plan,"Explicit escalation: detailed plan, independent review and one revision. Public or synthetic context only.",{"project":STR,"goal":STR,"context":STR,"scope":SCOPE,"effort":{"type":"string","enum":["high","xhigh"]}},["project","goal","context","scope"]),
  ("workflow_audit",w.workflow_audit,"Run predefined Dvir-Core regression workflow with bounded review and sandboxed checks.",{"effort":{"type":"string","enum":["high","xhigh"]}},[]),
+ ("productivity_overview",lambda:productivity.dispatch("productivity_overview",{}),"Read aggregate local roadmap and workspace status.",{},[]),
+ ("productivity_services",lambda:productivity.dispatch("productivity_services",{}),"Read fixed local service status.",{},[]),
+ ("productivity_resources",lambda:productivity.dispatch("productivity_resources",{}),"Read aggregate resource observations.",{},[]),
+ ("productivity_tool_status",lambda rank:productivity.dispatch("productivity_tool_status",{"rank":rank}),"Read fixed candidate verification status.",{"rank":{"type":"integer","minimum":1,"maximum":50}},["rank"]),
+
 ]
  
 def handler(fn,props,required):

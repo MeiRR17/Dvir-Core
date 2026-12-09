@@ -4,6 +4,8 @@ import runtime as r
 import jobs as j
 import plans as p
 import workflow as w
+from pydantic import StrictInt
+import productivity as productivity
 r.setup()
 mcp=FastMCP("Dvir Agent Gateway")
 @mcp.tool()
@@ -94,5 +96,21 @@ def workflow_plan(project:str,goal:str,context:str,scope:str,effort:str="xhigh")
 def workflow_audit(effort:str="high")->dict:
     """Run predefined sandboxed Dvir-Core regression workflow."""
     return w.workflow_audit(effort)
+@mcp.tool()
+def productivity_overview()->dict:
+    """Read aggregate local roadmap and workspace status."""
+    return productivity.dispatch("productivity_overview",{})
+@mcp.tool()
+def productivity_services()->dict:
+    """Read fixed local service status."""
+    return productivity.dispatch("productivity_services",{})
+@mcp.tool()
+def productivity_resources()->dict:
+    """Read aggregate resource observations."""
+    return productivity.dispatch("productivity_resources",{})
+@mcp.tool()
+def productivity_tool_status(rank:StrictInt)->dict:
+    """Read fixed candidate verification status for rank 1–50."""
+    return productivity.dispatch("productivity_tool_status",{"rank":rank})
 if __name__=="__main__":
     mcp.run(transport="stdio")
