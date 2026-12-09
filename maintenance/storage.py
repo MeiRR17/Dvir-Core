@@ -30,8 +30,20 @@ TARGETS={
 }
 DUP_ROOTS=("exports","deliverables","scratch")
 SKIP={".git","node_modules","__pycache__"}
+def allowed_root(home, relative):
+    """Reject symlink ancestors in the explicitly configured target path."""
+    home=Path(home);relative=Path(relative)
+    if relative.is_absolute() or ".." in relative.parts:return None
+    current=home
+    for part in relative.parts:
+        current=current/part
+        if current.is_symlink():return None
+    return current if current.is_dir() else None
+
 def files(root, errors, deadline):
-    if root.is_symlink(): return
+    if root is None or root.is_symlink():return
+    try:device=root.stat().st_dev
+    except OSError:errors[0]+=1;return
     pending=[root]
     while pending:
         if time.monotonic()>=deadline: return
@@ -42,6 +54,7 @@ def files(root, errors, deadline):
                     if time.monotonic()>=deadline: return
                     try:
                         st=e.stat(follow_symlinks=False)
+                        if st.st_dev!=device:continue
                         if stat.S_ISDIR(st.st_mode):
                             if e.name not in SKIP: pending.append(Path(e.path))
                         elif stat.S_ISREG(st.st_mode):
@@ -60,7 +73,7 @@ def inventory(root,deadline):
             "older_than_30d_bytes":old,"errors":errors[0],
             "complete":time.monotonic()<deadline and not errors[0],"excluded_directory_names":sorted(SKIP),
             "largest_children":[{"name":k,"allocated_bytes":v} for k,v in groups.most_common(8)]}
-def fingerprint(path,original,full=False):
+def fingerprint(path,original,full=False,deadline=None):
     # Avoid symlinks, changing files and hard-linked aliases. No file contents are exported.
     fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
     with os.fdopen(fd,"rb") as f:
@@ -68,7 +81,9 @@ def fingerprint(path,original,full=False):
         if identity(os.fstat(f.fileno()))!=identity(original): raise OSError("changed")
         h=hashlib.sha256()
         if full:
-            for chunk in iter(lambda:f.read(1024*1024),b""): h.update(chunk)
+            for chunk in iter(lambda:f.read(1024*1024),b""):
+                if deadline is not None and time.monotonic()>=deadline:raise TimeoutError("Hash budget exhausted")
+                h.update(chunk)
         else:
             h.update(f.read(65536))
             f.seek(max(0,original.st_size-65536));h.update(f.read(65536))
@@ -98,7 +113,7 @@ def duplicates(roots,seconds=35,budget=2*GIB,min_size=1024**2):
             if time.monotonic()>=deadline or used+size>budget:
                 truncated=True;break
             used+=size
-            try: exact[(size,fingerprint(p,s,True))].append((p,s))
+            try: exact[(size,fingerprint(p,s,True,deadline))].append((p,s))
             except OSError: errors[0]+=1
         if time.monotonic()>=deadline or used>=budget:
             truncated=True;break
@@ -116,11 +131,11 @@ def report(keys,seconds,dupes,duplicate_budget=2*GIB):
     result={"created_at":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),
             "disk":{"total":disk.total,"used":disk.used,"free":disk.free},"targets":{}}
     for key in keys:
-        rel,policy=TARGETS[key];root=HOME/rel
-        if root.is_dir() and not root.is_symlink():
+        rel,policy=TARGETS[key];root=allowed_root(HOME,rel)
+        if root is not None:
             result["targets"][key]={"path":str(root),"policy":policy,**inventory(root,time.monotonic()+seconds)}
     if dupes:
-        result["duplicates"]=duplicates([HOME/TARGETS[k][0] for k in DUP_ROOTS],seconds=max(10,seconds*4),budget=duplicate_budget)
+        result["duplicates"]=duplicates([r for k in DUP_ROOTS if (r:=allowed_root(HOME,TARGETS[k][0])) is not None],seconds=max(10,seconds*4),budget=duplicate_budget)
     return result
 def store(result):
     ROOT.mkdir(mode=0o700,parents=True,exist_ok=True)

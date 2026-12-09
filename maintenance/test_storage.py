@@ -26,3 +26,15 @@ class StorageTests(unittest.TestCase):
             p=Path(d);(p/"a").write_bytes(b"a"*8192);(p/"alias").symlink_to(p/"a")
             self.assertEqual(s.inventory(p,time.monotonic()+3)["files"],1)
 
+    def test_target_rejects_symlink_ancestor(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d);(p/"real").mkdir();(p/"real"/"data").mkdir()
+            (p/"alias").symlink_to(p/"real",target_is_directory=True)
+            self.assertIsNone(s.allowed_root(p,"alias/data"))
+            self.assertIsNone(s.allowed_root(p,"../outside"))
+            self.assertEqual(s.allowed_root(p,"real/data"),p/"real"/"data")
+    def test_hash_deadline(self):
+        import time
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"fixture";p.write_bytes(b"x"*8192)
+            with self.assertRaises(TimeoutError):s.fingerprint(p,p.stat(),True,time.monotonic()-1)
