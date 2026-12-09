@@ -1,0 +1,125 @@
+"""Allowlisted on-demand local service commissioning; never mount host data."""
+import argparse, json, os, re, secrets, shutil, subprocess, tempfile, time
+from pathlib import Path
+import urllib.request
+import urllib.error
+BASE=Path(__file__).resolve().parent
+STATE=Path.home()/"Library/Application Support/Dvir-Core/services"
+DOCKER="/opt/homebrew/bin/docker"
+COMPOSE="/opt/homebrew/bin/docker-compose"
+CONTEXT="colima-dvir-core"
+CATALOG=json.loads((BASE/"catalog.json").read_text())
+DIGEST=re.compile(r"sha256:[0-9a-f]{64}\Z")
+
+def run(args, timeout=30):
+    env={**os.environ,"DOCKER_CONTEXT":CONTEXT}
+    env.pop("DOCKER_HOST",None)
+    p=subprocess.run([str(x) for x in args],env=env,capture_output=True,text=True,timeout=timeout)
+    if p.returncode:raise RuntimeError("Command failed: "+str(args[0])+": "+p.stderr[-500:])
+    return p.stdout
+
+def pin(image):
+    raw=json.loads(run([DOCKER,"manifest","inspect","--verbose",image],timeout=45))
+    for entry in raw if isinstance(raw,list) else [raw]:
+        desc=entry.get("Descriptor",{}); platform=desc.get("platform",{})
+        digest=desc.get("digest","")
+        if platform.get("os")=="linux" and platform.get("architecture")=="arm64" and DIGEST.fullmatch(digest):
+            repo=image.rsplit(":",1)[0]
+            return repo+"@"+digest
+    raise RuntimeError("No verified ARM64 manifest for "+image)
+
+def build(key, image, extra_image=None, values=None):
+    cfg=CATALOG[key]; values=values or {}
+    app={"image":image,"platform":"linux/arm64","restart":"no","ports":[f"127.0.0.1:{cfg['port']}:{cfg['container_port']}"],
+         "mem_limit":cfg["memory"],"cpus":1.5,"security_opt":["no-new-privileges:true"],"environment":{},"volumes":[]}
+    services={"app":app};volumes={}
+    def volume(name,path,target=app):
+        volumes[name]={};target.setdefault("volumes",[]).append(name+":"+path)
+    if key=="uptime-kuma":
+        volume("data","/app/data")
+    elif key=="activepieces":
+        volume("data","/root/.activepieces")
+        app["environment"]={"AP_DB_TYPE":"PGLITE","AP_REDIS_TYPE":"MEMORY","AP_FRONTEND_URL":f"http://127.0.0.1:{cfg['port']}","AP_ENCRYPTION_KEY":values["encryption"],"AP_JWT_SECRET":values["jwt"],"AP_TELEMETRY_ENABLED":"false","AP_QUEUE_UI_ENABLED":"false"}
+    elif key=="paperless":
+        assert extra_image
+        broker={"image":extra_image,"platform":"linux/arm64","restart":"no","mem_limit":"256m","security_opt":["no-new-privileges:true"]}
+        services["broker"]=broker
+        volume("broker","/data",broker)
+        for name,path in (("data","/usr/src/paperless/data"),("media","/usr/src/paperless/media"),("consume","/usr/src/paperless/consume"),("export","/usr/src/paperless/export")):volume(name,path)
+        app["depends_on"]=["broker"]
+        app["environment"]={"PAPERLESS_REDIS":"redis://broker:6379","PAPERLESS_SECRET_KEY":values["secret"],"PAPERLESS_URL":f"http://127.0.0.1:{cfg['port']}","PAPERLESS_TASK_WORKERS":"1","PAPERLESS_THREADS_PER_WORKER":"1"}
+    elif key=="searxng":
+        volume("config","/etc/searxng");volume("cache","/var/cache/searxng")
+        app["environment"]={"SEARXNG_SECRET":values["secret"],"SEARXNG_BASE_URL":f"http://127.0.0.1:{cfg['port']}/","SEARXNG_LIMITER":"false"}
+    elif key=="open-webui":
+        volume("data","/app/backend/data")
+        # No default host Ollama exposure; explicitly configure a connection later.
+        app["environment"]={"WEBUI_SECRET_KEY":values["secret"],"ENABLE_OLLAMA_API":"false","ENABLE_OPENAI_API":"false","ANONYMIZED_TELEMETRY":"false","DO_NOT_TRACK":"true"}
+    return {"services":services,"volumes":volumes}
+
+def save_json(path,value):
+    path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+    fd,temp=tempfile.mkstemp(prefix=".write-",dir=path.parent)
+    with os.fdopen(fd,"w") as f:json.dump(value,f,indent=2)
+    os.replace(temp,path)
+
+def compose(key,args,timeout=30):
+    p=STATE/key/"compose.json"
+    if not p.is_file():raise RuntimeError("Service not prepared")
+    return run([COMPOSE,"-p","dvir-"+key,"-f",p,*args],timeout)
+def prepare(key):
+    folder=STATE/key;dest=folder/"compose.json"
+    if dest.exists():
+        compose(key,["config","--quiet"]);return {"status":"prepared-existing","service":key}
+    image=pin(CATALOG[key]["image"])
+    extra=pin("docker.io/library/redis:7.2-alpine") if key=="paperless" else None
+    cfg=build(key,image,extra,{"encryption":secrets.token_hex(16),"jwt":secrets.token_hex(32),"secret":secrets.token_hex(32)})
+    save_json(dest,cfg)
+    try:compose(key,["config","--quiet"])
+    except Exception:
+        dest.unlink();raise
+    return {"status":"prepared","service":key,"image":image}
+
+def status(key):
+    if not (STATE/key/"compose.json").is_file():return {"service":key,"status":"not-prepared"}
+    try:
+        out=compose(key,["ps","--status","running","--services"])
+        return {"service":key,"status":"running" if "app" in out.splitlines() else "prepared-stopped"}
+    except (RuntimeError,subprocess.TimeoutExpired):return {"service":key,"status":"prepared-engine-unavailable"}
+
+def start(key):
+    if shutil.disk_usage("/System/Volumes/Data").free<80*1024**3:raise RuntimeError("Insufficient host disk reserve")
+    for k in CATALOG:
+        if k!=key and status(k)["status"]=="running":raise RuntimeError("Stop other Dvir service first")
+    if not (STATE/key/"compose.json").exists():raise RuntimeError("Prepare service first")
+    compose(key,["up","-d","--no-build"],timeout=600)
+    try:
+        # Verify that macOS does not listen on a non-loopback address.
+        port=CATALOG[key]["port"]
+        p=subprocess.run(["/usr/sbin/lsof","-nP",f"-iTCP:{port}","-sTCP:LISTEN"],capture_output=True,text=True,timeout=5)
+        lines=p.stdout.splitlines()[1:]
+        if not lines or any(not any(x in line for x in (f"127.0.0.1:{port}",f"[::1]:{port}")) for line in lines):
+            raise RuntimeError("Loopback-only binding not confirmed")
+        opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        deadline=time.monotonic()+60
+        while time.monotonic()<deadline:
+            try:
+                with opener.open(f"http://127.0.0.1:{port}/",timeout=4) as response:
+                    if response.status<400:return {"service":key,"status":"http-verified","port":port}
+            except (OSError,urllib.error.URLError):pass
+            time.sleep(2)
+        raise RuntimeError("HTTP readiness not confirmed")
+    except Exception:
+        compose(key,["stop"],timeout=60);raise
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("action",choices=["prepare","start","stop","status"])
+    p.add_argument("service",choices=CATALOG)
+    a=p.parse_args()
+    if a.action=="prepare":out=prepare(a.service)
+    elif a.action=="start":out=start(a.service)
+    elif a.action=="stop":compose(a.service,["stop"],timeout=60);out=status(a.service)
+    else:out=status(a.service)
+    print(json.dumps(out))
+if __name__=="__main__":main()

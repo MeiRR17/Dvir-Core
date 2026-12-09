@@ -62,6 +62,17 @@ def snapshot():
         paths=item.get("paths",[])
         item["detected"]=any(Path(p).expanduser().exists() for p in paths) if paths else None
         item["evidence"],item["evidence_at"]=adoption.get(str(item["rank"]),(None,None))
+    service_root=ROOT.parent/"services"
+    local_services=[]
+    engine=cmd("/opt/homebrew/bin/docker","--context","colima-dvir-core","info","--format","{{.ServerVersion}}")
+    running=cmd("/opt/homebrew/bin/docker","--context","colima-dvir-core","ps","--format",'{{.Label "com.docker.compose.project"}}') if engine else None
+    for key,title in (("uptime-kuma","Uptime Kuma"),("activepieces","Activepieces"),("paperless","Paperless-ngx"),("searxng","SearXNG"),("open-webui","Open WebUI")):
+        prepared=(service_root/key/"compose.json").is_file()
+        status="running" if running and "dvir-"+key in running.splitlines() else "prepared" if prepared else "not prepared"
+        local_services.append({"name":title,"status":status})
+    pending_reasons={15:"Chrome Web Store installation and permission consent required",16:"Release checksum matched; macOS code signature verification failed",27:"Release checksum matched; macOS code signature verification failed"}
+    for item in registry:
+        if item["rank"] in pending_reasons and item["evidence"] is None:item["pending_reason"]=pending_reasons[item["rank"]]
     workflow=local_json(ROOT/"workflow-health.json")
     agent_deck=None
     agent_raw=cmd("/opt/homebrew/bin/agent-deck","status","--json")
@@ -86,7 +97,7 @@ def snapshot():
         {"name":"Device Continuity","status":"planned","detail":"No cross-device status feed"}
     ]
     return {"at":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),"disk":{"total":d.total,"free":d.free,"used":d.total-d.free},
-        "workflow":workflow,"agent_deck":agent_deck,"hardware":hardware.snapshot(),"memory_bytes":int(memory) if memory and memory.isdigit() else None,"swap":swap,
+        "local_services":local_services,"container_engine":engine,"workflow":workflow,"agent_deck":agent_deck,"hardware":hardware.snapshot(),"memory_bytes":int(memory) if memory and memory.isdigit() else None,"swap":swap,
         "workspace":{"registered":launch is not None,"runs":count,"last_exit":exitcode,"interval":field(r"run interval = (\d+)"),
                      "windows":len(ws.get("ids",[])) if ws else None,"connected":ws.get("connected"),"page":ws.get("page")},
         "cleanup_review":cleanup_review.build_queue(targets,dupes),"storage":{"at":scan.get("created_at") if scan else None,"targets":targets,"duplicates":dupes},"modules":modules,"registry":registry}
