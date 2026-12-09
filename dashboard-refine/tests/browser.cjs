@@ -32,6 +32,11 @@ const {chromium}=require('../../integrations/mcp/node_modules/playwright');
   const benchmark=page.locator('.panel').filter({has:page.getByRole('heading',{name:'Hebrew retrieval benchmark',exact:true})});
   assert.equal(await benchmark.locator('tbody tr').count(),2);
   console.log('PASS Hebrew semantic benchmark view');
+  const pdf=page.locator('.panel').filter({has:page.getByRole('heading',{name:'PDF extraction and OCR',exact:true})});
+  assert.equal(await pdf.locator('tbody tr').count(),2);
+  await pdf.getByText('Tesseract OCR',{exact:true}).waitFor();
+  console.log('PASS PDF extraction evidence');
+
   await nav('System Health');
   await page.getByRole('heading',{name:'Top processes by CPU',exact:true}).waitFor();
   const cpuPanel=page.locator('.panel').filter({has:page.getByRole('heading',{name:'Top processes by CPU',exact:true})});

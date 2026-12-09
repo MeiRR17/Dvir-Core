@@ -58,26 +58,48 @@ def index(client,text,label):
            vector=vector(part),payload={"document":digest,"label":label,"chunk":i,"text":part}))
     client.upsert(COLLECTION,points)
     return {"document":digest,"chunks":len(points)}
+def index_pdf(client,document,label):
+    """Retain PDF page provenance, source hash and method; refuse incomplete extraction."""
+    import uuid
+    if not document.get("complete"):raise ValueError("Incomplete PDF; enable explicit OCR or inspect the source")
+    digest=document["source_sha256"]
+    if not re.fullmatch(r"[0-9a-f]{64}",digest):raise ValueError("Invalid PDF identity")
+    pts=[]
+    for page in document["pages"]:
+        if page["method"] not in ("text-layer","ocr"):raise ValueError("Unverified page extraction")
+        for i,part in enumerate(chunks(page["text"])):
+            key=digest+":pdf:"+str(page["page"])+":"+str(i)
+            pts.append(models.PointStruct(id=str(uuid.uuid5(uuid.NAMESPACE_URL,key)),vector=vector(part),
+                payload={"document":digest,"label":label,"chunk":i,"text":part,"page":page["page"],"extraction_method":page["method"]}))
+    if not pts:raise ValueError("No indexable PDF text")
+    client.upsert(COLLECTION,pts)
+    return {"document":digest,"chunks":len(pts),"pages":len(document["pages"])}
 def search(client,query,limit=5):
     v=vector(query)
     if not any(v):raise ValueError("Empty query")
-    return [{"score":round(p.score,4),"label":p.payload["label"],"chunk":p.payload["chunk"],"text":p.payload["text"]}
+    return [{"score":round(p.score,4),"label":p.payload["label"],"chunk":p.payload["chunk"],"text":p.payload["text"],**({"page":p.payload["page"],"extraction_method":p.payload["extraction_method"],"source_sha256":p.payload["document"]} if "page" in p.payload else {})}
             for p in client.query_points(COLLECTION,query=v,limit=limit).points if p.score>0]
 def main():
     p=argparse.ArgumentParser();sub=p.add_subparsers(dest="action",required=True)
     q=sub.add_parser("index");q.add_argument("file");q.add_argument("--backend",choices=["markitdown","docling"],default="markitdown")
+    q=sub.add_parser("index-pdf");q.add_argument("file");q.add_argument("--ocr",action="store_true")
     q=sub.add_parser("search");q.add_argument("query");q.add_argument("--limit",type=int,default=5)
     sub.add_parser("status")
     a=p.parse_args()
     if a.action=="index":text=convert(a.file,a.backend)
+    if a.action=="index-pdf":
+        from pdf_extract import extract
+        document=extract(a.file,a.ocr)
+        if not document["complete"]:raise ValueError("Incomplete PDF; no index changes made")
     client=open_index(ROOT/"index")
     try:
         if a.action=="index":out=index(client,text,Path(a.file).name)
+        elif a.action=="index-pdf":out=index_pdf(client,document,Path(a.file).name)
         elif a.action=="search":
             if not 1<=a.limit<=20:raise ValueError("Limit must be 1–20")
             out=search(client,a.query,a.limit)
         else:out={"chunks":client.count(COLLECTION,exact=True).count,"retrieval":"local lexical feature hashing; not semantic embeddings"}
-        if a.action in ("index","status"):
+        if a.action in ("index","index-pdf","status"):
             status={"chunks":client.count(COLLECTION,exact=True).count,
                     "retrieval":"local lexical feature hashing; not semantic embeddings"}
             fd,tmp=tempfile.mkstemp(prefix=".status-",dir=ROOT)

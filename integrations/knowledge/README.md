@@ -33,3 +33,26 @@ retrieval evaluation. Batch wall and model load latency are measured,
 not peak memory or energy; the resource diagnostic is not free RAM.
 Temporary benchmark data removed. Idle check is not an exclusive lock
 against unrelated Ollama clients. Do not run during other model work.
+
+## PDF extraction and explicit page-aware indexing
+Existing Homebrew Poppler and Tesseract (heb+eng language data) are used.
+No model downloads. Extract with
+`python3 integrations/knowledge/pdf_extract.py FILE.pdf [--ocr]`.
+Output includes source SHA-256, page number, extraction method, text and
+wall time. OCR is opt-in and used only for pages without visible embedded
+text. Input limits: regular nonsymlink PDF, 5 MiB, 20 pages, max 1440 pt
+page dimensions, 90-second extraction budget, 180 DPI OCR. Encrypted PDFs
+and incomplete results are not ingested. These are application limits,
+not an OS-level sandbox or a guarantee against malformed PDF resource use.
+For macOS temporary fixtures use canonical /private/tmp paths, not /tmp.
+Index with the knowledge interpreter:
+`integrations/knowledge/.venv/bin/python integrations/knowledge/engine.py index-pdf FILE.pdf [--ocr]`.
+The lexical search results retain page number, source SHA-256 and extraction
+method. Page-aware IDs preserve identical text on distinct pages; identical
+source/page/chunk indexing is deduplicated. Original files are not modified.
+The synthetic benchmark uses Swift/CoreText and existing Pillow in the
+Docling environment; run `integrations/docling/.venv/bin/python integrations/knowledge/pdf_benchmark.py`.
+A clean Hebrew/English page and its raster-only copy were tested; both
+had zero character errors after whitespace/bidi-format normalization.
+Complex layouts, tables, handwriting and mixed image/text extraction
+are not verified. No private documents were indexed during commissioning.

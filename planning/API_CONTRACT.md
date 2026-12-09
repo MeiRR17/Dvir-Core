@@ -84,3 +84,7 @@ local reservation IDs. The preview is not live execution authority.
 Optional v1.0 semantic_benchmark: saved synthetic Hebrew retrieval metrics,
 model digest, dimension, latency, memory diagnostic and post-test loaded
 model count. No document contents, queries or personal corpus exposed.
+
+Optional v1.0 pdf_benchmark: saved synthetic text-layer and OCR extraction
+error rates, wall latency, language, DPI, source-integrity observation
+and explicit scan-without-OCR outcome. No PDF content or private paths.
