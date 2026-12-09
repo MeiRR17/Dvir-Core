@@ -386,13 +386,17 @@
       "id": "A2-08",
       "workstream": "A2",
       "priority": "P2",
-      "status": "planned",
+      "status": "partial",
       "title": "Add project-level agent assignment",
       "depends_on": [
         "A2-03",
         "A2-05"
       ],
-      "acceptance": "Task ownership and branch isolation tested with two synthetic tasks; no auto-launch by default."
+      "acceptance": "Task ownership and branch isolation tested with two synthetic tasks; no auto-launch by default.",
+      "evidence": {
+        "tests": "Five reservation unit/integration tests with real temporary Git worktrees; ownership/dependency/HEAD/conflict/release gates verified; ten live checkout identities verified; saved readiness preview.",
+        "limitation": "Reservations only, no active production assignment or agent launch. A2-05 remains partial; external Git changes can invalidate a saved preview."
+      }
     },
     {
       "id": "A3-01",

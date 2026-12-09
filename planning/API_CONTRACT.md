@@ -76,3 +76,7 @@ adds recovery_review_required, which requires an overdue explicitly queued
 record, matching canonical task identity, available process observation
 without a matching worker and an absent/released job lock. This is a review
 candidate, not evidence of a stopped provider or authorization to restart.
+
+Optional v1.0 assignment_preview: saved readiness observation of the ten
+fixed workstreams, branch and HEAD identity, dependency-ready task IDs and
+local reservation IDs. The preview is not live execution authority.

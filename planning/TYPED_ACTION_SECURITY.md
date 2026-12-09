@@ -71,3 +71,15 @@ add a candidate count only for overdue queued workers lacking both process
 observation and a held job lock; missing process evidence is not classified
 as a recovery candidate. The dashboard provides no execution/retry controls.
 Six additional backend tests and actual browser ledger/filter tests passed.
+
+## Workstream assignment reservations
+The local assignment ledger is restricted to fixed Dvir-Core workstreams and
+existing roadmap IDs. Reservation checks dependency acceptance, task ownership,
+exact Git top-level/common-dir/branch/HEAD, and a serialized conflict gate.
+Release checks the recorded task, owner and HEAD. No Git writes, provider
+calls, subprocess launch of agents or execution authorization follow from a
+reservation. Five tests passed, including two real temporary Git worktrees,
+wrong-owner, unmet-dependency, detached-HEAD, stale-HEAD and release checks.
+Live preview checked all ten configured worktrees; no production reservation
+was created. The preview is saved metadata, not a persistent Git lock.
+Actual project execution and A2-05 remain outside this acceptance scope.

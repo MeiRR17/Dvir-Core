@@ -52,6 +52,11 @@ const {chromium}=require('../../integrations/mcp/node_modules/playwright');
   assert.ok(await ledger.locator('tbody tr').count()<=7);
   await page.getByLabel('Plan state',{exact:true}).selectOption('all');
   console.log('PASS private plan ledger and recovery review');
+  const assignments=page.locator('.panel').filter({has:page.getByRole('heading',{name:'Workstream assignment readiness',exact:true})});
+  assert.equal(await assignments.locator('tbody tr').count(),10);
+  await assignments.getByText('Disabled',{exact:true}).waitFor();
+  console.log('PASS workstream assignment readiness');
+
   await nav('Projects');assert.ok(await page.locator('tbody tr').count()>1);
   await page.getByLabel('Search projects',{exact:true}).fill('Dvir-Core-maintenance');
   await page.getByRole('link',{name:'Dvir-Core-maintenance',exact:true}).click();
