@@ -4,7 +4,7 @@ This module never executes a command, grants filesystem access, or approves
 a merge. The trusted ChatGPT controller records review and test evidence.
 A plan is not an authorization to perform side effects.
 """
-import contextlib, hashlib, json, os, pathlib, re, time, uuid, fcntl
+import contextlib, hashlib, json, os, pathlib, re, time, uuid, fcntl, stat, tempfile
 import runtime as r
 
 ID=re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,39}$")
@@ -45,14 +45,38 @@ def paths(pid):
 @contextlib.contextmanager
 def locked(pid):
     p,l=paths(pid)
-    with l.open("a") as lock:
+    fd=os.open(l,os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
+    with os.fdopen(fd,"a") as lock:
+        st=os.fstat(lock.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid():raise ValueError("Invalid plan lock")
         fcntl.flock(lock,fcntl.LOCK_EX)
         yield p
+MAX_RECORD_BYTES=2*1024*1024
 def write(p,d):
-    tmp=p.with_suffix(".tmp");tmp.write_text(json.dumps(d,ensure_ascii=False));os.chmod(tmp,0o600);tmp.replace(p)
+    raw=json.dumps(d,ensure_ascii=False,allow_nan=False).encode()
+    if len(raw)>MAX_RECORD_BYTES:raise ValueError("Plan record exceeds limit")
+    fd,tmp=tempfile.mkstemp(prefix=".plan-",dir=p.parent)
+    try:
+        with os.fdopen(fd,"wb") as f:f.write(raw)
+        os.replace(tmp,p)
+    finally:pathlib.Path(tmp).unlink(missing_ok=True)
 def read(p):
-    d=json.loads(p.read_text())
+    fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"rb") as f:
+        st=os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_size>MAX_RECORD_BYTES:raise ValueError("Invalid plan record")
+        raw=f.read(MAX_RECORD_BYTES+1)
+    if len(raw)>MAX_RECORD_BYTES:raise ValueError("Plan record exceeds limit")
+    d=json.loads(raw)
+    if not isinstance(d,dict) or d.get("plan_id")!=p.stem:raise ValueError("Plan identity mismatch")
+    validate_plan(d["plan"])
     if digest(d["plan"])!=d["plan_hash"]:raise ValueError("plan integrity mismatch")
+    if not isinstance(d.get("steps"),dict) or set(d["steps"])!={x["id"] for x in d["plan"]["steps"]}:raise ValueError("Step ledger mismatch")
+    for entry in d["steps"].values():
+        if not isinstance(entry,dict) or entry.get("status") not in ("pending","running","done","failed"):raise ValueError("Invalid step state")
+    if d.get("status") in ("reviewed","approved","executing","completed","blocked"):
+        review=d.get("review")
+        if not isinstance(review,dict) or review.get("decision")!="accepted" or review.get("plan_hash")!=d["plan_hash"] or review.get("reviewer")==d.get("planner"):raise ValueError("Review identity mismatch")
     return d
 def plan_create(plan, planner, project):
     validate_plan(plan);string(planner,120);string(project,120)
@@ -79,7 +103,7 @@ def plan_approve(plan_id, plan_hash, authorization):
     with locked(plan_id) as p:
         d=read(p)
         if d["status"]!="reviewed" or d["plan_hash"]!=plan_hash:raise ValueError("matching independently reviewed plan required")
-        d["status"]="approved";d["authorization_note"]=authorization;d["approved_at"]=time.time()
+        d["status"]="approved";d["authorization_note"]=authorization;d["approved_at"]=time.time();d["approval_scope"]="ledger_only"
         write(p,d);return d
 def plan_next(plan_id):
     with locked(plan_id) as p:
@@ -99,12 +123,12 @@ def plan_finish_step(plan_id, step_id, outcome, evidence):
     if outcome not in ("done","failed"):raise ValueError("invalid outcome")
     with locked(plan_id) as p:
         d=read(p)
-        if d["status"]!="executing" or d["steps"].get(step_id,{}).get("status")!="running":raise ValueError("step not running")
+        if d["status"] not in ("executing","blocked") or d["steps"].get(step_id,{}).get("status")!="running":raise ValueError("step not running")
         s=next(x for x in d["plan"]["steps"] if x["id"]==step_id)
-        if not isinstance(evidence,dict) or not evidence:raise ValueError("test evidence required")
+        if not isinstance(evidence,dict) or not evidence or len(evidence)>20:raise ValueError("test evidence required")
         for k,v in evidence.items():string(k);string(v,8000)
         if outcome=="done" and set(evidence)!=set(s["acceptance_tests"]):raise ValueError("evidence for every acceptance test required")
         d["steps"][step_id].update(status=outcome,evidence=evidence,finished_at=time.time())
         if outcome=="failed":d["status"]="blocked"
-        elif all(x["status"]=="done" for x in d["steps"].values()):d["status"]="completed"
+        elif d["status"]!="blocked" and all(x["status"]=="done" for x in d["steps"].values()):d["status"]="completed"
         write(p,d);return d
