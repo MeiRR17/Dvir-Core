@@ -1,3 +1,11 @@
 # Dvir-Core dashboard
 
 Read-only local control center based on Tabler 1.8.2 (MIT; vendored compiled CSS and upstream release license, npm integrity verified). No external browser requests, private credentials, public bind or action endpoints. Run `python3 install.py` to install the per-user LaunchAgent and open http://127.0.0.1:8766/. Run `python3 install.py uninstall` to stop it. Live disk and workspace sample; latest stored storage scan is separately dated and may be partial. Tool detection means a selected executable/app exists, not that integration is healthy. Registry entries without a path probe remain not checked. Local-only, no cross-device access or remote writes. Refresh every 30 seconds while open; server caches for 15 seconds. Future adapters: agent status, GPU, projects, model dependency checks, cleanup approval and historical monitoring.
+
+### Agent Deck adapter
+The overview reads aggregate session status from the local Agent Deck CLI.
+Counts describe Agent Deck-managed sessions only, not existing ChatGPT/Claude
+browser sessions. No session creation, account linking, or automatic prompt
+approval is enabled. Batch-three adoption evidence is collected by
+`python3 maintenance/adoption_batch3.py`. Syncthing is installed but no folder
+is shared or synced. Installed alternatives are not launched together by default.

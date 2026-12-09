@@ -91,7 +91,9 @@
     "name": "Agent Deck",
     "stage": "B",
     "role": "Evaluate unified agent monitor",
-    "paths": []
+    "paths": [
+      "/opt/homebrew/bin/agent-deck"
+    ]
   },
   {
     "rank": 12,
@@ -153,7 +155,9 @@
     "name": "Claude Squad",
     "stage": "B",
     "role": "Alternative orchestration interface",
-    "paths": []
+    "paths": [
+      "/opt/homebrew/bin/claude-squad"
+    ]
   },
   {
     "rank": 20,
@@ -169,7 +173,9 @@
     "name": "Espanso",
     "stage": "A",
     "role": "Reusable snippets; no secrets",
-    "paths": []
+    "paths": [
+      "/Applications/Espanso.app"
+    ]
   },
   {
     "rank": 22,
@@ -277,8 +283,7 @@
     "stage": "E",
     "role": "Existing; local transcription on demand",
     "paths": [
-      "/opt/homebrew/bin/whisper-cli",
-      "/opt/homebrew/bin/whisper-server"
+      "/opt/homebrew/bin/whisper-cli"
     ]
   },
   {
@@ -330,7 +335,9 @@
     "name": "Syncthing",
     "stage": "D",
     "role": "Explicit folder allowlist, no broad home-folder sync",
-    "paths": []
+    "paths": [
+      "/opt/homebrew/bin/syncthing"
+    ]
   },
   {
     "rank": 42,
