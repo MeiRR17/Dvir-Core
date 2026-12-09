@@ -52,9 +52,12 @@ def snapshot():
             dupes={**{k:dd[k] for k in ("group_count","logical_duplicate_bytes","partial")},"at":at}
     targets=sorted(latest.values(),key=lambda v:v["bytes"],reverse=True)
     registry=json.loads((HERE/"registry.json").read_text())
+    adoption=local_json(ROOT/"tool-adoption.json") or {}
     for item in registry:
         paths=item.get("paths",[])
         item["detected"]=any(Path(p).expanduser().exists() for p in paths) if paths else None
+        item["evidence"]=(adoption.get("tools") or {}).get(str(item["rank"]))
+        item["evidence_at"]=adoption.get("at") if item["evidence"] else None
     count=field(r"runs = (\d+)"); exitcode=field(r"last exit code = (-?\d+)")
     modules=[
         {"name":"External Workspace Manager","status":"healthy" if count and exitcode==0 else "unknown","detail":"LaunchAgent; last exit code "+str(exitcode)},
