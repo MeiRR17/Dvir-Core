@@ -44,7 +44,7 @@ def execute_check(label):
     with tempfile.TemporaryDirectory(prefix="dvir-audit-") as tmp:
         root=pathlib.Path(tmp).resolve();allowed=root/"scratch";allowed.mkdir()
         outside=root/"outside-canary";outside.write_text("unchanged")
-        profile='(version 1) (allow default) (deny network*) (deny file-write* (require-not (subpath '+json.dumps(str(allowed))+')))'
+        profile='(version 1) (allow default) (deny network*) (deny file-write* (require-not (require-any (subpath '+json.dumps(str(allowed))+') (literal "/dev/null"))))'
         base=[str(sandbox),"-p",profile,sys.executable,"-B"]
         env={**r.env(),"TMPDIR":str(allowed),"PYTHONDONTWRITEBYTECODE":"1"}
         canary="""import pathlib,sys
