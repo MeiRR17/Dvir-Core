@@ -66,3 +66,13 @@ is exposed by the dashboard.
 Optional v1.0 code_acceptance field: saved functional test metadata for
 Serena, Repomix and Context7; synthetic fixture or public documentation
 only. Native tools, source contents and private paths are not exposed.
+
+Optional v1.0 plan_overview field: bounded read-only plan ledger projection,
+including project class, plan state, step counts, dependency-ready counts,
+review hash consistency and recorded approval scope. No plan ID, text,
+reviewer identity, findings or test contents. Approval scope is ledger only;
+controller identity is not independently authenticated. Gateway activity
+adds recovery_review_required, which requires an overdue explicitly queued
+record, matching canonical task identity, available process observation
+without a matching worker and an absent/released job lock. This is a review
+candidate, not evidence of a stopped provider or authorization to restart.

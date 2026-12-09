@@ -43,3 +43,15 @@ class TestGatewayStatus(unittest.TestCase):
             r=summarize(p)
             self.assertEqual(r["status_counts"],{"unknown":1})
             self.assertNotIn("PRIVATE",str(r));self.assertNotIn("SECRET",str(r));self.assertNotIn("TOKEN",str(r))
+
+    def test_recovery_requires_queued_identity_and_process_observation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/"tasks";root.mkdir();tid=str(uuid.uuid4())
+            record={"task_id":tid,"status":"running","provider":"codex","started_at":100,"execution_kind":"queued_worker"}
+            p=root/(tid+".json");p.write_text(json.dumps(record))
+            self.assertEqual(summarize(root,set(),now=500)["activity"]["recovery_review_required"],1)
+            self.assertEqual(summarize(root,None,now=500)["activity"]["recovery_review_required"],0)
+            self.assertEqual(summarize(root,{tid},now=500)["activity"]["recovery_review_required"],0)
+            p.write_text(json.dumps({**record,"execution_kind":"synchronous"}))
+            self.assertEqual(summarize(root,set(),now=500)["activity"]["recovery_review_required"],0)
+            self.assertEqual(summarize(root,set(),now=500)["recent"][0]["recovery_observation"],"overdue_unconfirmed")

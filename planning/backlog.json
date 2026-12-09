@@ -228,13 +228,17 @@
       "id": "A1-05",
       "workstream": "A1",
       "priority": "P1",
-      "status": "planned",
+      "status": "partial",
       "title": "Build agent operations views",
       "depends_on": [
         "A2-04",
         "A2-05"
       ],
-      "acceptance": "Provider jobs, actual model evidence, queue, failures and allowed controls rendered."
+      "acceptance": "Provider jobs, actual model evidence, queue, failures and allowed controls rendered.",
+      "evidence": {
+        "tests": "Live plan ledger 7 valid records, 3 completed and 4 changes_required; read-only state filtering, review hash and privacy checks; 51 backend tests and browser regression passed.",
+        "limitation": "Lifecycle mutation controls and A2-05 dependency remain pending; no independently authenticated controller."
+      }
     },
     {
       "id": "A1-06",
@@ -352,7 +356,7 @@
           "b8da894",
           "0bbaa76"
         ],
-        "tests": "Synthetic owned-child cancellation and real held/released worker lock evidence; overdue queued worker review distinguished from synchronous turns.",
+        "tests": "Synthetic owned-child cancellation and real held/released worker lock evidence; overdue queued worker review distinguished from synchronous turns. Dashboard now projects recovery candidates using both process and job-lock observations; no candidates observed.",
         "limitation": "No automatic recovery, provider cancellation test or project-specific lifecycle UI; A9-02 dependency remains open."
       }
     },
@@ -917,7 +921,7 @@
           "8686c7a",
           "0bbaa76"
         ],
-        "tests": "30 Gateway tests (including plan identity, symlink/lock rejection, approval scope, sibling evidence, real worker lock and cancellation), 45 backend tests, 2 MCP tests; live history and prior HTTP negative probes passed.",
+        "tests": "30 Gateway tests (including plan identity, symlink/lock rejection, approval scope, sibling evidence, real worker lock and cancellation), 45 backend tests, 2 MCP tests; live history and prior HTTP negative probes passed. Six additional backend tests for private ledger projection and conservative recovery observation.",
         "document": "planning/TYPED_ACTION_SECURITY.md",
         "limitation": "Controller identity remains trusted rather than independently authenticated; original terminal scope and provider file-access isolation not fully audited."
       }

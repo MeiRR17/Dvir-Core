@@ -59,3 +59,15 @@ Remaining: authenticated controller identity/authorization beyond the
 existing local trust boundary, original terminal scope review, provider
 file-access isolation, recovery execution and project-specific lifecycle UI.
 No provider calls or billing changes made.
+
+## Dashboard plan and recovery projection
+Plan records are read through bounded owned-regular-file/no-follow reads,
+with identity, plan hash, step structure, dependency ordering and recorded
+accepted-review hash checks. The API exposes only project class, aggregate
+states, step counts and timestamps; no identifiers, findings, arbitrary
+project names or execution authority. Seven existing records passed the
+projection (three completed, four changes_required). Recovery observations
+add a candidate count only for overdue queued workers lacking both process
+observation and a held job lock; missing process evidence is not classified
+as a recovery candidate. The dashboard provides no execution/retry controls.
+Six additional backend tests and actual browser ledger/filter tests passed.

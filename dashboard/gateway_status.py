@@ -1,6 +1,6 @@
 """Read-only, bounded Gateway metadata; never expose prompts, IDs, sessions or output."""
 from collections import Counter
-import json,math,os,shlex,subprocess,time,uuid
+import json,math,os,shlex,subprocess,time,uuid,fcntl,stat
 from pathlib import Path
 
 MODELS={"claude":"claude-opus-5-5","codex":"gpt-6.2-astra"}
@@ -30,6 +30,19 @@ def observe_workers():
         return worker_ids(p.stdout,os.getuid(),Path.home()/"Documents/Projects/Dvir-Core/gateway/jobs.py")
     except (OSError,subprocess.TimeoutExpired):return None
 
+def lock_observation(path):
+    try:fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    except FileNotFoundError:return "not_present"
+    except OSError:return "unknown"
+    try:
+        st=os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid():return "unknown"
+        try:fcntl.flock(fd,fcntl.LOCK_SH|fcntl.LOCK_NB)
+        except BlockingIOError:return "held"
+        except OSError:return "unknown"
+        return "not_held"
+    finally:os.close(fd)
+
 def summarize(root,workers=None,now=None):
     root=Path(root)
     now=time.time() if now is None else now
@@ -38,7 +51,7 @@ def summarize(root,workers=None,now=None):
         paths=sorted(root.glob("*.json"),key=lambda p:p.stat().st_mtime,reverse=True)[:LIMIT]
     except OSError:return None
     counts=Counter();providers=Counter();skipped=0
-    recent=[];active_count=0;observed_count=0;unconfirmed_count=0;overdue_count=0
+    recent=[];active_count=0;observed_count=0;unconfirmed_count=0;overdue_count=0;recovery_count=0
     by_provider={p:{"records":0,"verified":0,"unverified":0,"blocked":0,"failed":0} for p in MODELS}
     for p in paths:
         try:
@@ -67,7 +80,7 @@ def summarize(root,workers=None,now=None):
             start=number(data.get("started_at"))
             if start is None:start=number(data.get("submitted_at"))
             finish=number(data.get("finished_at"))
-            worker="not_applicable";overdue=False
+            worker="not_applicable";overdue=False;recovery="not_applicable"
             if status in ACTIVE:
                 active_count+=1
                 try:
@@ -78,16 +91,28 @@ def summarize(root,workers=None,now=None):
                 observed_count+=int(match);unconfirmed_count+=int(not match)
                 overdue=start is not None and now-start>240
                 overdue_count+=int(overdue)
+                lock="unknown"
+                try:
+                    tid=str(uuid.UUID(p.stem))
+                    if data.get("task_id")==tid:lock=lock_observation(root.parent/"locks"/("job-"+tid))
+                except ValueError:pass
+                if lock=="held":recovery="worker_lock_held"
+                elif match:recovery="worker_process_observed"
+                elif overdue and workers is not None and data.get("execution_kind")=="queued_worker" and lock in ("not_held","not_present"):
+                    recovery="recovery_review_required";recovery_count+=1
+                elif overdue:recovery="overdue_unconfirmed"
+                else:recovery="unconfirmed"
+
             if len(recent)<12:
                 recent.append({"provider":provider,"requested_model":requested,"status":status,
                                "model_evidence":identity,"started_at":start,"finished_at":finish,
                                "duration_seconds":round(finish-start,1) if finish is not None and start is not None and finish>=start else None,
-                               "worker":worker,"overdue":overdue})
+                               "worker":worker,"overdue":overdue,"recovery_observation":recovery})
         except (OSError,ValueError,TypeError):skipped+=1
     return {"sampled":sum(counts.values()),"status_counts":dict(counts),
             "provider_counts":dict(providers),"provider_summary":by_provider,"skipped":skipped,"limit":LIMIT,
             "recent":recent,"activity":{"recorded_active":active_count,"worker_observed":observed_count if workers is not None else None,
-            "unconfirmed":unconfirmed_count,"overdue":overdue_count,"process_probe_available":workers is not None},
+            "unconfirmed":unconfirmed_count,"overdue":overdue_count,"recovery_review_required":recovery_count,"process_probe_available":workers is not None},
             "observed_at":now}
 
 def snapshot():

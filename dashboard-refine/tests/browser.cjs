@@ -44,6 +44,14 @@ const {chromium}=require('../../integrations/mcp/node_modules/playwright');
   console.log('PASS scoped code and public documentation evidence');
 
 
+  await nav('AI Agents');
+  await page.getByRole('heading',{name:'Plan execution ledger',exact:true}).waitFor();
+  const ledger=page.locator('.panel').filter({has:page.getByRole('heading',{name:'Plan execution ledger',exact:true})});
+  assert.equal(await ledger.locator('tbody tr').count(),7);
+  await page.getByLabel('Plan state',{exact:true}).selectOption('draft');
+  assert.ok(await ledger.locator('tbody tr').count()<=7);
+  await page.getByLabel('Plan state',{exact:true}).selectOption('all');
+  console.log('PASS private plan ledger and recovery review');
   await nav('Projects');assert.ok(await page.locator('tbody tr').count()>1);
   await page.getByLabel('Search projects',{exact:true}).fill('Dvir-Core-maintenance');
   await page.getByRole('link',{name:'Dvir-Core-maintenance',exact:true}).click();
