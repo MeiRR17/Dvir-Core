@@ -1,6 +1,7 @@
 """Private read-only Dvir-Core dashboard, no external connections."""
 import argparse
 import hardware
+import gateway_status
 import cleanup_review
 import json
 import os
@@ -74,6 +75,7 @@ def snapshot():
     for item in registry:
         if item["rank"] in pending_reasons and item["evidence"] is None:item["pending_reason"]=pending_reasons[item["rank"]]
     workflow=local_json(ROOT/"workflow-health.json")
+    gateway=gateway_status.snapshot()
     agent_deck=None
     agent_raw=cmd("/opt/homebrew/bin/agent-deck","status","--json")
     if agent_raw:
@@ -88,7 +90,7 @@ def snapshot():
         {"name":"macOS Maintenance","status":"available","detail":"Scoped package and configuration commands"},
         {"name":"Desktop Controller","status":"available","detail":"Targeted GUI operations; no live permission check"},
         {"name":"Screen Capture","status":"available","detail":"Local capture tested; vision interpretation pending"},
-        {"name":"Agent Gateway","status":"unverified","detail":"Separate gateway; no current runtime probe"},
+        {"name":"Agent Gateway","status":"partial" if gateway is not None else "unverified","detail":"Local task metadata only; authentication and current quota not inferred"},
         {"name":"Agent Deck","status":"available" if agent_deck is not None else "unknown","detail":"Managed sessions only; other agent sessions not counted"},
         {"name":"Resource Manager","status":"partial","detail":"Live display, memory, swap and CPU load; no history"},
         {"name":"Browser Intelligence","status":"partial","detail":"Chrome workspace control only"},
@@ -97,7 +99,7 @@ def snapshot():
         {"name":"Device Continuity","status":"planned","detail":"No cross-device status feed"}
     ]
     return {"at":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),"disk":{"total":d.total,"free":d.free,"used":d.total-d.free},
-        "local_services":local_services,"container_engine":engine,"workflow":workflow,"agent_deck":agent_deck,"hardware":hardware.snapshot(),"memory_bytes":int(memory) if memory and memory.isdigit() else None,"swap":swap,
+        "local_services":local_services,"container_engine":engine,"workflow":workflow,"gateway":gateway,"agent_deck":agent_deck,"hardware":hardware.snapshot(),"memory_bytes":int(memory) if memory and memory.isdigit() else None,"swap":swap,
         "workspace":{"registered":launch is not None,"runs":count,"last_exit":exitcode,"interval":field(r"run interval = (\d+)"),
                      "windows":len(ws.get("ids",[])) if ws else None,"connected":ws.get("connected"),"page":ws.get("page")},
         "cleanup_review":cleanup_review.build_queue(targets,dupes),"storage":{"at":scan.get("created_at") if scan else None,"targets":targets,"duplicates":dupes},"modules":modules,"registry":registry}
