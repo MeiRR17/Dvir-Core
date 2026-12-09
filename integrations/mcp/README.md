@@ -7,3 +7,9 @@ Context7 documentation requests may use external network; no private account is 
 Repomix is confined to a temporary directory in the smoke check.
 These are tested local adapters, not yet registered with the authenticated gateway.
 Do not expose raw MCP services publicly or connect to personal browser profiles by default.
+
+Peekaboo: run `python3 peekaboo_smoke.py` to verify local stdio discovery,
+screen enumeration, Spaces enumeration and permission status. No tool
+that changes the desktop is invoked; neither foreground nor temporary
+clipboard permission is requested. Screen Recording requires normal macOS
+user consent. The unrestricted tool catalog is not forwarded by the gateway.

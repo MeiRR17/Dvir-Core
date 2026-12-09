@@ -58,7 +58,7 @@ def snapshot():
     targets=sorted(latest.values(),key=lambda v:v["bytes"],reverse=True)
     registry=json.loads((HERE/"registry.json").read_text())
     adoption={}
-    for filename in ("tool-adoption.json","batch2-adoption.json","mcp-adoption.json","batch3-adoption.json","batch4-adoption.json","batch5-adoption.json"):
+    for filename in ("tool-adoption.json","batch2-adoption.json","mcp-adoption.json","batch3-adoption.json","batch4-adoption.json","batch5-adoption.json","peekaboo-adoption.json"):
         record=local_json(ROOT/filename) or {}
         for rank,evidence in (record.get("tools") or {}).items():
             adoption[rank]=(evidence,record.get("at"))
