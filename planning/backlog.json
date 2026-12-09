@@ -178,13 +178,21 @@
       "id": "A0-06",
       "workstream": "A0",
       "priority": "P1",
-      "status": "planned",
+      "status": "partial",
       "title": "Reconcile gateway and maintenance branches",
       "depends_on": [
         "A0-04",
         "A2-01"
       ],
-      "acceptance": "Shared typed interface merged without replacing working gateway or exposing new listener."
+      "acceptance": "Shared typed interface merged without replacing working gateway or exposing new listener.",
+      "evidence": {
+        "commits": [
+          "1f7b650",
+          "5589473"
+        ],
+        "tests": "Canonical shared projection used by both in-checkout wrappers; identical SHA-256; 30 Gateway, 16 planning, 2 scoped MCP unit tests. Existing agent_list and four readers verified in active bridge; parity gate rejects drift/missing file.",
+        "limitation": "A0-04 independent exact-diff review still pending. Branches intentionally remain separate; shared commits must be cherry-picked explicitly. No new listener or provider permissions."
+      }
     },
     {
       "id": "A1-01",

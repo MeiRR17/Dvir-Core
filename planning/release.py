@@ -105,6 +105,12 @@ def record(data):
     write(STATE,"release-evidence.json",json.dumps(data,allow_nan=False).encode())
 def main():
     p=argparse.ArgumentParser();p.add_argument("action",choices=["rehearse","apply"]);args=p.parse_args()
+    if args.action=="apply":
+        from validate import validate
+        from evidence import audit as audit_evidence
+        from shared_parity import audit as audit_parity
+        plan=json.loads((REPO/"planning/backlog.json").read_text())
+        validate(plan);audit_evidence(plan);audit_parity()
     entries=manifest(REPO)
     if not (RUNTIME/"server.py").is_file():raise SystemExit("Existing runtime required")
     STATE.mkdir(mode=0o700,parents=True,exist_ok=True)

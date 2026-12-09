@@ -57,3 +57,13 @@ perform a remote fetch, rerun historical tests, attest independent review,
 or prove that a commit implements every claim. Backfilled records distinguish
 historical acceptance evidence from current runtime observations. The
 Roadmap shows expandable evidence, limits, commit links and a filter.
+
+## Shared typed interface
+Both approved integration branches contain shared/dvir_productivity.py as
+the canonical source at the same path. Compatibility entry points load only
+their own checkout's shared module. Shared-only changes must be cherry-picked
+to the other branch; planning/shared_parity.py compares file bytes to the
+approved local Gateway commit and fails on missing files or drift.
+Both the deployment script and direct release apply enforce this gate.
+No merge of the entire Gateway into maintenance, or runtime cross-checkout
+dependency, is required. Direct ChatGPT catalog remains unchanged.

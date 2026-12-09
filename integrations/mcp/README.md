@@ -32,10 +32,11 @@ The four readers were also registered in the active local Gateway branch
 feature/agent-gateway-subscription-only at commit 9481d72. The standalone
 adapter remains available. Unified stdio catalog: 34 tools; agent-only
 stdio catalog: 26 tools. Direct ChatGPT connector discovery remains unchanged.
-The Gateway productivity.py is a byte-identical copy of scoped_tools.py
-from maintenance commit 7d7a0fa; synchronize deliberately and test both
-copies when modifying the projection. No changes to provider admission,
-billing policy, or original terminal source.
+Both entry points now consume the canonical shared/dvir_productivity.py
+inside their own checkout. The shared-only commit was cherry-picked into
+the Gateway branch. planning/shared_parity.py compares exact shared files
+against the approved local Gateway branch before deployment.
+No changes to provider admission, billing policy, or original terminal source.
 
 ## Isolated browser acceptance
 Run the fixed commissioning suite with the existing MCP interpreter:
