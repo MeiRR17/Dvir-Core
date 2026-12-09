@@ -47,3 +47,18 @@ Missing observations or gaps over 180 seconds interrupt an incident, never
 claim recovery. Old incidents expire with the sample window. No notification
 delivery, process termination, or resource policy changes. Thresholds are
 initial design choices, not validated workload-specific limits.
+
+### Storage review and restore rehearsal
+The cleanup queue is an explicit allowlist of exact target names and policies.
+Unknown targets and policy mismatches are excluded; model and personal
+directories remain protected. Allocated measurements, logical duplicate bytes
+and actual reclaimable physical bytes are distinct; targets may overlap.
+The scanner skips symlink ancestors in configured roots and other mounted
+filesystems within a scan, checks file identity and bounds full hashing.
+These are read-only safeguards, not an authorization to delete files.
+Use the approved terminal for a fresh scan; saved data can be partial.
+`python3 maintenance/backup_verify.py` verifies three committed planning files
+through encrypted Restic backup, repository data check, restore and SHA-256
+comparison in a temporary local repository. Only aggregate evidence is retained.
+The rehearsal is not an independent backup destination or a production backup.
+The user must approve actual cleanup candidates and backup scope/destination.

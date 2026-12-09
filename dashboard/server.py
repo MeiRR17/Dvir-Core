@@ -55,7 +55,7 @@ def snapshot():
         at=report.get("created_at")
         for k,v in report.get("targets",{}).items():
             if k not in latest:
-                latest[k]={"name":k,"bytes":v["allocated_bytes"],"files":v["files"],"complete":v["complete"],"policy":v["policy"],"at":at}
+                latest[k]={"name":k,"bytes":v["allocated_bytes"],"logical_bytes":v.get("logical_bytes"),"files":v["files"],"complete":v["complete"],"policy":v["policy"],"at":at}
         dd=report.get("duplicates")
         if dd and dupes is None:
             dupes={**{k:dd[k] for k in ("group_count","logical_duplicate_bytes","partial")},"at":at}
@@ -126,7 +126,7 @@ def snapshot():
         "local_services":local_services,"container_engine":engine,"knowledge":knowledge,"workflow":workflow,"gateway":gateway,"agent_deck":agent_deck,"hardware":hw,"projects":projects,"resource_history":history,"process_metrics":process_metrics,"resource_incidents":incidents,"roadmap":local_json(HERE/"roadmap.json"),"memory_bytes":int(memory) if memory and memory.isdigit() else None,"swap":swap,
         "workspace":{"registered":launch is not None,"runs":count,"last_exit":exitcode,"interval":field(r"run interval = (\d+)"),
                      "windows":len(ws.get("ids",[])) if ws else None,"connected":ws.get("connected"),"page":ws.get("page")},
-        "cleanup_review":cleanup_review.build_queue(targets,dupes),"storage":{"at":scan.get("created_at") if scan else None,"targets":targets,"duplicates":dupes},"modules":modules,"registry":registry})
+        "cleanup_review":cleanup_review.build_queue(targets,dupes),"storage_protection":cleanup_review.protection(targets),"backup_rehearsal":local_json(ROOT/"backup-rehearsal.json"),"storage":{"at":scan.get("created_at") if scan else None,"targets":targets,"duplicates":dupes},"modules":modules,"registry":registry})
 
 def cached():
     global CACHE

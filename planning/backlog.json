@@ -633,10 +633,15 @@
       "id": "A6-02",
       "workstream": "A6",
       "priority": "P0",
-      "status": "partial",
+      "status": "accepted",
       "title": "Validate storage inventory and cleanup gates",
       "depends_on": [],
-      "acceptance": "Read-only scans and review queue exist; establish allocated/reclaimable distinction and protected paths."
+      "acceptance": "Read-only scans and review queue exist; establish allocated/reclaimable distinction and protected paths.",
+      "evidence": {
+        "commit": "06ca0ea",
+        "tests": "Six storage tests, four cleanup policy tests, fresh bounded target/duplicate scan, live 7 review categories and 5 protected categories; allocation/logical/reclaimable explicitly distinguished.",
+        "limitation": "UV and Library Caches scans partial; duplicate scan bounded; no deletion or actual physical savings measured."
+      }
     },
     {
       "id": "A6-03",
@@ -824,7 +829,11 @@
       "status": "partial",
       "title": "Validate encrypted backup destination",
       "depends_on": [],
-      "acceptance": "Synthetic Restic restore passed; real destination, capacity, scope and restore test pending."
+      "acceptance": "Synthetic Restic restore passed; real destination, capacity, scope and restore test pending.",
+      "evidence": {
+        "tests": "Restic encrypted temporary repository check and restore of three committed planning files, 36,450 bytes; SHA-256 equality verified in 5.372 seconds.",
+        "limitation": "Same-device rehearsal only, temporary test repository removed. Independent destination, capacity, production scope and real restore acceptance remain pending."
+      }
     },
     {
       "id": "A8-05",

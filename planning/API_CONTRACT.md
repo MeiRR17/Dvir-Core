@@ -49,3 +49,10 @@ arguments); resource_incidents is a derived list of observed threshold
 intervals. collector_cpu_ms in resource_history is collection CPU time
 including completed children, excluding startup and persistence. Both
 views explicitly label observation age and missing values.
+
+Optional v1.0 storage fields: targets.logical_bytes describes measured logical
+size, while bytes remains allocated size. cleanup_review.measurement distinguishes
+allocated from logical-duplicates; reclaimable_bytes stays null pending
+verified physical reclamation. storage_protection lists excluded targets.
+backup_rehearsal is an aggregate same-device test record, not production
+backup or destination verification.
