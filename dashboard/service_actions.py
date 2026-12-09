@@ -7,22 +7,32 @@ TOKEN=secrets.token_urlsafe(32)
 
 def permitted(headers,hosts):
     host=headers.get("Host","")
+    token=headers.get("X-Dvir-Control","")
+    if not isinstance(token,str) or not token.isascii():return False
     return (host in hosts and headers.get("Origin")=="http://"+host
             and headers.get("Sec-Fetch-Site")=="same-origin"
             and headers.get("Content-Type")=="application/json"
-            and secrets.compare_digest(headers.get("X-Dvir-Control",""),TOKEN))
+            and secrets.compare_digest(token,TOKEN))
 
 def parse(raw):
-    obj=json.loads(raw)
+    def unique(pairs):
+        result={}
+        for key,value in pairs:
+            if key in result:raise ValueError("Duplicate field")
+            result[key]=value
+        return result
+    obj=json.loads(raw,object_pairs_hook=unique)
     if not isinstance(obj,dict) or set(obj)!={"action","service"}:raise ValueError()
     if not isinstance(obj["service"],str) or obj["service"] not in KEYS:raise ValueError()
     if obj["action"] not in ("start","stop"):raise ValueError()
     return obj["action"],obj["service"]
 
 def execute(action,key,root,controller):
+    if action not in ("start","stop") or not isinstance(key,str) or key not in KEYS:
+        return 400,{"ok":False,"message":"Unsupported service action."}
     try:
         data=json.loads((root/key/"verification.json").read_text())
-        if data.get("status")!="http-verified":raise ValueError()
+        if not isinstance(data,dict) or data.get("status")!="http-verified":raise ValueError()
     except (OSError,ValueError,TypeError):
         return 409,{"ok":False,"message":"Service must pass commissioning first."}
     if not controller.is_file():return 503,{"ok":False,"message":"Controller unavailable."}
