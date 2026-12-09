@@ -1,6 +1,6 @@
 """Bounded, read-only Git inventory. No remote fetch, shell or repository writes."""
 from pathlib import Path
-import subprocess,time,json,os,tempfile,hashlib,re
+import subprocess,time,json,os,tempfile,hashlib,re,fcntl
 STATE=Path.home()/"Library/Application Support/Dvir-Core/maintenance/project-inventory.json"
 ENV={"PATH":"/usr/bin:/bin","GIT_OPTIONAL_LOCKS":"0","GIT_CONFIG_NOSYSTEM":"1","GIT_CONFIG_GLOBAL":"/dev/null","GIT_TERMINAL_PROMPT":"0"}
 def stable_id(value):
@@ -66,15 +66,30 @@ def snapshot():
         d=json.loads(STATE.read_text())
         return d if isinstance(d,dict) else {"projects":[],"partial":True,"available":False}
     except (OSError,ValueError):return {"projects":[],"partial":True,"available":False}
+def refresh(plan_path,root=None,worktree_root=None,state=None):
+    """Fixed local inventory operation. No permission changes; preserve prior data on denial."""
+    root=Path.home()/"Documents/Projects" if root is None else root
+    worktree_root=Path.home()/"Documents/Dvir-Core-worktrees" if worktree_root is None else worktree_root
+    state=STATE if state is None else state
+    state.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+    with (state.parent/"project-refresh.lock").open("a") as lock:
+        try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:return 409,{"ok":False,"message":"Inventory refresh already running."}
+        try:
+            plan=json.loads(plan_path.read_text())
+            data=inventory(root,seconds=40,worktree_root=worktree_root,plan=plan)
+            if not data["available"] or not data["projects"]:
+                return 409,{"ok":False,"message":"Project directory unavailable or empty. Prior snapshot retained. Refresh from the approved terminal."}
+            data["at"]=time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime())
+            fd,tmp=tempfile.mkstemp(prefix=".project-inventory-",dir=state.parent)
+            with os.fdopen(fd,"w") as f:json.dump(data,f)
+            os.replace(tmp,state)
+            return 200,{"ok":True,"message":"Project inventory refreshed"+(" (partial scan)." if data["partial"] else "."),
+                        "projects":len(data["projects"]),"partial":data["partial"],"at":data["at"]}
+        except (OSError,ValueError,TypeError,KeyError):
+            return 409,{"ok":False,"message":"Inventory unavailable. Prior snapshot retained. Refresh from the approved terminal."}
 def main():
-    repo=Path(__file__).resolve().parent.parent
-    plan=json.loads((repo/"planning/backlog.json").read_text())
-    data=inventory(Path.home()/"Documents/Projects",seconds=40,worktree_root=Path.home()/"Documents/Dvir-Core-worktrees",plan=plan)
-    data["at"]=time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime())
-    if not data["available"]:raise SystemExit("Project directory unavailable; prior snapshot retained")
-    STATE.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
-    fd,tmp=tempfile.mkstemp(prefix=".project-inventory-",dir=STATE.parent)
-    with os.fdopen(fd,"w") as f:json.dump(data,f)
-    os.replace(tmp,STATE)
-    print(json.dumps({"projects":len(data["projects"]),"partial":data["partial"],"at":data["at"],"verified_workstreams":sum(w["verified"] for p in data["projects"] for w in p.get("workstreams",[]))}))
+    status,result=refresh(Path(__file__).resolve().parent.parent/"planning/backlog.json")
+    print(json.dumps(result))
+    if status!=200:raise SystemExit(1)
 if __name__=="__main__":main()

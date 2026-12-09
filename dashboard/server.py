@@ -75,7 +75,7 @@ def snapshot():
     running=cmd("/opt/homebrew/bin/docker","--context","colima-dvir-core","ps","--format",'{{.Label "com.docker.compose.project"}} {{.Label "com.docker.compose.service"}}') if engine else None
     for key,title in (("uptime-kuma","Uptime Kuma"),("activepieces","Activepieces"),("paperless","Paperless-ngx"),("searxng","SearXNG"),("open-webui","Open WebUI")):
         prepared=(service_root/key/"compose.json").is_file()
-        status="running" if running and "dvir-"+key+" app" in running.splitlines() else ("engine unavailable" if prepared and not engine else "unknown" if prepared and running is None else "prepared" if prepared else "not prepared")
+        status="running" if running and "dvir-"+key+" app" in running.splitlines() else ("dependent-running" if running and any(line.startswith("dvir-"+key+" ") for line in running.splitlines()) else "engine unavailable" if prepared and not engine else "unknown" if prepared and running is None else "prepared" if prepared else "not prepared")
         verification=local_json(service_root/key/"verification.json") or {}
         verified_at=verification.get("at") if verification.get("status")=="http-verified" else None
         local_services.append({"key":key,"name":title,"status":status,"verified_at":verified_at,"port":service_actions.KEYS[key]})
@@ -166,15 +166,20 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers();self.wfile.write(data)
     def do_POST(self):
         global CACHE
-        if self.path!="/api/service-action":self.send_error(404);return
+        if self.path not in ("/api/service-action","/api/project-refresh"):self.send_error(404);return
         if not service_actions.permitted(self.headers,HOSTS):self.send_error(403);return
         try:
             size=int(self.headers.get("Content-Length","0"))
             if not 0<size<=512:raise ValueError()
-            action,key=service_actions.parse(self.rfile.read(size))
+            raw=self.rfile.read(size)
+            if self.path=="/api/service-action":action,key=service_actions.parse(raw)
+            elif service_actions.strict_json(raw)!={"action":"refresh"}:raise ValueError()
         except (ValueError,TypeError):
             self.send_error(400);return
-        status,result=service_actions.execute(action,key,ROOT.parent/"services",HERE/"service-controller"/"control.py")
+        if self.path=="/api/project-refresh":
+            status,result=project_inventory.refresh(HERE/"roadmap.json")
+        else:
+            status,result=service_actions.execute(action,key,ROOT.parent/"services",HERE/"service-controller"/"control.py")
         with CACHE_LOCK:CACHE=(0,None)
         data=json.dumps(result).encode()
         self.send_response(status)

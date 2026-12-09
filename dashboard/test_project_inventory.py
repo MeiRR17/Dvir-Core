@@ -36,3 +36,20 @@ class TestInventory(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             root=Path(t);make_repo(root/"a");make_repo(root/"b")
             d=inventory(root,limit=1);self.assertTrue(d["partial"]);self.assertEqual(len(d["projects"]),1)
+    def test_refresh_preserves_snapshot_on_missing_directory(self):
+        import json
+        from project_inventory import refresh
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t);state=root/"snapshot.json";state.write_text('{"old":true}')
+            plan=root/"plan.json";plan.write_text('{}')
+            status,result=refresh(plan,root=root/"missing",state=state)
+            self.assertEqual(status,409);self.assertFalse(result["ok"]);self.assertEqual(json.loads(state.read_text()),{"old":True})
+    def test_refresh_synthetic_success(self):
+        import json
+        from project_inventory import refresh
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t);repos=root/"repos";repos.mkdir();make_repo(repos/"fixture")
+            state=root/"snapshot.json";plan=root/"plan.json";plan.write_text('{}')
+            status,result=refresh(plan,root=repos,state=state)
+            self.assertEqual(status,200);self.assertEqual(result["projects"],1)
+            self.assertEqual(json.loads(state.read_text())["projects"][0]["name"],"fixture")

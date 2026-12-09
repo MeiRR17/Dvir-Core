@@ -14,7 +14,7 @@ def permitted(headers,hosts):
             and headers.get("Content-Type")=="application/json"
             and secrets.compare_digest(token,TOKEN))
 
-def parse(raw):
+def strict_json(raw):
     def unique(pairs):
         result={}
         for key,value in pairs:
@@ -22,6 +22,10 @@ def parse(raw):
             result[key]=value
         return result
     obj=json.loads(raw,object_pairs_hook=unique)
+    return obj
+
+def parse(raw):
+    obj=strict_json(raw)
     if not isinstance(obj,dict) or set(obj)!={"action","service"}:raise ValueError()
     if not isinstance(obj["service"],str) or obj["service"] not in KEYS:raise ValueError()
     if obj["action"] not in ("start","stop"):raise ValueError()
@@ -38,7 +42,7 @@ def execute(action,key,root,controller):
     if not controller.is_file():return 503,{"ok":False,"message":"Controller unavailable."}
     try:
         p=subprocess.run(["/usr/bin/python3",str(controller),"start-installed" if action=="start" else "stop",key],
-                         capture_output=True,text=True,timeout=245)
+                         capture_output=True,text=True,timeout=360)
         if p.returncode!=0:return 409,{"ok":False,"message":"Action refused or failed. Another service may be active, or engine/images unavailable."}
         return 200,{"ok":True,"message":"Service action completed."}
     except (OSError,subprocess.TimeoutExpired):
