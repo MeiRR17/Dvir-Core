@@ -1,10 +1,11 @@
 """Offline regression suite for the actual installed Gateway."""
-import pathlib, tempfile, unittest, uuid
+import pathlib, tempfile, unittest, uuid, json
 from unittest.mock import patch
 import runtime as r
 import plans as p
 import projects
 import orchestrator as o
+import workflow as w
 class WorkflowTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory()
@@ -51,4 +52,24 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaises(ValueError):p.validate_plan(self.plan)
     def test_billing_unknown(self):
         self.assertFalse(r.billing("claude"))
+    def test_chat_workflow_rejects_private_scope(self):
+        with self.assertRaises(ValueError):w.workflow_plan("synthetic","test","","private")
+    def test_chat_workflow_requires_billing(self):
+        with patch.object(r,"agent_prompt") as prompt:
+            self.assertEqual(w.workflow_plan("synthetic","test","","synthetic")["stage"],"billing")
+            prompt.assert_not_called()
+    def test_chat_workflow_review_does_not_grant_execution(self):
+        a={"status":"completed","observed_models":["claude-opus-5-5"],"task_id":"fixture","result":json.dumps(self.plan)}
+        b={"status":"completed_model_unverified","task_id":"fixture-review","native_turn_context":{"provider":"openai","turn":{"model":"gpt-6.2-astra"},"reroute_event":False},"result":json.dumps({"decision":"accepted","findings":"fixture"})}
+        with patch.object(r,"billing",return_value=True),patch.object(r,"agent_prompt",side_effect=[a,b]):
+            result=w.workflow_plan("synthetic","test","","synthetic")
+        self.assertEqual(result["status"],"reviewed")
+        self.assertEqual(p.plan_next(result["plan_id"])["ready"],[])
+    def test_chat_workflow_invalid_review(self):
+        a={"status":"completed","observed_models":["claude-opus-5-5"],"task_id":"fixture","result":json.dumps(self.plan)}
+        b={"status":"completed_model_unverified","task_id":"fixture-review","native_turn_context":{"provider":"openai","turn":{"model":"gpt-6.2-astra"},"reroute_event":False},"result":"not JSON"}
+        with patch.object(r,"billing",return_value=True),patch.object(r,"agent_prompt",side_effect=[a,b]):
+            result=w.workflow_plan("synthetic","test","","synthetic")
+        self.assertEqual(result["status"],"invalid_review")
+        self.assertEqual(p.plan_get(result["plan_id"])["status"],"draft")
 if __name__=="__main__":unittest.main()
