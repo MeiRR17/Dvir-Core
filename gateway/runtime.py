@@ -1,5 +1,5 @@
 """Dvir personal agent gateway. Native CLIs only; no network listener."""
-import argparse, json, os, pathlib, select, subprocess, sys, time, uuid, fcntl, signal
+import argparse, json, os, pathlib, select, subprocess, sys, time, uuid, fcntl, signal, stat, tempfile
 from budget_policy import MODELS, Evidence, provider_admission, verify_result_model
 
 HOME = pathlib.Path.home()
@@ -101,9 +101,23 @@ def billing(provider):
 def taskfile(task_id):
     return ROOT/"tasks"/(str(uuid.UUID(task_id))+".json")
 def save(d):
-    p=taskfile(d["task_id"]);tmp=p.with_suffix(".tmp");tmp.write_text(json.dumps(d,ensure_ascii=False));tmp.replace(p)
+    p=taskfile(d["task_id"])
+    fd,tmp=tempfile.mkstemp(prefix=".task-",dir=p.parent)
+    try:
+        with os.fdopen(fd,"w") as f:json.dump(d,f,ensure_ascii=False)
+        os.replace(tmp,p)
+    finally:
+        pathlib.Path(tmp).unlink(missing_ok=True)
 def agent_status(task_id):
-    return json.loads(taskfile(task_id).read_text())
+    p=taskfile(task_id)
+    fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"r") as f:
+        st=os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_size>2*1024*1024:
+            raise ValueError("Invalid task record")
+        d=json.loads(f.read(2*1024*1024+1))
+    if not isinstance(d,dict) or d.get("task_id")!=p.stem:raise ValueError("Task identity mismatch")
+    return d
 
 class TaskCancelled(Exception):
     pass

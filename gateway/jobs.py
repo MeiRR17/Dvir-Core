@@ -1,5 +1,5 @@
 """Persistent local task submission, polling and cooperative cancellation."""
-import json, os, pathlib, subprocess, sys, time, uuid, fcntl
+import json, os, pathlib, subprocess, sys, time, uuid, fcntl, stat
 import runtime as r
 ACTIVE={"queued","running"}
 def agent_submit(provider, prompt, reason, scope, effort="xhigh", resume_task=None):
@@ -57,24 +57,29 @@ def agent_task_status(task_id):
 def agent_task_output(task_id,offset=0):
     d=agent_task_status(task_id)
     text=d.get("result",d.get("partial_output",""))
-    if not isinstance(offset,int) or not 0<=offset<=len(text):raise ValueError("invalid offset")
+    if type(offset) is not int or not 0<=offset<=len(text):raise ValueError("invalid offset")
     return {"task_id":task_id,"status":d["status"],"output":text[offset:offset+8000],"next_offset":min(len(text),offset+8000),"total_chars":len(text),"final":d["status"] not in ACTIVE}
 
 def agent_cancel(task_id):
     d=r.agent_status(task_id)
     if d.get("status") not in ACTIVE:return {"task_id":task_id,"status":d["status"],"cancellation_requested":False}
     marker=r.ROOT/"cancel"/str(uuid.UUID(task_id))
-    marker.touch(mode=0o600,exist_ok=True)
+    # Request cooperatively; never signal a PID from a persisted record.
+    fd=os.open(marker,os.O_WRONLY|os.O_CREAT|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
+    try:
+        st=os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid():raise ValueError("Invalid cancel marker")
+    finally:os.close(fd)
     return {"task_id":task_id,"status":"cancellation_requested"}
 
 def agent_history(limit=20):
-    if not isinstance(limit,int) or not 1<=limit<=100:raise ValueError("limit must be 1..100")
+    if type(limit) is not int or not 1<=limit<=100:raise ValueError("limit must be 1..100")
     records=[]
     for p in sorted((r.ROOT/"tasks").glob("*.json"),key=lambda x:x.stat().st_mtime,reverse=True)[:limit]:
         try:
-            d=json.loads(p.read_text())
+            d=r.agent_status(p.stem)
             records.append({k:d.get(k) for k in ("task_id","provider","requested_model","effort","scope","status","started_at","finished_at")})
-        except (OSError,ValueError):continue
+        except (OSError,ValueError,TypeError):continue
     return {"tasks":records}
 if __name__=="__main__":
     if len(sys.argv)!=3 or sys.argv[1]!="worker":sys.exit(2)
