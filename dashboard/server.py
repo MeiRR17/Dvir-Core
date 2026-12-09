@@ -1,0 +1,101 @@
+"""Private read-only Dvir-Core dashboard, no external connections."""
+import argparse
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import subprocess
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import urlsplit
+
+HERE=Path(__file__).resolve().parent
+ROOT=Path.home()/"Library/Application Support/Dvir-Core/maintenance"
+PORT=8766
+HOSTS={f"127.0.0.1:{PORT}",f"localhost:{PORT}"}
+CACHE=(0,None)
+
+def cmd(*args):
+    try:
+        p=subprocess.run(args,capture_output=True,text=True,timeout=4)
+        return p.stdout.strip() if p.returncode==0 else None
+    except (OSError,subprocess.TimeoutExpired): return None
+
+def local_json(path):
+    try:
+        with path.open() as f:return json.load(f)
+    except (OSError,ValueError): return None
+
+def snapshot():
+    d=shutil.disk_usage("/System/Volumes/Data")
+    swap=cmd("/usr/sbin/sysctl","-n","vm.swapusage")
+    memory=cmd("/usr/sbin/sysctl","-n","hw.memsize")
+    launch=cmd("/bin/launchctl","print","gui/"+str(os.getuid())+"/com.dvircore.external-workspace")
+    def field(pattern):
+        m=re.search(pattern,launch or "");return int(m.group(1)) if m else None
+    ws=local_json(ROOT/"external-workspace.json") or {}
+    reports=sorted(ROOT.glob("storage-*.json"),key=lambda x:x.stat().st_mtime,reverse=True)
+    scan=local_json(reports[0]) if reports else None
+    targets=[];dupes=None
+    if scan:
+        targets=[{"name":k,"bytes":v["allocated_bytes"],"files":v["files"],"complete":v["complete"],"policy":v["policy"]} for k,v in scan.get("targets",{}).items()]
+        dd=scan.get("duplicates")
+        if dd:dupes={k:dd[k] for k in ("group_count","logical_duplicate_bytes","partial")}
+    registry=json.loads((HERE/"registry.json").read_text())
+    for item in registry:
+        paths=item.get("paths",[])
+        item["detected"]=any(Path(p).expanduser().exists() for p in paths) if paths else None
+    count=field(r"runs = (\d+)"); exitcode=field(r"last exit code = (-?\d+)")
+    modules=[
+        {"name":"External Workspace Manager","status":"healthy" if count and exitcode==0 else "unknown","detail":"LaunchAgent; last exit code "+str(exitcode)},
+        {"name":"Storage Manager","status":"available" if scan else "unknown","detail":"On-demand read-only scan"},
+        {"name":"macOS Maintenance","status":"available","detail":"Scoped package and configuration commands"},
+        {"name":"Desktop Controller","status":"available","detail":"Targeted GUI operations; no live permission check"},
+        {"name":"Screen Capture","status":"available","detail":"Local capture tested; vision interpretation pending"},
+        {"name":"Agent Gateway","status":"unverified","detail":"Separate gateway; no current runtime probe"},
+        {"name":"Resource Manager","status":"partial","detail":"Disk, memory capacity and swap; no history"},
+        {"name":"Browser Intelligence","status":"partial","detail":"Chrome workspace control only"},
+        {"name":"Knowledge Engine","status":"planned","detail":"No connected knowledge service"},
+        {"name":"Workflow Engine","status":"planned","detail":"No general workflow orchestrator"},
+        {"name":"Device Continuity","status":"planned","detail":"No cross-device status feed"}
+    ]
+    return {"at":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),"disk":{"total":d.total,"free":d.free,"used":d.total-d.free},
+        "memory_bytes":int(memory) if memory and memory.isdigit() else None,"swap":swap,
+        "workspace":{"registered":launch is not None,"runs":count,"last_exit":exitcode,"interval":field(r"run interval = (\d+)"),
+                     "windows":len(ws.get("ids",[])) if ws else None,"connected":ws.get("connected"),"page":ws.get("page")},
+        "storage":{"at":scan.get("created_at") if scan else None,"targets":targets,"duplicates":dupes},"modules":modules,"registry":registry}
+
+def cached():
+    global CACHE
+    if time.monotonic()-CACHE[0]>15 or CACHE[1] is None:CACHE=(time.monotonic(),snapshot())
+    return CACHE[1]
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.headers.get("Host") not in HOSTS or self.headers.get("Sec-Fetch-Site")=="cross-site":
+            self.send_error(403);return
+        route=urlsplit(self.path).path
+        try:
+            if route=="/api/status": data=json.dumps(cached()).encode();mime="application/json"
+            elif route in ("/","/app.js","/tabler.min.css"):
+                name={"/":"index.html","/app.js":"app.js","/tabler.min.css":"tabler.min.css"}[route]
+                data=(HERE/name).read_bytes();mime={"/":"text/html; charset=utf-8","/app.js":"text/javascript","/tabler.min.css":"text/css"}[route]
+            else:self.send_error(404);return
+        except Exception:
+            self.send_error(503,"Local data unavailable");return
+        self.send_response(200)
+        self.send_header("Content-Type",mime)
+        self.send_header("Content-Length",str(len(data)))
+        self.send_header("Cache-Control","no-store")
+        self.send_header("X-Content-Type-Options","nosniff")
+        self.send_header("Referrer-Policy","no-referrer")
+        self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+        self.end_headers();self.wfile.write(data)
+    def log_message(self,*args):pass
+if __name__=="__main__":
+    p=argparse.ArgumentParser();p.add_argument("--snapshot",action="store_true");a=p.parse_args()
+    if a.snapshot:print(json.dumps(snapshot(),indent=2))
+    else:HTTPServer(("127.0.0.1",PORT),Handler).serve_forever()
+

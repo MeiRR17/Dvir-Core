@@ -1,0 +1,402 @@
+[
+  {
+    "rank": 1,
+    "name": "Peekaboo",
+    "stage": "A",
+    "role": "Inspect CLI/MCP and normal screen/accessibility consent; local capture by default",
+    "paths": [
+      "/opt/homebrew/bin/peekaboo"
+    ]
+  },
+  {
+    "rank": 2,
+    "name": "Hammerspoon",
+    "stage": "A",
+    "role": "Display event callbacks; migrate only after parity with existing agent",
+    "paths": [
+      "/Applications/Hammerspoon.app"
+    ]
+  },
+  {
+    "rank": 3,
+    "name": "Playwright MCP",
+    "stage": "C",
+    "role": "Dedicated test browser, no default personal cookies",
+    "paths": []
+  },
+  {
+    "rank": 4,
+    "name": "AeroSpace",
+    "stage": "A",
+    "role": "Alternative workspace engine; no concurrent tiling takeover",
+    "paths": [
+      "/Applications/AeroSpace.app"
+    ]
+  },
+  {
+    "rank": 5,
+    "name": "Git worktree",
+    "stage": "B",
+    "role": "Existing; isolated agent branches",
+    "paths": [
+      "/opt/homebrew/bin/git",
+      "/usr/bin/git"
+    ]
+  },
+  {
+    "rank": 6,
+    "name": "Activepieces",
+    "stage": "C",
+    "role": "Community edition; deferred container deployment",
+    "paths": []
+  },
+  {
+    "rank": 7,
+    "name": "Chrome DevTools MCP",
+    "stage": "C",
+    "role": "Dedicated development browser; private transport",
+    "paths": []
+  },
+  {
+    "rank": 8,
+    "name": "tmux",
+    "stage": "B",
+    "role": "Persistent terminal sessions, explicit session ownership",
+    "paths": [
+      "/opt/homebrew/bin/tmux"
+    ]
+  },
+  {
+    "rank": 9,
+    "name": "Serena",
+    "stage": "B",
+    "role": "Scoped semantic repository tools",
+    "paths": []
+  },
+  {
+    "rank": 10,
+    "name": "Context7",
+    "stage": "B",
+    "role": "External documentation lookup; no private code submission by default",
+    "paths": []
+  },
+  {
+    "rank": 11,
+    "name": "Agent Deck",
+    "stage": "B",
+    "role": "Evaluate unified agent monitor",
+    "paths": []
+  },
+  {
+    "rank": 12,
+    "name": "CodexBar",
+    "stage": "B",
+    "role": "Read quota status without extracting credentials",
+    "paths": [
+      "/Applications/CodexBar.app"
+    ]
+  },
+  {
+    "rank": 13,
+    "name": "cmux",
+    "stage": "B",
+    "role": "Alternative agent terminal interface",
+    "paths": []
+  },
+  {
+    "rank": 14,
+    "name": "Dagu",
+    "stage": "C",
+    "role": "Local workflow orchestration; compare with Activepieces",
+    "paths": []
+  },
+  {
+    "rank": 15,
+    "name": "Tab Session Manager",
+    "stage": "C",
+    "role": "Explicit session backup; private local data",
+    "paths": []
+  },
+  {
+    "rank": 16,
+    "name": "Claude Code Agent Monitor",
+    "stage": "B",
+    "role": "Alternative telemetry adapter",
+    "paths": []
+  },
+  {
+    "rank": 17,
+    "name": "GitHub MCP",
+    "stage": "B",
+    "role": "Reuse current connector; scoped repository operations",
+    "paths": []
+  },
+  {
+    "rank": 18,
+    "name": "SwiftBar",
+    "stage": "B",
+    "role": "Optional menu-bar status frontend",
+    "paths": [
+      "/Applications/SwiftBar.app"
+    ]
+  },
+  {
+    "rank": 19,
+    "name": "Claude Squad",
+    "stage": "B",
+    "role": "Alternative orchestration interface",
+    "paths": []
+  },
+  {
+    "rank": 20,
+    "name": "Repomix",
+    "stage": "B",
+    "role": "Scoped code export; secret exclusion",
+    "paths": []
+  },
+  {
+    "rank": 21,
+    "name": "Espanso",
+    "stage": "A",
+    "role": "Reusable snippets; no secrets",
+    "paths": []
+  },
+  {
+    "rank": 22,
+    "name": "Maccy",
+    "stage": "A",
+    "role": "Local clipboard; opt-in retention and sensitive exclusions",
+    "paths": [
+      "/Applications/Maccy.app"
+    ]
+  },
+  {
+    "rank": 23,
+    "name": "AltTab",
+    "stage": "A",
+    "role": "Window previews",
+    "paths": [
+      "/Applications/AltTab.app"
+    ]
+  },
+  {
+    "rank": 24,
+    "name": "DockDoor",
+    "stage": "A",
+    "role": "Alternative previews; avoid duplication",
+    "paths": [
+      "/Applications/DockDoor.app"
+    ]
+  },
+  {
+    "rank": 25,
+    "name": "Karabiner-Elements",
+    "stage": "A",
+    "role": "Existing; preserve user bindings",
+    "paths": [
+      "/Applications/Karabiner-Elements.app"
+    ]
+  },
+  {
+    "rank": 26,
+    "name": "Stats",
+    "stage": "D",
+    "role": "Local resource observations",
+    "paths": [
+      "/Applications/Stats.app"
+    ]
+  },
+  {
+    "rank": 27,
+    "name": "SquirrelDisk",
+    "stage": "D",
+    "role": "Read-only disk investigation before cleanup",
+    "paths": []
+  },
+  {
+    "rank": 28,
+    "name": "LocalSend",
+    "stage": "D",
+    "role": "Explicit LAN transfers",
+    "paths": [
+      "/Applications/LocalSend.app"
+    ]
+  },
+  {
+    "rank": 29,
+    "name": "MonitorControl",
+    "stage": "A",
+    "role": "External display controls if compatible",
+    "paths": [
+      "/Applications/MonitorControl.app"
+    ]
+  },
+  {
+    "rank": 30,
+    "name": "ActivityWatch",
+    "stage": "D",
+    "role": "Optional local usage tracking, explicit privacy settings",
+    "paths": []
+  },
+  {
+    "rank": 31,
+    "name": "Zotero",
+    "stage": "E",
+    "role": "Research reference management",
+    "paths": [
+      "/Applications/Zotero.app"
+    ]
+  },
+  {
+    "rank": 32,
+    "name": "Docling",
+    "stage": "E",
+    "role": "On-demand document conversion",
+    "paths": []
+  },
+  {
+    "rank": 33,
+    "name": "MarkItDown",
+    "stage": "E",
+    "role": "Lightweight document conversion; compare with Docling",
+    "paths": []
+  },
+  {
+    "rank": 34,
+    "name": "whisper.cpp",
+    "stage": "E",
+    "role": "Existing; local transcription on demand",
+    "paths": [
+      "/opt/homebrew/bin/whisper-cli",
+      "/opt/homebrew/bin/whisper-server"
+    ]
+  },
+  {
+    "rank": 35,
+    "name": "Paperless-ngx",
+    "stage": "E",
+    "role": "Deferred document service",
+    "paths": []
+  },
+  {
+    "rank": 36,
+    "name": "Logseq",
+    "stage": "E",
+    "role": "Local linked notes; assess overlap with current knowledge systems",
+    "paths": []
+  },
+  {
+    "rank": 37,
+    "name": "SearXNG",
+    "stage": "E",
+    "role": "Deferred private metasearch",
+    "paths": []
+  },
+  {
+    "rank": 38,
+    "name": "Qdrant",
+    "stage": "E",
+    "role": "Deferred local semantic index",
+    "paths": []
+  },
+  {
+    "rank": 39,
+    "name": "Open WebUI",
+    "stage": "E",
+    "role": "Review current license and deployment footprint",
+    "paths": []
+  },
+  {
+    "rank": 40,
+    "name": "Ollama",
+    "stage": "E",
+    "role": "Existing; do not auto-load models",
+    "paths": [
+      "/opt/homebrew/bin/ollama"
+    ]
+  },
+  {
+    "rank": 41,
+    "name": "Syncthing",
+    "stage": "D",
+    "role": "Explicit folder allowlist, no broad home-folder sync",
+    "paths": []
+  },
+  {
+    "rank": 42,
+    "name": "Restic",
+    "stage": "D",
+    "role": "Encrypted backup, destination and restore test required",
+    "paths": []
+  },
+  {
+    "rank": 43,
+    "name": "mise",
+    "stage": "B",
+    "role": "Pinned tool versions; no automatic global replacement",
+    "paths": [
+      "/opt/homebrew/bin/mise"
+    ]
+  },
+  {
+    "rank": 44,
+    "name": "just",
+    "stage": "B",
+    "role": "Repeatable project commands",
+    "paths": [
+      "/opt/homebrew/bin/just"
+    ]
+  },
+  {
+    "rank": 45,
+    "name": "direnv",
+    "stage": "B",
+    "role": "Reviewed environment files only",
+    "paths": [
+      "/opt/homebrew/bin/direnv"
+    ]
+  },
+  {
+    "rank": 46,
+    "name": "ripgrep",
+    "stage": "B",
+    "role": "Fast repository search",
+    "paths": [
+      "/opt/homebrew/bin/rg"
+    ]
+  },
+  {
+    "rank": 47,
+    "name": "fzf",
+    "stage": "B",
+    "role": "Interactive lookup",
+    "paths": [
+      "/opt/homebrew/bin/fzf"
+    ]
+  },
+  {
+    "rank": 48,
+    "name": "zoxide",
+    "stage": "B",
+    "role": "Directory navigation",
+    "paths": [
+      "/opt/homebrew/bin/zoxide"
+    ]
+  },
+  {
+    "rank": 49,
+    "name": "Gitleaks",
+    "stage": "B",
+    "role": "Existing; secret scanning before pushes",
+    "paths": [
+      "/opt/homebrew/bin/gitleaks"
+    ]
+  },
+  {
+    "rank": 50,
+    "name": "Uptime Kuma",
+    "stage": "D",
+    "role": "Deferred monitoring service; no public admin exposure",
+    "paths": []
+  }
+]
