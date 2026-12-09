@@ -2,6 +2,7 @@
 from mcp.server.fastmcp import FastMCP
 import runtime as r
 import jobs as j
+import plans as p
 r.setup()
 mcp=FastMCP("Dvir Agent Gateway")
 @mcp.tool()
@@ -52,5 +53,33 @@ def agent_cancel(task_id:str)->dict:
 def agent_history(limit:int=20)->dict:
     """List local task metadata, excluding prompts and output."""
     return j.agent_history(limit)
+@mcp.tool()
+def plan_create(plan:dict,planner:str,project:str)->dict:
+    """Create a validated immutable plan; no execution authorization."""
+    return p.plan_create(plan,planner,project)
+@mcp.tool()
+def plan_get(plan_id:str)->dict:
+    """Read plan and execution state."""
+    return p.plan_get(plan_id)
+@mcp.tool()
+def plan_review(plan_id:str,reviewer:str,decision:str,findings:str)->dict:
+    """Record independent review; does not run a model."""
+    return p.plan_review(plan_id,reviewer,decision,findings)
+@mcp.tool()
+def plan_approve(plan_id:str,plan_hash:str,authorization:str)->dict:
+    """Record trusted controller authorization for the reviewed plan hash. Does not grant action permissions."""
+    return p.plan_approve(plan_id,plan_hash,authorization)
+@mcp.tool()
+def plan_next(plan_id:str)->dict:
+    """List dependency-ready approved steps."""
+    return p.plan_next(plan_id)
+@mcp.tool()
+def plan_claim(plan_id:str,step_id:str,executor:str)->dict:
+    """Claim a ready step; no command execution."""
+    return p.plan_claim(plan_id,step_id,executor)
+@mcp.tool()
+def plan_finish_step(plan_id:str,step_id:str,outcome:str,evidence:dict)->dict:
+    """Record actual test evidence and outcome for a claimed step."""
+    return p.plan_finish_step(plan_id,step_id,outcome,evidence)
 if __name__=="__main__":
     mcp.run(transport="stdio")
