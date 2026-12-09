@@ -10,6 +10,7 @@ import sys
 import runtime as r
 import jobs as j
 import plans as p
+import workflow as w
 
 STR={"type":"string"}
 PROVIDER={"type":"string","enum":["claude","codex"]}
@@ -40,8 +41,11 @@ REGISTRY=[
  ("plan_next",p.plan_next,"List dependency-ready approved steps.",{"plan_id":STR},["plan_id"]),
  ("plan_claim",p.plan_claim,"Claim a ready step; no command execution.",{"plan_id":STR,"step_id":STR,"executor":STR},["plan_id","step_id","executor"]),
  ("plan_finish_step",p.plan_finish_step,"Record actual test evidence and outcome for a claimed step.",{"plan_id":STR,"step_id":STR,"outcome":{"type":"string","enum":["done","failed"]},"evidence":{"type":"object"}},["plan_id","step_id","outcome","evidence"]),
+ ("workflow_status",w.workflow_status,"Read gateway readiness, project inventory and task history.",{},[]),
+ ("workflow_plan",w.workflow_plan,"Explicit escalation: detailed plan, independent review and one revision. Public or synthetic context only.",{"project":STR,"goal":STR,"context":STR,"scope":SCOPE,"effort":{"type":"string","enum":["high","xhigh"]}},["project","goal","context","scope"]),
+ ("workflow_audit",w.workflow_audit,"Run predefined Dvir-Core regression workflow with bounded review and sandboxed checks.",{"effort":{"type":"string","enum":["high","xhigh"]}},[]),
 ]
-
+ 
 def handler(fn,props,required):
     def invoke(args):
         if not isinstance(args,dict) or set(args)-set(props) or not set(required)<=set(args):
