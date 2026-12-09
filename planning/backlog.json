@@ -1,0 +1,854 @@
+{
+  "schema": 1,
+  "note": "Proposed roles, not active agent assignments. Task statuses are planning baseline; accepted covers only the stated narrow criterion.",
+  "workstreams": [
+    {
+      "id": "A0",
+      "name": "Integration & architecture",
+      "owner": "Integration lead",
+      "scope": "Shared contracts, release gates and worktree coordination"
+    },
+    {
+      "id": "A1",
+      "name": "Refine control center",
+      "owner": "Frontend engineer",
+      "scope": "Professional navigable UI with real operations and evidence"
+    },
+    {
+      "id": "A2",
+      "name": "Agent orchestration & projects",
+      "owner": "Agent platform engineer",
+      "scope": "Unified local projects, provider jobs and agent lifecycle"
+    },
+    {
+      "id": "A3",
+      "name": "Desktop & displays",
+      "owner": "macOS automation engineer",
+      "scope": "Reliable window, display and keyboard workflows"
+    },
+    {
+      "id": "A4",
+      "name": "MCP & browser",
+      "owner": "Tooling engineer",
+      "scope": "Scoped, authenticated tool adapters and isolated browser tasks"
+    },
+    {
+      "id": "A5",
+      "name": "Runtime & containers",
+      "owner": "Runtime engineer",
+      "scope": "Verified local services with resource and lifecycle controls"
+    },
+    {
+      "id": "A6",
+      "name": "System health & storage",
+      "owner": "Observability engineer",
+      "scope": "Measured performance, storage and safe cleanup"
+    },
+    {
+      "id": "A7",
+      "name": "Knowledge & local AI",
+      "owner": "Knowledge engineer",
+      "scope": "Local retrieval, document processing and model operations"
+    },
+    {
+      "id": "A8",
+      "name": "Automation & continuity",
+      "owner": "Workflow engineer",
+      "scope": "Repeatable local jobs, backups and device continuity"
+    },
+    {
+      "id": "A9",
+      "name": "Security & acceptance",
+      "owner": "QA / security engineer",
+      "scope": "Regression, permissions, provenance and usable release acceptance"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "A0-01",
+      "workstream": "A0",
+      "priority": "P0",
+      "status": "accepted",
+      "title": "Establish isolated maintenance branch",
+      "depends_on": [],
+      "acceptance": "Existing feature/macos-maintenance checkout and independent primary gateway branch."
+    },
+    {
+      "id": "A0-02",
+      "workstream": "A0",
+      "priority": "P0",
+      "status": "partial",
+      "title": "Version the shared API contracts",
+      "depends_on": [
+        "A0-01"
+      ],
+      "acceptance": "Document snapshot fields, provenance and null semantics; contract tests for frontend and backend."
+    },
+    {
+      "id": "A0-03",
+      "workstream": "A0",
+      "priority": "P0",
+      "status": "planned",
+      "title": "Create per-workstream worktrees and issue mapping",
+      "depends_on": [
+        "A0-02"
+      ],
+      "acceptance": "Each approved workstream has isolated branch, task IDs and ownership; no competing edits to shared files."
+    },
+    {
+      "id": "A0-04",
+      "workstream": "A0",
+      "priority": "P0",
+      "status": "planned",
+      "title": "Define integration and merge protocol",
+      "depends_on": [
+        "A0-02"
+      ],
+      "acceptance": "PR checklist, review rules, migration compatibility and rollback verified."
+    },
+    {
+      "id": "A0-05",
+      "workstream": "A0",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Maintain evidence-backed delivery records",
+      "depends_on": [
+        "A0-04"
+      ],
+      "acceptance": "Each accepted task links to a commit, test result and explicit remaining limitation."
+    },
+    {
+      "id": "A0-06",
+      "workstream": "A0",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Reconcile gateway and maintenance branches",
+      "depends_on": [
+        "A0-04",
+        "A2-01"
+      ],
+      "acceptance": "Shared typed interface merged without replacing working gateway or exposing new listener."
+    },
+    {
+      "id": "A1-01",
+      "workstream": "A1",
+      "priority": "P0",
+      "status": "accepted",
+      "title": "Refine foundation and routing",
+      "depends_on": [],
+      "acceptance": "Commit 04225ac: 13 pages, responsive widths and light/dark theme tested."
+    },
+    {
+      "id": "A1-02",
+      "workstream": "A1",
+      "priority": "P0",
+      "status": "partial",
+      "title": "Standardize live versus historical status",
+      "depends_on": [
+        "A0-02",
+        "A1-01"
+      ],
+      "acceptance": "Every page labels evidence, freshness, unavailable data and live runtime separately."
+    },
+    {
+      "id": "A1-03",
+      "workstream": "A1",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Build tool detail and acceptance checklist",
+      "depends_on": [
+        "A1-02",
+        "A9-01"
+      ],
+      "acceptance": "Show provenance, license, version, tests, permissions, rollback and integration gates for each candidate."
+    },
+    {
+      "id": "A1-04",
+      "workstream": "A1",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Build project operations views",
+      "depends_on": [
+        "A2-02",
+        "A2-03"
+      ],
+      "acceptance": "Per-project pages include branch, commits, task links and safe actions; stale state labeled."
+    },
+    {
+      "id": "A1-05",
+      "workstream": "A1",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Build agent operations views",
+      "depends_on": [
+        "A2-04",
+        "A2-05"
+      ],
+      "acceptance": "Provider jobs, actual model evidence, queue, failures and allowed controls rendered."
+    },
+    {
+      "id": "A1-06",
+      "workstream": "A1",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Build actionable system health views",
+      "depends_on": [
+        "A6-01",
+        "A6-02"
+      ],
+      "acceptance": "Real time-series with units and timestamps, thresholds and failure details."
+    },
+    {
+      "id": "A1-07",
+      "workstream": "A1",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Build service health and logs views",
+      "depends_on": [
+        "A5-05"
+      ],
+      "acceptance": "Present bounded logs and container readiness distinct from previous commissioning."
+    },
+    {
+      "id": "A1-08",
+      "workstream": "A1",
+      "priority": "P2",
+      "status": "planned",
+      "title": "Add accessibility and cross-device UX acceptance",
+      "depends_on": [
+        "A1-03",
+        "A9-04"
+      ],
+      "acceptance": "Keyboard navigation, focus, contrast and responsive workflows tested."
+    },
+    {
+      "id": "A2-01",
+      "workstream": "A2",
+      "priority": "P0",
+      "status": "partial",
+      "title": "Audit current subscription-only gateway",
+      "depends_on": [
+        "A0-02"
+      ],
+      "acceptance": "Confirm actual tool catalog, permitted providers, quota gating and model identity evidence."
+    },
+    {
+      "id": "A2-02",
+      "workstream": "A2",
+      "priority": "P0",
+      "status": "partial",
+      "title": "Refresh local Git inventory safely",
+      "depends_on": [
+        "A0-02"
+      ],
+      "acceptance": "33-repository baseline; repeatable snapshot with timestamp, partial scan and no unapproved remote writes."
+    },
+    {
+      "id": "A2-03",
+      "workstream": "A2",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Map projects to tasks and worktrees",
+      "depends_on": [
+        "A2-02",
+        "A0-03"
+      ],
+      "acceptance": "Stable project ID, active branch and task ownership; unknown values remain unknown."
+    },
+    {
+      "id": "A2-04",
+      "workstream": "A2",
+      "priority": "P1",
+      "status": "partial",
+      "title": "Normalize agent job states",
+      "depends_on": [
+        "A2-01"
+      ],
+      "acceptance": "Local gateway record schema and live process checks distinguished; no false running claims."
+    },
+    {
+      "id": "A2-05",
+      "workstream": "A2",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Implement scoped agent lifecycle controls",
+      "depends_on": [
+        "A2-04",
+        "A9-02"
+      ],
+      "acceptance": "Start/cancel/status of explicitly allowed owned jobs; cancellation audit and no unrelated process kill."
+    },
+    {
+      "id": "A2-06",
+      "workstream": "A2",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Validate native quota and subscription status",
+      "depends_on": [
+        "A2-01"
+      ],
+      "acceptance": "Use authorized provider reporting; unknown quota fails closed; no credential extraction."
+    },
+    {
+      "id": "A2-07",
+      "workstream": "A2",
+      "priority": "P2",
+      "status": "planned",
+      "title": "Evaluate Agent Deck, cmux and Claude Squad",
+      "depends_on": [
+        "A2-04"
+      ],
+      "acceptance": "Compare supported operations; select one default owner rather than multiple competing managers."
+    },
+    {
+      "id": "A2-08",
+      "workstream": "A2",
+      "priority": "P2",
+      "status": "planned",
+      "title": "Add project-level agent assignment",
+      "depends_on": [
+        "A2-03",
+        "A2-05"
+      ],
+      "acceptance": "Task ownership and branch isolation tested with two synthetic tasks; no auto-launch by default."
+    },
+    {
+      "id": "A3-01",
+      "workstream": "A3",
+      "priority": "P0",
+      "status": "accepted",
+      "title": "Preserve external workspace manager",
+      "depends_on": [],
+      "acceptance": "Existing LaunchAgent observed last exit 0; narrow runtime acceptance only."
+    },
+    {
+      "id": "A3-02",
+      "workstream": "A3",
+      "priority": "P0",
+      "status": "blocked",
+      "title": "Validate physical unplug/replug",
+      "depends_on": [
+        "A3-01"
+      ],
+      "acceptance": "User physical HDMI test required; laptop window unchanged, external windows restored."
+    },
+    {
+      "id": "A3-03",
+      "workstream": "A3",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Compare Hammerspoon display events",
+      "depends_on": [
+        "A3-01"
+      ],
+      "acceptance": "Synthetic events and real callback test with no competing tiling manager."
+    },
+    {
+      "id": "A3-04",
+      "workstream": "A3",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Validate more than eight windows",
+      "depends_on": [
+        "A3-01"
+      ],
+      "acceptance": "Verify current logical pagination and restore; investigate native Spaces without unsupported claims."
+    },
+    {
+      "id": "A3-05",
+      "workstream": "A3",
+      "priority": "P1",
+      "status": "blocked",
+      "title": "Enable consented Peekaboo screen capture",
+      "depends_on": [
+        "A4-01"
+      ],
+      "acceptance": "Normal Screen Recording user consent required; local screenshot and bounded vision test."
+    },
+    {
+      "id": "A3-06",
+      "workstream": "A3",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Inventory keyboard and window controls",
+      "depends_on": [
+        "A3-01"
+      ],
+      "acceptance": "Existing mappings documented; explicit action and reversible change verified."
+    },
+    {
+      "id": "A3-07",
+      "workstream": "A3",
+      "priority": "P2",
+      "status": "planned",
+      "title": "Integrate selected desktop operations",
+      "depends_on": [
+        "A3-03",
+        "A4-02"
+      ],
+      "acceptance": "Typed actions for display/status/workspace only; approved scope and rollback."
+    },
+    {
+      "id": "A4-01",
+      "workstream": "A4",
+      "priority": "P0",
+      "status": "accepted",
+      "title": "Verify Peekaboo stdio discovery",
+      "depends_on": [],
+      "acceptance": "Commit d3fa2d9: 26 tools, read-only screen and Spaces enumeration; capture excluded."
+    },
+    {
+      "id": "A4-02",
+      "workstream": "A4",
+      "priority": "P0",
+      "status": "planned",
+      "title": "Expose typed scoped tools in gateway",
+      "depends_on": [
+        "A2-01",
+        "A9-02"
+      ],
+      "acceptance": "Allowlisted read-only calls first; no generic unrestricted shell or full MCP forwarding."
+    },
+    {
+      "id": "A4-03",
+      "workstream": "A4",
+      "priority": "P1",
+      "status": "partial",
+      "title": "Isolated browser end-to-end acceptance",
+      "depends_on": [
+        "A4-02"
+      ],
+      "acceptance": "Playwright and DevTools discovery present; navigation, inspection, capture and fixture tests."
+    },
+    {
+      "id": "A4-04",
+      "workstream": "A4",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Activate scoped Serena semantic tools",
+      "depends_on": [
+        "A4-02"
+      ],
+      "acceptance": "Synthetic project activation; test read-only symbols; no broad file writes."
+    },
+    {
+      "id": "A4-05",
+      "workstream": "A4",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Validate Context7 and Repomix scopes",
+      "depends_on": [
+        "A4-02"
+      ],
+      "acceptance": "Public docs and synthetic repo exports; exclude secrets and private source by default."
+    },
+    {
+      "id": "A4-06",
+      "workstream": "A4",
+      "priority": "P1",
+      "status": "blocked",
+      "title": "Commission Tab Session Manager",
+      "depends_on": [
+        "A4-03"
+      ],
+      "acceptance": "Chrome Web Store installation and explicit browser permission consent required."
+    },
+    {
+      "id": "A4-07",
+      "workstream": "A4",
+      "priority": "P2",
+      "status": "planned",
+      "title": "Add opt-in project session recovery",
+      "depends_on": [
+        "A4-03",
+        "A4-06"
+      ],
+      "acceptance": "Synthetic labelled tab backup/restore; no personal cookies or automatic browser takeover."
+    },
+    {
+      "id": "A5-01",
+      "workstream": "A5",
+      "priority": "P0",
+      "status": "accepted",
+      "title": "Dedicated Docker guest and DNS repair",
+      "depends_on": [],
+      "acceptance": "Colima ARM64 engine verified; no shared host mounts; repair committed."
+    },
+    {
+      "id": "A5-02",
+      "workstream": "A5",
+      "priority": "P0",
+      "status": "accepted",
+      "title": "Commission four local HTTP services",
+      "depends_on": [
+        "A5-01"
+      ],
+      "acceptance": "Uptime Kuma, SearXNG, Activepieces, Paperless passed loopback HTTP readiness."
+    },
+    {
+      "id": "A5-03",
+      "workstream": "A5",
+      "priority": "P0",
+      "status": "planned",
+      "title": "Resolve Open WebUI license and resource gate",
+      "depends_on": [
+        "A5-01"
+      ],
+      "acceptance": "Determine license fit and disk budget; install only if compatible or record alternative."
+    },
+    {
+      "id": "A5-04",
+      "workstream": "A5",
+      "priority": "P1",
+      "status": "partial",
+      "title": "Harden service lifecycle",
+      "depends_on": [
+        "A5-02"
+      ],
+      "acceptance": "Existing lock and start/stop checks; test crash, timeout, broker-only and restart scenarios."
+    },
+    {
+      "id": "A5-05",
+      "workstream": "A5",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Expose service diagnostics safely",
+      "depends_on": [
+        "A5-04"
+      ],
+      "acceptance": "Read-only bounded redacted logs, health state and image provenance; no arbitrary exec."
+    },
+    {
+      "id": "A5-06",
+      "workstream": "A5",
+      "priority": "P1",
+      "status": "blocked",
+      "title": "Complete local service account setup",
+      "depends_on": [
+        "A5-02"
+      ],
+      "acceptance": "User configures accounts; validate actual monitoring, workflow and document operations."
+    },
+    {
+      "id": "A5-07",
+      "workstream": "A5",
+      "priority": "P2",
+      "status": "planned",
+      "title": "Define service storage and resource policy",
+      "depends_on": [
+        "A6-02",
+        "A5-04"
+      ],
+      "acceptance": "Limits, retention, stop/restore procedures and disk reserve enforced."
+    },
+    {
+      "id": "A6-01",
+      "workstream": "A6",
+      "priority": "P0",
+      "status": "partial",
+      "title": "Collect accurate resource history",
+      "depends_on": [],
+      "acceptance": "Existing on-refresh history; add bounded periodic sampler, unit semantics and freshness."
+    },
+    {
+      "id": "A6-02",
+      "workstream": "A6",
+      "priority": "P0",
+      "status": "partial",
+      "title": "Validate storage inventory and cleanup gates",
+      "depends_on": [],
+      "acceptance": "Read-only scans and review queue exist; establish allocated/reclaimable distinction and protected paths."
+    },
+    {
+      "id": "A6-03",
+      "workstream": "A6",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Add process and memory diagnostics",
+      "depends_on": [
+        "A6-01"
+      ],
+      "acceptance": "Actual CPU utilization, memory pressure, swap, process attribution and sampling overhead measured."
+    },
+    {
+      "id": "A6-04",
+      "workstream": "A6",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Add resource thresholds and incidents",
+      "depends_on": [
+        "A6-01",
+        "A6-03"
+      ],
+      "acceptance": "Local threshold events and recovery observations; no automatic process termination."
+    },
+    {
+      "id": "A6-05",
+      "workstream": "A6",
+      "priority": "P1",
+      "status": "blocked",
+      "title": "Resolve SquirrelDisk signing failure",
+      "depends_on": [
+        "A9-01"
+      ],
+      "acceptance": "Official binary failed code-sign verification; evaluate safe upstream fix or existing scanner alternative."
+    },
+    {
+      "id": "A6-06",
+      "workstream": "A6",
+      "priority": "P1",
+      "status": "blocked",
+      "title": "Execute approved cleanup only",
+      "depends_on": [
+        "A6-02",
+        "A8-04"
+      ],
+      "acceptance": "Require explicit candidates and verified backup/restore where needed; measure actual reclaimed bytes."
+    },
+    {
+      "id": "A6-07",
+      "workstream": "A6",
+      "priority": "P2",
+      "status": "planned",
+      "title": "Evaluate lightweight monitoring integration",
+      "depends_on": [
+        "A6-01"
+      ],
+      "acceptance": "Compare existing resource collector and Beszel before adding another always-on service."
+    },
+    {
+      "id": "A7-01",
+      "workstream": "A7",
+      "priority": "P0",
+      "status": "accepted",
+      "title": "Local lexical document index",
+      "depends_on": [],
+      "acceptance": "Commit 574779d: synthetic Hebrew retrieval, persistence and HTML conversion tested."
+    },
+    {
+      "id": "A7-02",
+      "workstream": "A7",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Implement scoped semantic retrieval",
+      "depends_on": [
+        "A7-01"
+      ],
+      "acceptance": "Evaluate local embedding model, measure Hebrew retrieval quality and resource cost; no remote data transfer."
+    },
+    {
+      "id": "A7-03",
+      "workstream": "A7",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Validate PDF document extraction",
+      "depends_on": [
+        "A7-01",
+        "A6-02"
+      ],
+      "acceptance": "Use consented test fixtures, distinguish scanned OCR and text extraction; bounded model downloads."
+    },
+    {
+      "id": "A7-04",
+      "workstream": "A7",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Integrate local transcription",
+      "depends_on": [
+        "A7-01"
+      ],
+      "acceptance": "whisper.cpp synthetic or authorized sample; timing and language accuracy measured."
+    },
+    {
+      "id": "A7-05",
+      "workstream": "A7",
+      "priority": "P1",
+      "status": "partial",
+      "title": "Expose local model lifecycle",
+      "depends_on": [
+        "A7-01",
+        "A9-02"
+      ],
+      "acceptance": "Ollama inventory exists; add read-only metrics and explicit load/unload only with resource limits."
+    },
+    {
+      "id": "A7-06",
+      "workstream": "A7",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Connect knowledge search to Refine",
+      "depends_on": [
+        "A7-01",
+        "A9-02"
+      ],
+      "acceptance": "Explicit file ingestion and query, provenance and snippets; no automatic home indexing."
+    },
+    {
+      "id": "A7-07",
+      "workstream": "A7",
+      "priority": "P2",
+      "status": "planned",
+      "title": "Evaluate research tools and private corpus",
+      "depends_on": [
+        "A7-02",
+        "A7-03"
+      ],
+      "acceptance": "Zotero/Logseq integration tested on approved subset; dedupe and restore documented."
+    },
+    {
+      "id": "A8-01",
+      "workstream": "A8",
+      "priority": "P0",
+      "status": "accepted",
+      "title": "Dagu bounded maintenance workflow",
+      "depends_on": [],
+      "acceptance": "Two-step read-only health workflow succeeded; on-demand only."
+    },
+    {
+      "id": "A8-02",
+      "workstream": "A8",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Compare Dagu with Activepieces real jobs",
+      "depends_on": [
+        "A5-06",
+        "A8-01"
+      ],
+      "acceptance": "Same synthetic job with retry and idempotency; choose default scheduler."
+    },
+    {
+      "id": "A8-03",
+      "workstream": "A8",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Add job audit and safe scheduling",
+      "depends_on": [
+        "A8-02",
+        "A9-02"
+      ],
+      "acceptance": "Explicit schedules, last/next run, timeout, cancel and retry; no duplicate execution."
+    },
+    {
+      "id": "A8-04",
+      "workstream": "A8",
+      "priority": "P1",
+      "status": "partial",
+      "title": "Validate encrypted backup destination",
+      "depends_on": [],
+      "acceptance": "Synthetic Restic restore passed; real destination, capacity, scope and restore test pending."
+    },
+    {
+      "id": "A8-05",
+      "workstream": "A8",
+      "priority": "P1",
+      "status": "blocked",
+      "title": "Configure opt-in device synchronization",
+      "depends_on": [
+        "A8-04"
+      ],
+      "acceptance": "User approves target devices and folders; no whole-home sync or Tailscale."
+    },
+    {
+      "id": "A8-06",
+      "workstream": "A8",
+      "priority": "P2",
+      "status": "planned",
+      "title": "Add continuity workflows",
+      "depends_on": [
+        "A8-05"
+      ],
+      "acceptance": "Explicit file transfer, device state and reconnect behavior tested with allowed data."
+    },
+    {
+      "id": "A8-07",
+      "workstream": "A8",
+      "priority": "P2",
+      "status": "planned",
+      "title": "Expose workflow operations in Refine",
+      "depends_on": [
+        "A8-03"
+      ],
+      "acceptance": "Run approved workflow, show audit and failure; no arbitrary command parameters."
+    },
+    {
+      "id": "A9-01",
+      "workstream": "A9",
+      "priority": "P0",
+      "status": "partial",
+      "title": "Build candidate provenance and license ledger",
+      "depends_on": [],
+      "acceptance": "All 50 candidates classified by upstream, license, version, install/evidence/alternative and rollback."
+    },
+    {
+      "id": "A9-02",
+      "workstream": "A9",
+      "priority": "P0",
+      "status": "partial",
+      "title": "Security review of typed local actions",
+      "depends_on": [],
+      "acceptance": "Same-origin controls exist; audit input validation, permissions, logs and process ownership."
+    },
+    {
+      "id": "A9-03",
+      "workstream": "A9",
+      "priority": "P0",
+      "status": "blocked",
+      "title": "Resolve Claude Code Agent Monitor signing failure",
+      "depends_on": [
+        "A9-01"
+      ],
+      "acceptance": "Official artifact failed signature check; safe upstream fix or alternative, no bypass."
+    },
+    {
+      "id": "A9-04",
+      "workstream": "A9",
+      "priority": "P1",
+      "status": "partial",
+      "title": "Expand regression and contract coverage",
+      "depends_on": [
+        "A0-02",
+        "A1-01"
+      ],
+      "acceptance": "Existing browser and backend tests; all new routes, fixture mutations, negative gates and rollback covered."
+    },
+    {
+      "id": "A9-05",
+      "workstream": "A9",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Run end-to-end vertical acceptance",
+      "depends_on": [
+        "A1-03",
+        "A2-05",
+        "A5-05",
+        "A7-06",
+        "A8-03"
+      ],
+      "acceptance": "Test agent, service, document and workflow vertical slices with real scoped operations."
+    },
+    {
+      "id": "A9-06",
+      "workstream": "A9",
+      "priority": "P1",
+      "status": "planned",
+      "title": "Validate rollback and recovery",
+      "depends_on": [
+        "A0-04",
+        "A8-04"
+      ],
+      "acceptance": "Restore dashboard and selected service configs without data loss; record time and limits."
+    },
+    {
+      "id": "A9-07",
+      "workstream": "A9",
+      "priority": "P2",
+      "status": "planned",
+      "title": "Prepare release readiness review",
+      "depends_on": [
+        "A9-05",
+        "A9-06"
+      ],
+      "acceptance": "All required gates pass or explicitly deferred with reason; user-visible limitations documented."
+    }
+  ]
+}

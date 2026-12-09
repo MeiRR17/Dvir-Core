@@ -7,6 +7,8 @@ npm run build
 runtime="$HOME/Library/Application Support/Dvir-Core/dashboard"
 test -f "$runtime/server.py"
 mkdir -p "$runtime/refine/assets"
+cp ../planning/backlog.json "$runtime/roadmap.json"
+chmod 600 "$runtime/roadmap.json"
 cp dist/assets/* "$runtime/refine/assets/"
 cp dist/index.html "$runtime/refine/.index.new"
 mv "$runtime/refine/.index.new" "$runtime/refine/index.html"

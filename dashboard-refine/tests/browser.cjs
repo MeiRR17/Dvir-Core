@@ -9,9 +9,12 @@ const {chromium}=require('../../integrations/mcp/node_modules/playwright');
   await page.goto('http://127.0.0.1:8766/refine/');
   await page.getByText('Core systems',{exact:true}).waitFor({timeout:30000});
   async function nav(name){await page.locator('nav').getByRole('link',{name,exact:false}).click();await page.getByRole('heading',{name,exact:true,level:1}).waitFor();await page.locator('.panel').first().waitFor();}
-  for(const name of ['Projects','AI Agents','AI Models','Desktop & Displays','Applications','MCP Servers','Containers','Automations','Knowledge Engine','Storage & Backups','System Health','Settings','Overview']){
+  for(const name of ['Roadmap','Projects','AI Agents','AI Models','Desktop & Displays','Applications','MCP Servers','Containers','Automations','Knowledge Engine','Storage & Backups','System Health','Settings','Overview']){
     await nav(name);console.log('PASS',name);
   }
+  await nav('Roadmap');assert.equal(await page.locator('tbody tr').count(),71);
+  await page.getByLabel('Task status',{exact:true}).selectOption('blocked');assert.equal(await page.locator('tbody tr').count(),8);
+  await page.getByLabel('Task status',{exact:true}).selectOption('all');
   await nav('Projects');assert.ok(await page.locator('tbody tr').count()>1);
   await nav('Applications');assert.equal(await page.locator('tbody tr').count(),50);
   await page.getByLabel('Find application',{exact:true}).fill('Peekaboo');assert.equal(await page.locator('tbody tr').count(),1);
@@ -35,7 +38,7 @@ const {chromium}=require('../../integrations/mcp/node_modules/playwright');
   for(const width of [3440,1728,1440,1024,768,390]){
     await page.setViewportSize({width,height:900});
     const layout=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,kpis:document.querySelectorAll('.overview-kpis .card').length,nav:document.querySelectorAll('nav a').length}));
-    assert.ok(layout.scroll<=width+1,JSON.stringify(layout));assert.equal(layout.kpis,4);assert.equal(layout.nav,13);
+    assert.ok(layout.scroll<=width+1,JSON.stringify(layout));assert.equal(layout.kpis,4);assert.equal(layout.nav,14);
     console.log('PASS responsive layout',width);
   }
   await page.setViewportSize({width:1440,height:900});

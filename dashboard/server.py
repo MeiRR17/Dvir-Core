@@ -118,7 +118,7 @@ def snapshot():
     except OSError:history=[]
     projects=project_inventory.snapshot()
     return {"at":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),"disk":{"total":d.total,"free":d.free,"used":d.total-d.free},
-        "local_services":local_services,"container_engine":engine,"knowledge":knowledge,"workflow":workflow,"gateway":gateway,"agent_deck":agent_deck,"hardware":hw,"projects":projects,"resource_history":history,"memory_bytes":int(memory) if memory and memory.isdigit() else None,"swap":swap,
+        "local_services":local_services,"container_engine":engine,"knowledge":knowledge,"workflow":workflow,"gateway":gateway,"agent_deck":agent_deck,"hardware":hw,"projects":projects,"resource_history":history,"roadmap":local_json(HERE/"roadmap.json"),"memory_bytes":int(memory) if memory and memory.isdigit() else None,"swap":swap,
         "workspace":{"registered":launch is not None,"runs":count,"last_exit":exitcode,"interval":field(r"run interval = (\d+)"),
                      "windows":len(ws.get("ids",[])) if ws else None,"connected":ws.get("connected"),"page":ws.get("page")},
         "cleanup_review":cleanup_review.build_queue(targets,dupes),"storage":{"at":scan.get("created_at") if scan else None,"targets":targets,"duplicates":dupes},"modules":modules,"registry":registry}
