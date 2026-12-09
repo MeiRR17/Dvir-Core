@@ -32,6 +32,24 @@ const {chromium}=require('../../integrations/mcp/node_modules/playwright');
   }
   await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'Menu',exact:true}).click();await nav('Overview');
   console.log('PASS mobile navigation');
+  for(const width of [3440,1728,1440,1024,768,390]){
+    await page.setViewportSize({width,height:900});
+    const layout=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,kpis:document.querySelectorAll('.overview-kpis .card').length,nav:document.querySelectorAll('nav a').length}));
+    assert.ok(layout.scroll<=width+1,JSON.stringify(layout));assert.equal(layout.kpis,4);assert.equal(layout.nav,13);
+    console.log('PASS responsive layout',width);
+  }
+  await page.setViewportSize({width:1440,height:900});
+  await page.getByRole('button',{name:'Switch to dark theme'}).click();
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+  await page.reload();await page.getByRole('button',{name:'Switch to light theme'}).waitFor();
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+  await page.getByRole('button',{name:'Switch to light theme'}).click();
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
+  await page.keyboard.press('Control+k');await page.getByLabel('Global application search').fill('Peekaboo');
+  await page.locator('.results').getByRole('link',{name:'Peekaboo',exact:true}).click();
+  await page.getByText('Full integration',{exact:true}).waitFor();
+  console.log('PASS persistent theme and command search');
+
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
   console.log('PASS no page errors and no external network requests');
  }finally{await browser.close()}

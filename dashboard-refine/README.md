@@ -11,3 +11,14 @@ The existing localhost backend serves the static production bundle; no new serve
 - Browser test: `node dashboard-refine/tests/browser.cjs` uses the existing isolated Playwright setup. Mutation request is intercepted; the real backend lifecycle was verified separately.
 - Deploy: `dashboard-refine/deploy.sh` with the existing dashboard service already installed. Fallback: use /legacy/ directly. For root fallback without changing code, move the generated runtime refine/index.html to a backup name and keep assets; root then serves the legacy page.
 - Pending: richer project remote metadata, tool provenance/license details, account setup, actual automation runs, continuous historical collection, and cross-device access.
+
+## Control Center design system
+The Refine interface uses a locally bundled Lucide icon set, grouped navigation,
+persistent light/dark appearance, keyboard search (Cmd/Ctrl+K), a live operations
+overview, and responsive layouts. Dashboard cards distinguish measured
+capacity, current service state and historical verification evidence.
+No simulated charts or external font/image requests. The prior compiled
+entry page is backed up locally in the runtime directory as
+`refine/index.before-design-refresh.html`; prior hashed assets are retained.
+Browser regression coverage includes 390–3440 px viewport widths, persistent
+appearance, global search, detail navigation, and isolated mutation validation.
