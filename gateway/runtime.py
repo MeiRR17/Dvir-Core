@@ -1,6 +1,6 @@
 """Dvir personal agent gateway. Native CLIs only; no network listener."""
 import argparse, json, os, pathlib, select, subprocess, sys, time, uuid, fcntl, signal
-from budget_policy import MODELS, Evidence, denial_reasons, verify_result_model
+from budget_policy import MODELS, Evidence, provider_admission, verify_result_model
 
 HOME = pathlib.Path.home()
 ROOT = HOME / ".local/share/dvir-agent-gateway"
@@ -20,6 +20,8 @@ def env():
     e={k:v for k,v in os.environ.items() if k in ("HOME","PATH","USER","LOGNAME","SHELL","TMPDIR","LANG","LC_ALL","TERM")}
     e["PATH"]=str(HOME/".local/bin")+":/opt/homebrew/bin:/usr/bin:/bin"
     e["DISABLE_EXTRA_USAGE_COMMAND"]="1"
+    e["CLAUDE_CODE_DISABLE_FAST_MODE"]="1"
+    e["CLAUDE_CODE_MAX_RETRIES"]="0"
     return e
 
 def run(args, **kwargs):
@@ -85,7 +87,7 @@ def agent_health():
 
 def agent_usage(provider):
     if provider=="claude":
-        return {"status":"unknown","source":"no verified non-inference quota RPC; automatic admission blocked"}
+        return {"status":"unknown","source":"no verified non-inference quota RPC; provider enforces included usage when credits are disabled"}
     if provider!="codex":raise ValueError("unknown provider")
     try:return codex_usage()
     except Exception as e:return {"status":"unknown","error":type(e).__name__}
@@ -195,14 +197,14 @@ def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=No
             overage_disabled=confirmed,auto_reload_disabled=confirmed,api_credentials_absent=True,
             ordinary_usage_allowed=u.get("ordinary_usage_allowed"),credits_present=u.get("credits_present"),
             quota_exhausted=u.get("quota_exhausted"),telemetry_age_seconds=time.time()-u["checked_at"] if "checked_at" in u else None)
-        reasons=denial_reasons(evidence,entitlement_probe=True)
+        reasons=provider_admission(evidence,plan=a.get("plan"),provider_hard_stop=(provider=="claude" and confirmed and u.get("status")=="unknown"),entitlement_probe=True)
         if not a.get("ok") or reasons:return {"status":"blocked","reasons":list(reasons),"subscription_auth":a.get("ok")}
         # Admission is a bounded explicit entitlement probe until exact response metadata verified.
         # Never grants automatic project/filesystem access; CLI native sandbox is not full read isolation.
         prev=agent_status(resume_task) if resume_task else None
         if prev and (prev.get("provider")!=provider or prev.get("scope")!=scope or prev.get("status") not in ("completed","completed_model_unverified") or not prev.get("session_id")):raise ValueError("invalid resume source")
         task_id=str(uuid.UUID(_task_id)) if _task_id else str(uuid.uuid4()); cwd=ROOT/"work"/(prev["work_id"] if prev else task_id);cwd.mkdir(mode=0o700,exist_ok=True)
-        d={"task_id":task_id,"provider":provider,"requested_model":MODEL[provider],"effort":effort,"reason":reason,"scope":scope,"work_id":cwd.name,"status":"running","started_at":time.time()}
+        d={"task_id":task_id,"provider":provider,"requested_model":MODEL[provider],"effort":effort,"reason":reason,"scope":scope,"work_id":cwd.name,"status":"running","started_at":time.time(),"quota_source":u.get("source"),"billing_evidence":"owner-confirmed disabled usage credits; expires after 24 hours"}
         if cancellation_requested(task_id):return {"status":"cancelled"}
         save(d)
         if provider=="claude":
@@ -217,12 +219,16 @@ def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=No
         try:
             p=subprocess.Popen(args,cwd=cwd,env=env(),stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True)
             out=collect_output(p, "Text-only consultation. Do not use tools or access files.\n"+prompt, d)
-            texts=[];observed=set();sid=None;done=False;unexpected=False
+            texts=[];observed=set();sid=None;done=False;unexpected=False;quota=[];provider_error=None
             for line in out.splitlines():
                 try:x=json.loads(line)
                 except ValueError:continue
                 t=x.get("type")
                 if provider=="claude":
+                    if t=="rate_limit_event":
+                        info=x.get("rate_limit_info") or x.get("rateLimitInfo") or {}
+                        quota.append({k:info.get(k) for k in ("status","rateLimitType","resetsAt","utilization","isUsingOverage","overageStatus") if k in info})
+                        if info.get("isUsingOverage") is True or info.get("status")=="rejected":unexpected=True
                     if t=="assistant":
                         msg=x.get("message") or {}
                         if msg.get("model"):observed.add(msg["model"])
@@ -230,6 +236,7 @@ def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=No
                     if t=="result":
                         sid=x.get("session_id");done=not x.get("is_error") and x.get("subtype")=="success"
                         texts=[x.get("result","")]
+                        if x.get("is_error"):provider_error=str(x.get("result",""))[:1000]
                 else:
                     if t=="thread.started":sid=x.get("thread_id")
                     if t=="turn.completed":done=True
@@ -240,10 +247,14 @@ def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=No
                         elif kind not in ("agent_message","reasoning","plan"):unexpected=True
             verified=len(observed)==1 and verify_result_model(MODEL[provider],next(iter(observed)))
             d.update(session_id=sid,observed_models=sorted(observed),exit_code=p.returncode)
+            if provider=="claude":d["rate_limit_events"]=quota
+            if provider_error:d["provider_error"]=provider_error
             if provider=="codex" and sid:
                 d["native_turn_context"]=codex_turn_context(sid, cwd)
             if p.returncode or not done or not sid or unexpected or (observed and not verified) or (provider=="codex" and (d.get("native_turn_context",{}).get("reroute_event") or (d.get("native_turn_context",{}).get("turn") or {}).get("model",MODEL[provider])!=MODEL[provider])):
                 d["status"]="failed";d["error"]="provider rejected, incomplete, unexpected tool event or model mismatch"
+                if provider=="claude" and (any(q.get("status")=="rejected" for q in quota) or (provider_error and any(k in provider_error.lower() for k in ("limit reached","rate limit","weekly limit","5-hour limit","usage limit","hit your limit","429")))):
+                    d["status"]="blocked";d["error"]="provider quota rejection; no fallback or retry"
             else:
                 d["status"]="completed" if verified else "completed_model_unverified"
                 d["result"]="\n".join(texts)
