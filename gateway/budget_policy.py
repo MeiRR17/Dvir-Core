@@ -53,6 +53,23 @@ def denial_reasons(e: Evidence, *, entitlement_probe: bool = False):
         reasons.append("MODEL_ENTITLEMENT_UNVERIFIED")
     return tuple(reasons)
 
+def provider_admission(e: Evidence, *, plan=None, provider_hard_stop=False,
+                       entitlement_probe=False):
+    """Claude Pro: provider-enforced included usage when owner has disabled credits.
+
+    Unknown quota is not fabricated as available. The exception applies only
+    to the lack of a non-inference quota endpoint, never known exhaustion,
+    known credits, stale billing evidence, API auth or model mismatch.
+    """
+    reasons = denial_reasons(e, entitlement_probe=entitlement_probe)
+    if (e.provider == "claude" and plan == "pro" and provider_hard_stop is True
+            and e.ordinary_usage_allowed is None and e.credits_present is None
+            and e.quota_exhausted is None and e.telemetry_age_seconds is None):
+        unknown = {"ORDINARY_USAGE_NOT_CONFIRMED", "CREDITS_PRESENT_OR_UNKNOWN",
+                   "QUOTA_EXHAUSTED_OR_UNKNOWN", "TELEMETRY_STALE_OR_UNKNOWN"}
+        return tuple(x for x in reasons if x not in unknown)
+    return reasons
+
 def verify_result_model(requested_model, observed_model):
     """Verify the main response model, not auxiliary model usage."""
     return any(requested_model in ids for ids in MODELS.values()) and observed_model == requested_model
@@ -109,6 +126,23 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(denial_reasons(e, entitlement_probe=True), ())
         self.assertTrue(denial_reasons(self.valid(model_entitlement_verified=False,
                          auto_reload_disabled=False), entitlement_probe=True))
+
+    def test_claude_provider_hard_stop(self):
+        e=self.valid(provider="claude",requested_model="claude-opus-5-5",
+                     auth_method="claude.ai",ordinary_usage_allowed=None,
+                     credits_present=None,quota_exhausted=None,telemetry_age_seconds=None)
+        self.assertTrue(denial_reasons(e))
+        self.assertEqual(provider_admission(e,plan="pro",provider_hard_stop=True),())
+        from dataclasses import replace
+        for change in (dict(overage_disabled=False),dict(auto_reload_disabled=False),
+                       dict(account_billing_verified=False),dict(api_credentials_absent=False),
+                       dict(auth_method="api"),dict(quota_exhausted=True),dict(credits_present=True),
+                       dict(ordinary_usage_allowed=False),dict(model_entitlement_verified=False)):
+            self.assertTrue(provider_admission(replace(e,**change),plan="pro",provider_hard_stop=True))
+        self.assertTrue(provider_admission(e,plan="max",provider_hard_stop=True))
+        self.assertTrue(provider_admission(e,plan="pro",provider_hard_stop=False))
+        self.assertTrue(provider_admission(self.valid(ordinary_usage_allowed=None,credits_present=None,
+                        quota_exhausted=None,telemetry_age_seconds=None),plan="pro",provider_hard_stop=True))
 
     def test_exact_model(self):
         self.assertTrue(verify_result_model("gpt-6.2-astra","gpt-6.2-astra"))
