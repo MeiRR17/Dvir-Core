@@ -146,9 +146,12 @@
       ],
       "acceptance": "PR checklist, review rules, migration compatibility and rollback verified.",
       "evidence": {
-        "commit": "a0a78ad",
-        "tests": "Real A9 worktree fix merged into A0; 19 backend tests passed.",
-        "limitation": "Full rollback drill and formal PR review remain pending."
+        "commits": [
+          "a0a78ad",
+          "c0d3196"
+        ],
+        "tests": "60 planning/dashboard unit tests passed; fixed 21-file manifest staging failure and byte-identical rollback verified in 42 ms; live release passed API v1.0, legacy UI, referenced assets, all 14 browser routes and unchanged service observations; PR checklist added.",
+        "limitation": "Independent exact-diff PR review still pending. No forced live rollback; staging rollback only. Multi-file transaction is not crash-atomic."
       }
     },
     {
@@ -972,13 +975,18 @@
       "id": "A9-06",
       "workstream": "A9",
       "priority": "P1",
-      "status": "planned",
+      "status": "partial",
       "title": "Validate rollback and recovery",
       "depends_on": [
         "A0-04",
         "A8-04"
       ],
-      "acceptance": "Restore dashboard and selected service configs without data loss; record time and limits."
+      "acceptance": "Restore dashboard and selected service configs without data loss; record time and limits.",
+      "evidence": {
+        "commit": "c0d3196",
+        "tests": "Fixed release files staged from actual runtime; induced readiness failure restored byte-identical files and live release succeeded. Prior overwritten release files retained privately.",
+        "limitation": "Same-machine code rollback, not production data or independent disaster recovery; no forced live outage, no selected service configuration recovery; A8-04 and A0-04 dependencies remain partial."
+      }
     },
     {
       "id": "A9-07",
