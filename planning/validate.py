@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from evidence import check_record
 
 def validate(data):
     groups={g["id"] for g in data["workstreams"]}
@@ -12,6 +13,7 @@ def validate(data):
         assert t["priority"] in {"P0","P1","P2"}
         assert t["status"] in {"accepted","partial","planned","blocked"}
         assert t["acceptance"].strip()
+        if t["status"]=="accepted":check_record(t)
         assert set(t["depends_on"])<=set(by_id)
     done=set()
     def visit(i,active):

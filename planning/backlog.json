@@ -101,7 +101,12 @@
       "status": "accepted",
       "title": "Establish isolated maintenance branch",
       "depends_on": [],
-      "acceptance": "Existing feature/macos-maintenance checkout and independent primary gateway branch."
+      "acceptance": "Existing feature/macos-maintenance checkout and independent primary gateway branch.",
+      "evidence": {
+        "commit": "3b88c3e",
+        "tests": "Existing independent checkouts verified with git worktree list: feature/macos-maintenance and feature/agent-gateway-subscription-only; original A0 acceptance criterion recorded in roadmap.",
+        "limitation": "Branch isolation is not filesystem or process isolation."
+      }
     },
     {
       "id": "A0-02",
@@ -158,12 +163,16 @@
       "id": "A0-05",
       "workstream": "A0",
       "priority": "P1",
-      "status": "planned",
+      "status": "partial",
       "title": "Maintain evidence-backed delivery records",
       "depends_on": [
         "A0-04"
       ],
-      "acceptance": "Each accepted task links to a commit, test result and explicit remaining limitation."
+      "acceptance": "Each accepted task links to a commit, test result and explicit remaining limitation.",
+      "evidence": {
+        "tests": "Backfilled eight previously accepted records from committed acceptance criteria, existing commits and saved local observations. All 18 accepted tasks now have commit references, test evidence and explicit limits.",
+        "limitation": "Historical evidence is not a fresh rerun of every commissioning test. A0-04 independent-review dependency remains partial."
+      }
     },
     {
       "id": "A0-06",
@@ -184,7 +193,15 @@
       "status": "accepted",
       "title": "Refine foundation and routing",
       "depends_on": [],
-      "acceptance": "Commit 04225ac: 13 pages, responsive widths and light/dark theme tested."
+      "acceptance": "Commit 04225ac: 13 pages, responsive widths and light/dark theme tested.",
+      "evidence": {
+        "commits": [
+          "c3e4198",
+          "04225ac"
+        ],
+        "tests": "Original acceptance records Refine routes, theme and responsive widths; subsequent release c0d3196 passed all 14 current routes and six viewport widths.",
+        "limitation": "Frontend foundation only; not full product acceptance."
+      }
     },
     {
       "id": "A1-02",
@@ -408,7 +425,15 @@
       "status": "accepted",
       "title": "Preserve external workspace manager",
       "depends_on": [],
-      "acceptance": "Existing LaunchAgent observed last exit 0; narrow runtime acceptance only."
+      "acceptance": "Existing LaunchAgent observed last exit 0; narrow runtime acceptance only.",
+      "evidence": {
+        "commits": [
+          "4fe3417",
+          "451eaf6"
+        ],
+        "tests": "Live dashboard workspace last_exit=0 verified; existing per-user manager preserved, prior acceptance recorded in roadmap.",
+        "limitation": "Physical HDMI disconnect/reconnect not independently retested."
+      }
     },
     {
       "id": "A3-02",
@@ -484,7 +509,12 @@
       "status": "accepted",
       "title": "Verify Peekaboo stdio discovery",
       "depends_on": [],
-      "acceptance": "Commit d3fa2d9: 26 tools, read-only screen and Spaces enumeration; capture excluded."
+      "acceptance": "Commit d3fa2d9: 26 tools, read-only screen and Spaces enumeration; capture excluded.",
+      "evidence": {
+        "commit": "d3fa2d9",
+        "tests": "Original acceptance records 26-tool Peekaboo stdio discovery and read-only screen/Spaces enumeration; saved peekaboo-adoption.json exists.",
+        "limitation": "Screen capture and unrestricted desktop actuation not authorized or tested."
+      }
     },
     {
       "id": "A4-02",
@@ -578,7 +608,15 @@
       "status": "accepted",
       "title": "Dedicated Docker guest and DNS repair",
       "depends_on": [],
-      "acceptance": "Colima ARM64 engine verified; no shared host mounts; repair committed."
+      "acceptance": "Colima ARM64 engine verified; no shared host mounts; repair committed.",
+      "evidence": {
+        "commits": [
+          "00891a4",
+          "36bf9b0"
+        ],
+        "tests": "Original acceptance records dedicated ARM64 Colima guest and repaired DNS; live engine version 29.5.2 observed.",
+        "limitation": "Historical DNS and mount-isolation commissioning, not a new network or mount test."
+      }
     },
     {
       "id": "A5-02",
@@ -589,7 +627,16 @@
       "depends_on": [
         "A5-01"
       ],
-      "acceptance": "Uptime Kuma, SearXNG, Activepieces, Paperless passed loopback HTTP readiness."
+      "acceptance": "Uptime Kuma, SearXNG, Activepieces, Paperless passed loopback HTTP readiness.",
+      "evidence": {
+        "commits": [
+          "b6bebc2",
+          "404619e",
+          "3d913d7"
+        ],
+        "tests": "Saved HTTP commissioning records verified for Uptime Kuma 8767, Activepieces 8768, Paperless 8769, SearXNG 8770. Current snapshot: Paperless running; other three prepared.",
+        "limitation": "Historical readiness, not simultaneous running services; no live restart or account provisioning in this review."
+      }
     },
     {
       "id": "A5-03",
@@ -753,7 +800,12 @@
       "status": "accepted",
       "title": "Local lexical document index",
       "depends_on": [],
-      "acceptance": "Commit 574779d: synthetic Hebrew retrieval, persistence and HTML conversion tested."
+      "acceptance": "Commit 574779d: synthetic Hebrew retrieval, persistence and HTML conversion tested.",
+      "evidence": {
+        "commit": "574779d",
+        "tests": "Original acceptance records synthetic Hebrew retrieval, persistence and HTML conversion; live dashboard reports local lexical feature hashing and zero indexed chunks.",
+        "limitation": "Historical synthetic tests; no private corpus, semantic embeddings or PDF OCR."
+      }
     },
     {
       "id": "A7-02",
@@ -832,7 +884,12 @@
       "status": "accepted",
       "title": "Dagu bounded maintenance workflow",
       "depends_on": [],
-      "acceptance": "Two-step read-only health workflow succeeded; on-demand only."
+      "acceptance": "Two-step read-only health workflow succeeded; on-demand only.",
+      "evidence": {
+        "commit": "e799d70",
+        "tests": "Saved workflow-health.json records two-step read-only Dagu workflow succeeded with exit_code 0 at 2026-12-09T21:08:36Z.",
+        "limitation": "On-demand only, not continuous scheduling or production automation."
+      }
     },
     {
       "id": "A8-02",

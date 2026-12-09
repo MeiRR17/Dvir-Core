@@ -46,3 +46,14 @@ No automatic deletion of retained release backups.
 The PR checklist is provided in .github/PULL_REQUEST_TEMPLATE.md.
 An independent reviewer must attest the exact diff; local testing is not
 a substitute for that review.
+
+## Delivery evidence gate
+Every accepted task requires a nonempty test statement, explicit remaining
+limitation, and at least one valid hexadecimal commit reference. Run
+`python3 planning/validate.py` for structural validation and
+`python3 planning/evidence.py` to verify that referenced commits are reachable
+from one of the two approved local integration branches. This does not
+perform a remote fetch, rerun historical tests, attest independent review,
+or prove that a commit implements every claim. Backfilled records distinguish
+historical acceptance evidence from current runtime observations. The
+Roadmap shows expandable evidence, limits, commit links and a filter.
