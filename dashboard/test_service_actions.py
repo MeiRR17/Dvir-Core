@@ -32,3 +32,30 @@ class TestServiceActions(unittest.TestCase):
                 self.assertEqual(execute("start","../escape",root,controller)[0],400)
                 self.assertEqual(execute("shell","searxng",root,controller)[0],400)
                 run.assert_not_called()
+
+    def test_ambiguous_http_headers(self):
+        from email.message import Message
+        h=Message()
+        for k,v in {"Host":"127.0.0.1:8766","Origin":"http://127.0.0.1:8766","Sec-Fetch-Site":"same-origin","Content-Type":"application/json","X-Dvir-Control":TOKEN,"Content-Length":"40"}.items():h[k]=v
+        self.assertTrue(permitted(h,{"127.0.0.1:8766"}))
+        h["Content-Length"]="50"
+        self.assertFalse(permitted(h,{"127.0.0.1:8766"}))
+        del h["Content-Length"];h["Content-Length"]="40";h["Transfer-Encoding"]="chunked"
+        self.assertFalse(permitted(h,{"127.0.0.1:8766"}))
+    def test_commissioning_identity(self):
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);p=root/"searxng";p.mkdir();controller=root/"control.py";controller.touch()
+            e={"service":"searxng","status":"http-verified","port":8770,"at":"2026-01-01T00:00:00Z"}
+            evidence=p/"verification.json"
+            with patch("service_actions.subprocess.run") as run:
+                for altered in ({"service":"paperless"},{"port":8769},{"at":"invalid"},{"at":"2999-01-01T00:00:00Z"}):
+                    evidence.write_text(json.dumps({**e,**altered}))
+                    self.assertEqual(execute("start","searxng",root,controller)[0],409)
+                run.assert_not_called()
+                evidence.write_text(json.dumps(e));run.return_value.returncode=0
+                self.assertEqual(execute("start","searxng",root,controller)[0],200)
+                run.assert_called_once()
+                evidence.unlink();outside=root/"outside";outside.write_text(json.dumps(e));evidence.symlink_to(outside)
+                self.assertEqual(execute("stop","searxng",root,controller)[0],409)
+                self.assertEqual(run.call_count,1)
