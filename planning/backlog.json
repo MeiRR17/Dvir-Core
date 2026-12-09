@@ -348,9 +348,12 @@
       ],
       "acceptance": "Start/cancel/status of explicitly allowed owned jobs; cancellation audit and no unrelated process kill.",
       "evidence": {
-        "commit": "b8da894",
-        "tests": "Gateway-owned cooperative cancellation verified with synthetic actual subprocesses and independent child survival.",
-        "limitation": "No live provider call or cancellation; project-owned lifecycle UI and full A9-02 dependency pending."
+        "commits": [
+          "b8da894",
+          "0bbaa76"
+        ],
+        "tests": "Synthetic owned-child cancellation and real held/released worker lock evidence; overdue queued worker review distinguished from synchronous turns.",
+        "limitation": "No automatic recovery, provider cancellation test or project-specific lifecycle UI; A9-02 dependency remains open."
       }
     },
     {
@@ -910,11 +913,13 @@
       "evidence": {
         "commits": [
           "b8da894",
-          "f5ab741"
+          "f5ab741",
+          "8686c7a",
+          "0bbaa76"
         ],
-        "tests": "20 Gateway tests including real synthetic owned-child cancellation and independent process survival; 45 backend tests, 2 scoped MCP unit tests and three real HTTP framing/origin rejections passed.",
+        "tests": "30 Gateway tests (including plan identity, symlink/lock rejection, approval scope, sibling evidence, real worker lock and cancellation), 45 backend tests, 2 MCP tests; live history and prior HTTP negative probes passed.",
         "document": "planning/TYPED_ACTION_SECURITY.md",
-        "limitation": "Original terminal authorization, planner approval, provider file-access and orphan recovery boundaries remain open; no claim of full security certification."
+        "limitation": "Controller identity remains trusted rather than independently authenticated; original terminal scope and provider file-access isolation not fully audited."
       }
     },
     {

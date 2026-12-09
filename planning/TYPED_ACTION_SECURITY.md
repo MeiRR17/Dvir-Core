@@ -35,3 +35,27 @@ authorized shell capabilities; this review does not attest those capabilities.
 
 Gateway commit b8da894; dashboard commit f5ab741. Scope tests passed;
 A9-02 remains partial until remaining authorization review is resolved.
+
+## Plan ledger and worker recovery observation
+Gateway commits 8686c7a and 0bbaa76 add:
+- Bounded regular-file reads, matching plan ID and immutable plan hash,
+  matching accepted independent review hash, exact step IDs and valid states,
+  no-follow locks and atomic random-temp writes.
+- New approvals explicitly carry approval_scope=ledger_only. Reviewer and
+  authorization notes are trusted-controller assertions, not independently
+  authenticated human identities or permissions to execute commands.
+- Blocked plans cannot claim new steps, but previously running sibling
+  steps can finish recording evidence without unblocking the plan.
+- New queued jobs carry execution_kind=queued_worker; synchronous turns
+  are distinguished. Read-only job-lock observations distinguish held
+  locks, grace period, overdue unconfirmed and recovery-review-required.
+  A lock is evidence, not proof of provider liveness. No automatic
+  restart, cancellation, process termination or status rewrite occurs.
+- Ten added tests passed, including an actual synthetic subprocess holding
+  and releasing a job lock. All 30 Gateway regression tests passed in
+  the isolated branch and active branch. Active history returned 17 records.
+
+Remaining: authenticated controller identity/authorization beyond the
+existing local trust boundary, original terminal scope review, provider
+file-access isolation, recovery execution and project-specific lifecycle UI.
+No provider calls or billing changes made.
