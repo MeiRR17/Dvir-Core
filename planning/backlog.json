@@ -819,12 +819,17 @@
       "id": "A7-02",
       "workstream": "A7",
       "priority": "P1",
-      "status": "planned",
+      "status": "accepted",
       "title": "Implement scoped semantic retrieval",
       "depends_on": [
         "A7-01"
       ],
-      "acceptance": "Evaluate local embedding model, measure Hebrew retrieval quality and resource cost; no remote data transfer."
+      "acceptance": "Evaluate local embedding model, measure Hebrew retrieval quality and resource cost; no remote data transfer.",
+      "evidence": {
+        "commit": "7c4a7ceac5761690d16c8e06c54009d7f288f296",
+        "tests": "Existing local bge-m3 1024 dimensions; ten synthetic Hebrew paraphrase queries, semantic Recall@1/3 1.0 vs lexical 0.0, 2740 ms batch including 2255 ms model load; actual persistent temporary index reopened and queried; 8 knowledge tests passed; no loaded models after test.",
+        "limitation": "Small deliberately constructed benchmark, not general Hebrew quality evidence. No peak memory measurement, production corpus or UI ingestion. Resource gate is not exclusive across unrelated clients."
+      }
     },
     {
       "id": "A7-03",
