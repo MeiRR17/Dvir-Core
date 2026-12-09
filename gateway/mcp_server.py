@@ -1,6 +1,7 @@
 """Private stdio MCP interface; use the existing authenticated transport."""
 from mcp.server.fastmcp import FastMCP
 import runtime as r
+import jobs as j
 r.setup()
 mcp=FastMCP("Dvir Agent Gateway")
 @mcp.tool()
@@ -31,5 +32,25 @@ def agent_resume(task_id:str,prompt:str,reason:str,effort:str="xhigh")->dict:
 def agent_review(provider:str,text:str,reason:str,scope:str,effort:str="xhigh")->dict:
     """Critique approved public/synthetic text using the pinned model."""
     return r.agent_review(provider,text,reason,scope,effort)
+@mcp.tool()
+def agent_submit(provider:str,prompt:str,reason:str,scope:str,effort:str="xhigh",resume_task:str|None=None)->dict:
+    """Start a bounded consultation and return a persistent task ID immediately."""
+    return j.agent_submit(provider,prompt,reason,scope,effort,resume_task)
+@mcp.tool()
+def agent_task_status(task_id:str)->dict:
+    """Check a persistent task and cancellation state."""
+    return j.agent_task_status(task_id)
+@mcp.tool()
+def agent_task_output(task_id:str,offset:int=0)->dict:
+    """Read bounded assistant output from a persistent task."""
+    return j.agent_task_output(task_id,offset)
+@mcp.tool()
+def agent_cancel(task_id:str)->dict:
+    """Request cancellation of a gateway-owned active task."""
+    return j.agent_cancel(task_id)
+@mcp.tool()
+def agent_history(limit:int=20)->dict:
+    """List local task metadata, excluding prompts and output."""
+    return j.agent_history(limit)
 if __name__=="__main__":
     mcp.run(transport="stdio")
