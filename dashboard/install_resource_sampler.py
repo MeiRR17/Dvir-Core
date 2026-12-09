@@ -13,7 +13,7 @@ if len(sys.argv)>1 and sys.argv[1]=="uninstall":
     sys.exit(0)
 if PLIST.exists():raise SystemExit("Existing sampler; not overwritten")
 BASE.mkdir(mode=0o700,parents=True,exist_ok=True)
-for name in ("resource_sampler.py","resource_history.py","hardware.py"):
+for name in ("resource_sampler.py","resource_history.py","hardware.py","process_metrics.py"):
     dest=BASE/name
     shutil.copyfile(SRC/name,dest);dest.chmod(0o600)
 PLIST.parent.mkdir(exist_ok=True)

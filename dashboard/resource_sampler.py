@@ -1,5 +1,6 @@
 """One bounded macOS measurement per invocation. No network, process control or personal data."""
-import json,math,os,re,shutil,subprocess,tempfile,time,ctypes
+import json,math,os,re,shutil,subprocess,tempfile,time,ctypes,resource
+from process_metrics import parse as parse_processes
 from pathlib import Path
 from hardware import parse_vm
 from resource_history import append
@@ -52,6 +53,10 @@ def load1(raw):
     except (AttributeError,IndexError):return None
 def collect():
     start=time.monotonic()
+    def cpu_time():
+        a=resource.getrusage(resource.RUSAGE_SELF);b=resource.getrusage(resource.RUSAGE_CHILDREN)
+        return a.ru_utime+a.ru_stime+b.ru_utime+b.ru_stime
+    cpu_start=cpu_time()
     disk=shutil.disk_usage("/System/Volumes/Data")
     vm=parse_vm(run("/usr/bin/vm_stat")) or {}
     sample={"source":"launchd-sampler-v1","disk_free":disk.free,"disk_total":disk.total,
@@ -60,10 +65,16 @@ def collect():
             "cpu_busy_percent":native_cpu_busy(),
             "memory_free_percent":memory_free(run("/usr/bin/memory_pressure","-Q")),
             "swap_used_bytes":swap_bytes(run("/usr/sbin/sysctl","-n","vm.swapusage"))}
+    processes=parse_processes(run("/bin/ps","-axo","pid=,uid=,pcpu=,rss=,comm="),os.getuid())
+    sample["collector_cpu_ms"]=round((cpu_time()-cpu_start)*1000,1)
     sample["elapsed_ms"]=round((time.monotonic()-start)*1000)
-    return sample
+    return sample,processes
 def main():
-    sample=collect()
+    sample,processes=collect()
     data=append(ROOT/"resource-history.json",sample)
+    if data[-1].get("source")=="launchd-sampler-v1":
+        fd,tmp=tempfile.mkstemp(prefix=".process-metrics-",dir=ROOT)
+        with os.fdopen(fd,"w") as f:json.dump({"at":time.time(),"processes":processes},f,allow_nan=False)
+        os.replace(tmp,ROOT/"process-metrics.json")
     print(json.dumps({"samples":len(data),"latest":data[-1]},allow_nan=False))
 if __name__=="__main__":main()
