@@ -1,0 +1,38 @@
+# Snapshot contract v1.0
+
+GET /api/status, same-origin localhost, JSON. Version is schema_version=1.0.
+Additive optional fields may be added; incompatible field types or units require
+a new version and a coordinated UI change. Refine refuses unsupported versions.
+No arbitrary command or general-purpose file access endpoint.
+
+All timestamps are UTC ISO 8601 except resource_history.epoch (Unix seconds).
+The envelope at is the collection timestamp, not the timestamp of every saved
+record. Cache TTL is 15 seconds; UI refresh is 30 seconds while open.
+The provenance object classifies sources as observed, saved, history, mixed,
+derived or plan. Saved per-record timestamps take precedence over envelope at.
+null means unavailable or not observed, not zero. Empty arrays mean no returned
+records; consult available/partial flags and source limits. For source probes
+such as Docker, failure must not be displayed as stopped. Evidence and current
+state are independent. A past successful HTTP check is not current health.
+
+disk: total, used, free bytes, used+free=total. memory_bytes: physical capacity.
+hardware.vm: macOS page categories converted to bytes; they are not a complete
+additive RAM accounting. cpu_load: load average, not CPU utilization.
+local_services: fixed service key, title, port, observed status and prior
+verified_at. registry: stable unique ranks, detection and historical evidence.
+projects: saved local Git inventory, at/available/partial, no remote inference.
+gateway: bounded historical record aggregates, no live quota or model inference.
+agent_deck: managed sessions only. storage: per-target allocated bytes and
+scan timestamps; reclaimable bytes unknown unless separately verified.
+roadmap: planning baseline, not live assignment or a global completion score.
+resource_history: at most one sample/minute, bounded to 24h; gaps expected.
+
+POST /api/service-action: JSON {action,service}, start/stop allowlist only.
+Same-origin fetch metadata, Host, Origin, token and commissioning gate.
+Success confirms controller exit; fresh observation still required. No arbitrary
+command, image download, volume deletion or remote exposure via this endpoint.
+GET /api/control-token: same-origin only. Never store or log the token.
+
+Validation: dashboard/api_contract.py, test_api_contract.py and the browser
+regression suite. Rollback: restore previous backend plus previous hashed
+Refine index entry together; keep the compatible legacy dashboard available.

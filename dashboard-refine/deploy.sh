@@ -12,7 +12,7 @@ chmod 600 "$runtime/roadmap.json"
 cp dist/assets/* "$runtime/refine/assets/"
 cp dist/index.html "$runtime/refine/.index.new"
 mv "$runtime/refine/.index.new" "$runtime/refine/index.html"
-for f in server.py index.html project_inventory.py resource_history.py; do
+for f in server.py api_contract.py index.html project_inventory.py resource_history.py; do
   cp "../dashboard/$f" "$runtime/$f"
   chmod 600 "$runtime/$f"
 done

@@ -1,6 +1,7 @@
 """Private Dvir-Core dashboard with allowlisted local service actions."""
 import argparse
 import hardware
+import api_contract
 import gateway_status
 import project_inventory
 import resource_history
@@ -74,7 +75,7 @@ def snapshot():
     running=cmd("/opt/homebrew/bin/docker","--context","colima-dvir-core","ps","--format",'{{.Label "com.docker.compose.project"}} {{.Label "com.docker.compose.service"}}') if engine else None
     for key,title in (("uptime-kuma","Uptime Kuma"),("activepieces","Activepieces"),("paperless","Paperless-ngx"),("searxng","SearXNG"),("open-webui","Open WebUI")):
         prepared=(service_root/key/"compose.json").is_file()
-        status="running" if running and "dvir-"+key+" app" in running.splitlines() else ("engine unavailable" if prepared and not engine else "prepared" if prepared else "not prepared")
+        status="running" if running and "dvir-"+key+" app" in running.splitlines() else ("engine unavailable" if prepared and not engine else "unknown" if prepared and running is None else "prepared" if prepared else "not prepared")
         verification=local_json(service_root/key/"verification.json") or {}
         verified_at=verification.get("at") if verification.get("status")=="http-verified" else None
         local_services.append({"key":key,"name":title,"status":status,"verified_at":verified_at,"port":service_actions.KEYS[key]})
@@ -107,7 +108,7 @@ def snapshot():
         {"name":"Screen Capture","status":"available","detail":"Local capture tested; vision interpretation pending"},
         {"name":"Agent Gateway","status":"partial" if gateway is not None else "unverified","detail":"Local task metadata only; authentication and current quota not inferred"},
         {"name":"Agent Deck","status":"available" if agent_deck is not None else "unknown","detail":"Managed sessions only; other agent sessions not counted"},
-        {"name":"Resource Manager","status":"partial","detail":"Live display, memory, swap and CPU load; no history"},
+        {"name":"Resource Manager","status":"partial","detail":"Live display, memory, swap and CPU load; on-refresh sample history"},
         {"name":"Browser Intelligence","status":"partial","detail":"Chrome workspace control only"},
         {"name":"Knowledge Engine","status":"available" if knowledge is not None else "planned","detail":"Explicit-file conversion and local lexical retrieval; no personal corpus auto-indexed"},
         {"name":"Workflow Engine","status":"available" if workflow and workflow.get("status")=="succeeded" else "partial","detail":"Dagu on-demand maintenance workflow; no scheduler"},
@@ -117,11 +118,11 @@ def snapshot():
     try:history=resource_history.sample(ROOT/"resource-history.json",d,hw)
     except OSError:history=[]
     projects=project_inventory.snapshot()
-    return {"at":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),"disk":{"total":d.total,"free":d.free,"used":d.total-d.free},
+    return api_contract.envelope({"at":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),"disk":{"total":d.total,"free":d.free,"used":d.total-d.free},
         "local_services":local_services,"container_engine":engine,"knowledge":knowledge,"workflow":workflow,"gateway":gateway,"agent_deck":agent_deck,"hardware":hw,"projects":projects,"resource_history":history,"roadmap":local_json(HERE/"roadmap.json"),"memory_bytes":int(memory) if memory and memory.isdigit() else None,"swap":swap,
         "workspace":{"registered":launch is not None,"runs":count,"last_exit":exitcode,"interval":field(r"run interval = (\d+)"),
                      "windows":len(ws.get("ids",[])) if ws else None,"connected":ws.get("connected"),"page":ws.get("page")},
-        "cleanup_review":cleanup_review.build_queue(targets,dupes),"storage":{"at":scan.get("created_at") if scan else None,"targets":targets,"duplicates":dupes},"modules":modules,"registry":registry}
+        "cleanup_review":cleanup_review.build_queue(targets,dupes),"storage":{"at":scan.get("created_at") if scan else None,"targets":targets,"duplicates":dupes},"modules":modules,"registry":registry})
 
 def cached():
     global CACHE

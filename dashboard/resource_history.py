@@ -18,7 +18,7 @@ def append(path,sample,now=None):
         os.replace(tmp,path)
     return data
 def sample(path,disk,hardware):
-    vm=hardware.get("vm",{})
+    vm=hardware.get("vm") or {}
     raw=hardware.get("cpu_load")
     try:load=float(raw.strip("{} ").split()[0])
     except (AttributeError,ValueError,IndexError):load=None
