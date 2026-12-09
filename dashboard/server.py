@@ -2,6 +2,8 @@
 import argparse
 import hardware
 import gateway_status
+import project_inventory
+import resource_history
 import service_actions
 import threading
 import cleanup_review
@@ -111,8 +113,12 @@ def snapshot():
         {"name":"Workflow Engine","status":"available" if workflow and workflow.get("status")=="succeeded" else "partial","detail":"Dagu on-demand maintenance workflow; no scheduler"},
         {"name":"Device Continuity","status":"planned","detail":"No cross-device status feed"}
     ]
+    hw=hardware.snapshot()
+    try:history=resource_history.sample(ROOT/"resource-history.json",d,hw)
+    except OSError:history=[]
+    projects=project_inventory.snapshot()
     return {"at":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),"disk":{"total":d.total,"free":d.free,"used":d.total-d.free},
-        "local_services":local_services,"container_engine":engine,"knowledge":knowledge,"workflow":workflow,"gateway":gateway,"agent_deck":agent_deck,"hardware":hardware.snapshot(),"memory_bytes":int(memory) if memory and memory.isdigit() else None,"swap":swap,
+        "local_services":local_services,"container_engine":engine,"knowledge":knowledge,"workflow":workflow,"gateway":gateway,"agent_deck":agent_deck,"hardware":hw,"projects":projects,"resource_history":history,"memory_bytes":int(memory) if memory and memory.isdigit() else None,"swap":swap,
         "workspace":{"registered":launch is not None,"runs":count,"last_exit":exitcode,"interval":field(r"run interval = (\d+)"),
                      "windows":len(ws.get("ids",[])) if ws else None,"connected":ws.get("connected"),"page":ws.get("page")},
         "cleanup_review":cleanup_review.build_queue(targets,dupes),"storage":{"at":scan.get("created_at") if scan else None,"targets":targets,"duplicates":dupes},"modules":modules,"registry":registry}
@@ -128,16 +134,23 @@ class Handler(BaseHTTPRequestHandler):
         route=urlsplit(self.path).path
         # Permit ordinary top-level navigation from an external link, not
         # cross-origin API requests, frames, or subresources.
-        navigation=(route=="/" and self.headers.get("Sec-Fetch-Mode")=="navigate"
+        navigation=(route in ("/","/refine/","/legacy/") and self.headers.get("Sec-Fetch-Mode")=="navigate"
                     and self.headers.get("Sec-Fetch-Dest")=="document")
         if self.headers.get("Host") not in HOSTS or (self.headers.get("Sec-Fetch-Site")=="cross-site" and not navigation):
             self.send_error(403);return
+        if route=="/" and (HERE/"refine/index.html").is_file():
+            self.send_response(302);self.send_header("Location","/refine/");self.send_header("Cache-Control","no-store");self.end_headers();return
         try:
             if route=="/api/status": data=json.dumps(cached()).encode();mime="application/json"
             elif route=="/api/control-token" and self.headers.get("Sec-Fetch-Site")=="same-origin":data=json.dumps({"token":service_actions.TOKEN}).encode();mime="application/json"
-            elif route in ("/","/app.js","/tabler.min.css"):
-                name={"/":"index.html","/app.js":"app.js","/tabler.min.css":"tabler.min.css"}[route]
-                data=(HERE/name).read_bytes();mime={"/":"text/html; charset=utf-8","/app.js":"text/javascript","/tabler.min.css":"text/css"}[route]
+            elif route=="/refine/":
+                data=(HERE/"refine/index.html").read_bytes();mime="text/html; charset=utf-8"
+            elif re.fullmatch(r"/refine/assets/[A-Za-z0-9_.-]+\.(js|css)",route):
+                path=HERE/"refine/assets"/route.rsplit("/",1)[-1]
+                data=path.read_bytes();mime="text/javascript" if path.suffix==".js" else "text/css"
+            elif route in ("/","/legacy/","/app.js","/tabler.min.css"):
+                name={"/":"index.html","/legacy/":"index.html","/app.js":"app.js","/tabler.min.css":"tabler.min.css"}[route]
+                data=(HERE/name).read_bytes();mime={"/":"text/html; charset=utf-8","/legacy/":"text/html; charset=utf-8","/app.js":"text/javascript","/tabler.min.css":"text/css"}[route]
             else:self.send_error(404);return
         except Exception:
             self.send_error(503,"Local data unavailable");return

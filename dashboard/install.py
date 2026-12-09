@@ -11,7 +11,7 @@ if len(sys.argv)>1 and sys.argv[1]=="uninstall":
     PLIST.unlink(missing_ok=True);sys.exit(0)
 if PLIST.exists():raise SystemExit("Existing dashboard; uninstall service before upgrading")
 BASE.mkdir(mode=0o700,parents=True,exist_ok=True)
-for name in ("server.py","hardware.py","gateway_status.py","service_actions.py","cleanup_review.py","index.html","app.js","registry.json","tabler.min.css","TABLER-LICENSE"):
+for name in ("server.py","hardware.py","gateway_status.py","project_inventory.py","resource_history.py","service_actions.py","cleanup_review.py","index.html","app.js","registry.json","tabler.min.css","TABLER-LICENSE"):
     dest=BASE/name
     shutil.copyfile(SRC/name,dest);dest.chmod(0o600)
 controller=BASE/"service-controller"

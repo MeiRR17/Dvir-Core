@@ -1,0 +1,13 @@
+# Dvir-Core Control Center — Refine
+MIT Refine 5.0.12, React, React Router and Vite. Locked npm dependencies.
+The existing localhost backend serves the static production bundle; no new server, account, paid API, or remote exposure. Refine telemetry disabled.
+- Main: http://127.0.0.1:8766/
+- Refine: http://127.0.0.1:8766/refine/
+- Legacy: http://127.0.0.1:8766/legacy/
+- Live system data: /api/status via Refine Data Provider. Service mutations use the existing same-origin, token-protected allowlist, with user confirmation.
+- Projects: bounded read-only saved Git metadata; run `python3 dashboard/project_inventory.py` from the repository in the approved terminal to refresh. No remote fetch or repository changes.
+- Resource history: samples on API refresh, at most one per minute, up to 24 hours. No background sampling, no fabricated historic data.
+- Verification and active state are separate; deployment evidence is not full integration.
+- Browser test: `node dashboard-refine/tests/browser.cjs` uses the existing isolated Playwright setup. Mutation request is intercepted; the real backend lifecycle was verified separately.
+- Deploy: `dashboard-refine/deploy.sh` with the existing dashboard service already installed. Fallback: use /legacy/ directly. For root fallback without changing code, move the generated runtime refine/index.html to a backup name and keep assets; root then serves the legacy page.
+- Pending: richer project remote metadata, tool provenance/license details, account setup, actual automation runs, continuous historical collection, and cross-device access.

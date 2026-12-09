@@ -35,7 +35,7 @@ def probe(name,args,folder):
         assert tools
         evidence={"status":"mcp-handshake-passed","detail":str(len(tools))+" tools exposed; no private browser profile or account connected","version":init.get("serverInfo",{}).get("version"),"tools":[x["name"] for x in tools]}
         if name=="playwright-mcp":
-            send("tools/call",3,{"name":"browser_navigate","arguments":{"url":"http://127.0.0.1:8766/"}})
+            send("tools/call",3,{"name":"browser_navigate","arguments":{"url":"http://127.0.0.1:8766/legacy/"}})
             nav=response(3,35)
             if nav.get("isError"):raise RuntimeError("Browser navigation failed")
             send("tools/call",4,{"name":"browser_snapshot","arguments":{}})
