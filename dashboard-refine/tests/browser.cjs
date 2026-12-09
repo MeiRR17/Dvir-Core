@@ -44,6 +44,16 @@ const {chromium}=require('../../integrations/mcp/node_modules/playwright');
   await page.getByRole('button',{name:'Index selected file',exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Index selected file',exact:true}).isDisabled(),true);
   console.log('PASS explicit knowledge input controls');
+  const source=page.getByLabel('Knowledge source type',{exact:true});
+  await source.selectOption('zotero-csl');
+  assert.equal(await page.getByLabel('Knowledge document').getAttribute('accept'),'.json');
+  await source.selectOption('logseq-page');
+  assert.equal(await page.getByLabel('Knowledge document').getAttribute('accept'),'.md');
+  await source.selectOption('document');
+  const research=page.locator('.panel').filter({has:page.getByRole('heading',{name:'Research import and restore',exact:true})});
+  assert.equal(await research.locator('tbody tr').count(),2);
+  console.log('PASS research source selection and restore evidence');
+
 
   await nav('AI Models');
   const lifecycle=page.locator('.panel').filter({has:page.getByRole('heading',{name:'Bounded model lifecycle',exact:true})});

@@ -108,3 +108,24 @@ the application layer; review sensitive inputs before indexing.
 Run planning/knowledge_ui_verify.py after building Refine for actual
 browser commissioning with disposable TXT/PDF fixtures and corpus.
 No real personal documents are ingested during this test.
+
+## Research exports (Zotero and Logseq)
+In Zotero select the desired items, export as CSL JSON, and explicitly
+select that file under Zotero CSL JSON export in Knowledge Engine.
+Supported fields: title, author, issued year, publication, DOI and abstract.
+Up to 32 records subject to the existing 32-chunk/512-KiB file limit.
+Metadata is plain text, not verified bibliographic truth. Attachments,
+URLs and unselected fields are not followed. Logseq: select a single
+Markdown page using Logseq Markdown page. Literal page links and embeds
+remain text; no linked pages are fetched. Byte-identical input is
+deduplicated, retaining its first label and interpretation. Different
+exports of the same publication are not DOI-deduplicated.
+Run `python3 planning/research_verify.py` to test two synthetic exported
+formats, actual local semantic retrieval and a SQLite backup into a new
+temporary private directory, followed by integrity_check and matching
+query results. For an actual backup, quiesce the corpus operations and
+use SQLite backup API to a separately approved private destination; do
+not copy a live DB blindly or overwrite the current corpus. Test restore
+into a new directory first. No production backup or native application
+export/session was exercised. Zotero and Logseq installations verified
+by macOS code-signature checks; no personal libraries read.

@@ -108,3 +108,10 @@ Uses isolated local browser corpus, exact BGE-M3 digest and resource gates.
 Search returns at most five passages with source hash, label, page,
 extraction method, chunk and cosine score. No private text in GET status.
 The commissioning runner uses a temporary staged server and corpus.
+
+Knowledge action index accepts optional source_type (document, zotero-csl,
+logseq-page), with exact matching file extensions. Existing clients without
+source_type remain compatible. Search method zotero-csl:N identifies the
+one-based exported record; logseq-page indicates literal page text.
+Optional research_import_evidence is aggregate synthetic-format test data
+only; no bibliographic metadata or notes are included in GET status.

@@ -10,28 +10,36 @@ MAX_CHUNKS=1000
 MAX_DOCS=100
 MAX_BATCH=32
 DIM=1024
-FORMATS={".txt",".md",".pdf"}
+FORMATS={".txt",".md",".pdf",".json"}
 def parse(raw):
     d=strict_json(raw)
     if not isinstance(d,dict):raise ValueError("Invalid request")
     if d.get("action")=="search":
         if set(d)!={"action","query"} or not isinstance(d["query"],str) or not 1<=len(d["query"].strip())<=300 or len(d["query"])>300:raise ValueError("Invalid query")
         return ("search",d["query"].strip())
-    if d.get("action")!="index" or set(d)!={"action","name","content","ocr"}:raise ValueError("Invalid action")
+    if d.get("action")!="index" or set(d) not in ({"action","name","content","ocr"},{"action","name","content","ocr","source_type"}):raise ValueError("Invalid action")
     name=d["name"]
     if not isinstance(name,str) or not 1<=len(name)<=150 or any(c in name for c in "/\\:") or any(unicodedata.category(c).startswith("C") for c in name):raise ValueError("Invalid filename")
     suffix=Path(name).suffix.lower()
-    if suffix not in FORMATS or type(d["ocr"]) is not bool or (d["ocr"] and suffix!=".pdf"):raise ValueError("Unsupported document")
+    source_type=d.get("source_type","document")
+    if source_type not in ("document","zotero-csl","logseq-page"):raise ValueError("Unsupported source")
+    if suffix not in FORMATS or type(d["ocr"]) is not bool or (d["ocr"] and suffix!=".pdf") or (source_type=="zotero-csl" and suffix!=".json") or (source_type=="logseq-page" and suffix!=".md") or (source_type=="document" and suffix==".json"):raise ValueError("Unsupported document")
     if not isinstance(d["content"],str):raise ValueError("Invalid content")
     try:content=base64.b64decode(d["content"],validate=True)
     except (ValueError,binascii.Error):raise ValueError("Invalid content")
     if not 0<len(content)<=MAX_FILE:raise ValueError("File size limit")
-    return ("index",name,content,d["ocr"])
+    return ("index",name,content,d["ocr"],source_type)
 def parts(text):
     return [text[i:i+1200] for i in range(0,len(text),1000) if text[i:i+1200].strip()]
-def document_chunks(name,raw,ocr):
+def document_chunks(name,raw,ocr,source_type="document"):
     suffix=Path(name).suffix.lower()
-    if suffix==".pdf":
+    if source_type=="zotero-csl":
+        from research_import import csl
+        pages=[(None,"zotero-csl:"+str(i),text) for i,text in csl(raw)]
+    elif source_type=="logseq-page":
+        from research_import import logseq
+        pages=[(None,"logseq-page",logseq(raw))]
+    elif suffix==".pdf":
         from pdf_extract import extract
         with tempfile.TemporaryDirectory(prefix="dvir-web-pdf-",dir="/private/tmp") as tmp:
             p=Path(tmp)/"source.pdf";p.write_bytes(raw);d=extract(p,ocr,seconds=90)
@@ -93,12 +101,12 @@ def perform(args,root=None,embedder=embed):
         c=connection(root)
         try:
             if args[0]=="index":
-                _,name,raw,ocr=args;sha=hashlib.sha256(raw).hexdigest()
+                _,name,raw,ocr,*kind=args;source_type=kind[0] if kind else "document";sha=hashlib.sha256(raw).hexdigest()
                 existing=c.execute("SELECT digest FROM docs WHERE hash=?",(sha,)).fetchone()
                 if existing:
                     if existing[0]!=model.DIGEST:raise ValueError("Index model mismatch")
                     return {"ok":True,"message":"Identical source already indexed; original label retained","duplicate":True,"source_sha256":sha,**stats(c)}
-                chunks=document_chunks(name,raw,ocr);counts=stats(c)
+                chunks=document_chunks(name,raw,ocr,source_type);counts=stats(c)
                 if counts["documents"]>=MAX_DOCS or counts["chunks"]+len(chunks)>MAX_CHUNKS:raise ValueError("Corpus capacity reached")
                 vectors=embedder([r[3] for r in chunks])
                 if len(vectors)!=len(chunks) or any(len(v)!=DIM*4 for v in vectors):raise ValueError("Invalid vector count")
