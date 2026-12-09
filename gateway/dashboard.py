@@ -1,0 +1,64 @@
+"""Private live dashboard: local loopback only; read metadata and request cancellation.
+
+No prompts/results/credentials exposed by the dashboard. No launch endpoint.
+"""
+import html, json, pathlib, secrets, time, urllib.parse, http.server
+import runtime as r
+import jobs as j
+import projects
+TOKEN=secrets.token_urlsafe(32)
+def snapshot():
+    r.setup()
+    tasks=j.agent_history(100)["tasks"]
+    plans=[]
+    for f in sorted((r.ROOT/"plans").glob("*.json"),key=lambda x:x.stat().st_mtime,reverse=True)[:30]:
+        try:
+            d=json.loads(f.read_text())
+            plans.append({"id":d["plan_id"],"project":d["project"],"status":d["status"],"steps":len(d["steps"]),"done":sum(x["status"]=="done" for x in d["steps"].values())})
+        except (OSError,ValueError,KeyError):continue
+    return {"tasks":tasks,"plans":plans,"projects":projects.project_inventory()["projects"],"billing_attestation":{"claude":r.billing("claude"),"codex":r.billing("codex")},"models":r.MODEL,"checked_at":time.time()}
+PAGE="""<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dvir Agent Gateway</title>
+<style>body{background:#f5f6f8;color:#172333;font:15px system-ui;margin:0}main{max-width:1100px;margin:auto;padding:28px}h1{margin:0}h2{font-size:19px}small{color:#566579}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.card,section{background:white;border:1px solid #dce1e8;border-radius:12px;padding:16px;margin:12px 0}.value{font-size:28px;font-weight:650}table{border-collapse:collapse;width:100%;text-align:right;font-size:13px}td,th{padding:10px;border-bottom:1px solid #e6e9ef;word-break:break-word}button{border:1px solid #b4c0cf;border-radius:6px;background:white;padding:7px 12px;cursor:pointer}.scroll{overflow:auto}.ok{color:#15744c}.warn{color:#a46215}</style>
+<main><h1>Dvir Agent Gateway</h1><small>מערכת ניהול מקומית • ללא חשיפה לרשת • נתוני מצב בלבד</small><p id="updated"></p><div class="cards" id="cards"></div><section><h2>משימות סוכנים</h2><div class="scroll"><table id="tasks"></table></div></section><section><h2>תוכניות ביצוע</h2><table id="plans"></table></section><section><h2>הרשאות פרויקטים</h2><div class="scroll"><table id="projects"></table></div></section></main>
+<script>
+const token="__TOKEN__";const esc=x=>String(x??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function table(id,headers,rows){document.getElementById(id).innerHTML="<tr>"+headers.map(x=>"<th>"+esc(x)+"</th>").join("")+"</tr>"+rows.map(r=>"<tr>"+r.map(x=>"<td>"+esc(x)+"</td>").join("")+"</tr>").join("");}
+async function refresh(){try{const d=await (await fetch("/snapshot",{cache:"no-store"})).json();
+document.getElementById("updated").textContent="עודכן: "+new Date(d.checked_at*1000).toLocaleString();
+const active=d.tasks.filter(t=>["queued","running"].includes(t.status));
+const cards=[["משימות פעילות",active.length],["משימות מתועדות",d.tasks.length],["תוכניות",d.plans.length],["אישור חיוב Claude / Codex",d.billing_attestation.claude&&d.billing_attestation.codex?"תקף מקומית":"נדרש אימות"]];
+document.getElementById("cards").innerHTML=cards.map(([a,b])=>'<div class="card"><small>'+esc(a)+'</small><div class="value">'+esc(b)+'</div></div>').join("");
+table("tasks",["סוכן","מודל מבוקש","מצב","מאמץ","פעולה"],d.tasks.map(t=>[t.provider,t.requested_model,t.status,t.effort,""]));
+d.tasks.forEach((t,i)=>{if(["queued","running"].includes(t.status)){const b=document.createElement("button");b.textContent="עצור";b.onclick=async()=>{if(!confirm("לבקש ביטול של המשימה?"))return;await fetch("/cancel",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF":token},body:JSON.stringify({task_id:t.task_id})});refresh()};document.getElementById("tasks").rows[i+1].cells[4].append(b);}});
+table("plans",["פרויקט","מצב","צעדים שהושלמו"],d.plans.map(p=>[p.project,p.status,p.done+"/"+p.steps]));
+table("projects",["פרויקט","הרשאת Gateway"],d.projects.map(p=>[p.name,p.gateway_access]));
+}catch(e){document.getElementById("updated").textContent="לא ניתן לקרוא את השרת המקומי";}}
+refresh();setInterval(refresh,4000);
+</script></html>"""
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self,*args):pass
+    def valid_host(self):return self.headers.get("Host")==f"127.0.0.1:{self.server.server_port}"
+    def send(self,code,body,typ):
+        self.send_response(code);self.send_header("Content-Type",typ);self.send_header("Cache-Control","no-store");self.send_header("X-Content-Type-Options","nosniff");self.send_header("Content-Security-Policy","default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");self.end_headers();self.wfile.write(body)
+    def do_GET(self):
+        if not self.valid_host():return self.send(403,b"Forbidden","text/plain")
+        if self.path=="/":return self.send(200,PAGE.replace("__TOKEN__",TOKEN).encode(),"text/html; charset=utf-8")
+        if self.path=="/snapshot":return self.send(200,json.dumps(snapshot()).encode(),"application/json")
+        return self.send(404,b"Not found","text/plain")
+    def do_POST(self):
+        if not self.valid_host() or self.headers.get("Origin")!=f"http://127.0.0.1:{self.server.server_port}" or not secrets.compare_digest(self.headers.get("X-CSRF",""),TOKEN):return self.send(403,b"Forbidden","text/plain")
+        if self.path!="/cancel":return self.send(404,b"Not found","text/plain")
+        try:
+            n=int(self.headers.get("Content-Length","0"))
+            if not 0<n<=1024:raise ValueError()
+            d=json.loads(self.rfile.read(n))
+            if set(d)!={"task_id"}:raise ValueError()
+            result=j.agent_cancel(d["task_id"])
+            return self.send(200,json.dumps(result).encode(),"application/json")
+        except (ValueError,KeyError,OSError,TypeError):return self.send(400,b"Invalid request","text/plain")
+def serve(port=18766):
+    r.setup()
+    server=http.server.ThreadingHTTPServer(("127.0.0.1",port),Handler)
+    print("Dashboard http://127.0.0.1:"+str(server.server_port),flush=True)
+    server.serve_forever()
+if __name__=="__main__":serve()
