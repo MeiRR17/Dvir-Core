@@ -74,9 +74,13 @@ def cached():
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.headers.get("Host") not in HOSTS or self.headers.get("Sec-Fetch-Site")=="cross-site":
-            self.send_error(403);return
         route=urlsplit(self.path).path
+        # Permit ordinary top-level navigation from an external link, not
+        # cross-origin API requests, frames, or subresources.
+        navigation=(route=="/" and self.headers.get("Sec-Fetch-Mode")=="navigate"
+                    and self.headers.get("Sec-Fetch-Dest")=="document")
+        if self.headers.get("Host") not in HOSTS or (self.headers.get("Sec-Fetch-Site")=="cross-site" and not navigation):
+            self.send_error(403);return
         try:
             if route=="/api/status": data=json.dumps(cached()).encode();mime="application/json"
             elif route in ("/","/app.js","/tabler.min.css"):
