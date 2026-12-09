@@ -27,3 +27,12 @@ No raw tool forwarding, arbitrary paths, commands, external URLs, credentials,
 or prompts. The adapter reads only the fixed loopback dashboard API and
 refuses redirects. It is separate from the unified provider gateway, not
 registered in the original direct ChatGPT connector catalog. No new listener.
+
+The four readers were also registered in the active local Gateway branch
+feature/agent-gateway-subscription-only at commit 9481d72. The standalone
+adapter remains available. Unified stdio catalog: 34 tools; agent-only
+stdio catalog: 26 tools. Direct ChatGPT connector discovery remains unchanged.
+The Gateway productivity.py is a byte-identical copy of scoped_tools.py
+from maintenance commit 7d7a0fa; synchronize deliberately and test both
+copies when modifying the projection. No changes to provider admission,
+billing policy, or original terminal source.

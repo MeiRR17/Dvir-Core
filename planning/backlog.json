@@ -479,9 +479,9 @@
       ],
       "acceptance": "Allowlisted read-only calls first; no generic unrestricted shell or full MCP forwarding.",
       "evidence": {
-        "commit": "40b90f2",
-        "tests": "Four actual local stdio reads over authenticated terminal bridge; three negative requests rejected; two projection/argument unit tests passed.",
-        "limitation": "Separate adapter only. Unified Gateway registration and full typed-action security audit remain pending; no direct ChatGPT discovery change."
+        "commit": "9481d72",
+        "tests": "Four scoped reads and existing agent_list passed both local Gateway catalogs (34 unified, 26 agent server), strict rank rejection and integrated argument rejection; 15 Gateway unit tests; active authenticated bridge verified.",
+        "limitation": "Full A9-02 audit remains partial; direct ChatGPT connector catalog unchanged. Source projection copied at 7d7a0fa; keep synchronized."
       }
     },
     {
