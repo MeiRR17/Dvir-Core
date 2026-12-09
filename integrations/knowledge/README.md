@@ -18,3 +18,18 @@ to the dashboard. Identical converted content is deduplicated by hash. Revisions
 are retained. There is no directory crawl, automatic personal-data ingestion,
 cloud upload, PDF OCR or model download in this workflow. Search results are
 retrieval candidates, not a guarantee of semantic relevance.
+
+## Semantic retrieval
+The existing local Ollama bge-m3:latest model produces 1024-dimensional
+embeddings. No pulls, remote endpoints or generation. Fixed localhost
+API, exact installed digest, idle-model and memory/disk gates; keep_alive=0.
+Explicit UTF-8 TXT/MD/HTML input, at most 32 chunks per file. Separate
+digest-specific Qdrant collections avoid mixing embedding versions.
+Run .venv/bin/python semantic.py index FILE or semantic.py search QUERY.
+Only explicitly selected inputs are stored. No automatic directory crawl.
+Run semantic_benchmark.py for ten synthetic Hebrew document/query pairs.
+The small manually constructed paraphrase set is not a representative
+retrieval evaluation. Batch wall and model load latency are measured,
+not peak memory or energy; the resource diagnostic is not free RAM.
+Temporary benchmark data removed. Idle check is not an exclusive lock
+against unrelated Ollama clients. Do not run during other model work.

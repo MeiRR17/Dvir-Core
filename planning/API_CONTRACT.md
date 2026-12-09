@@ -80,3 +80,7 @@ candidate, not evidence of a stopped provider or authorization to restart.
 Optional v1.0 assignment_preview: saved readiness observation of the ten
 fixed workstreams, branch and HEAD identity, dependency-ready task IDs and
 local reservation IDs. The preview is not live execution authority.
+
+Optional v1.0 semantic_benchmark: saved synthetic Hebrew retrieval metrics,
+model digest, dimension, latency, memory diagnostic and post-test loaded
+model count. No document contents, queries or personal corpus exposed.
