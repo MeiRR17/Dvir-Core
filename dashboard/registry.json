@@ -75,7 +75,9 @@
     "name": "Serena",
     "stage": "B",
     "role": "Scoped semantic repository tools",
-    "paths": []
+    "paths": [
+      "~/Documents/Projects/Dvir-Core-maintenance/integrations/serena/.venv/bin/serena"
+    ]
   },
   {
     "rank": 10,
@@ -231,7 +233,9 @@
     "name": "SquirrelDisk",
     "stage": "D",
     "role": "Read-only disk investigation before cleanup",
-    "paths": []
+    "paths": [
+      "/Applications/SquirrelDisk.app"
+    ]
   },
   {
     "rank": 28,
@@ -274,7 +278,9 @@
     "name": "Docling",
     "stage": "E",
     "role": "On-demand document conversion",
-    "paths": []
+    "paths": [
+      "~/Documents/Projects/Dvir-Core-maintenance/integrations/docling/.venv/bin/docling"
+    ]
   },
   {
     "rank": 33,
