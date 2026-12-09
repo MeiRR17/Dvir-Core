@@ -37,7 +37,8 @@ def main():
             else:git("worktree","add","-b",branch,str(path),head)
             state="created"
         else:state="planned"
-        rows.append({"workstream":ident,"branch":branch,"state":state,"base_commit":head,
+        rows.append({"workstream":ident,"branch":branch,"state":state,"head":git("rev-parse","HEAD",cwd=path) if path.exists() else head,
+                     "issue_number":group.get("issue_number"),
                      "tasks":[t["id"] for t in data["tasks"] if t["workstream"]==ident]})
         print(ident,branch,state,flush=True)
     if args.apply:

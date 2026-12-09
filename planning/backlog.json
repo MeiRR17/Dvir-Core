@@ -6,61 +6,91 @@
       "id": "A0",
       "name": "Integration & architecture",
       "owner": "Integration lead",
-      "scope": "Shared contracts, release gates and worktree coordination"
+      "scope": "Shared contracts, release gates and worktree coordination",
+      "branch": "feature/macos-maintenance",
+      "issue_number": 18,
+      "issue_url": "https://github.com/MeiRR17/Dvir-Core/issues/18"
     },
     {
       "id": "A1",
       "name": "Refine control center",
       "owner": "Frontend engineer",
-      "scope": "Professional navigable UI with real operations and evidence"
+      "scope": "Professional navigable UI with real operations and evidence",
+      "branch": "workstream/dvir-core-a1",
+      "issue_number": 19,
+      "issue_url": "https://github.com/MeiRR17/Dvir-Core/issues/19"
     },
     {
       "id": "A2",
       "name": "Agent orchestration & projects",
       "owner": "Agent platform engineer",
-      "scope": "Unified local projects, provider jobs and agent lifecycle"
+      "scope": "Unified local projects, provider jobs and agent lifecycle",
+      "branch": "workstream/dvir-core-a2",
+      "issue_number": 20,
+      "issue_url": "https://github.com/MeiRR17/Dvir-Core/issues/20"
     },
     {
       "id": "A3",
       "name": "Desktop & displays",
       "owner": "macOS automation engineer",
-      "scope": "Reliable window, display and keyboard workflows"
+      "scope": "Reliable window, display and keyboard workflows",
+      "branch": "workstream/dvir-core-a3",
+      "issue_number": 21,
+      "issue_url": "https://github.com/MeiRR17/Dvir-Core/issues/21"
     },
     {
       "id": "A4",
       "name": "MCP & browser",
       "owner": "Tooling engineer",
-      "scope": "Scoped, authenticated tool adapters and isolated browser tasks"
+      "scope": "Scoped, authenticated tool adapters and isolated browser tasks",
+      "branch": "workstream/dvir-core-a4",
+      "issue_number": 22,
+      "issue_url": "https://github.com/MeiRR17/Dvir-Core/issues/22"
     },
     {
       "id": "A5",
       "name": "Runtime & containers",
       "owner": "Runtime engineer",
-      "scope": "Verified local services with resource and lifecycle controls"
+      "scope": "Verified local services with resource and lifecycle controls",
+      "branch": "workstream/dvir-core-a5",
+      "issue_number": 23,
+      "issue_url": "https://github.com/MeiRR17/Dvir-Core/issues/23"
     },
     {
       "id": "A6",
       "name": "System health & storage",
       "owner": "Observability engineer",
-      "scope": "Measured performance, storage and safe cleanup"
+      "scope": "Measured performance, storage and safe cleanup",
+      "branch": "workstream/dvir-core-a6",
+      "issue_number": 24,
+      "issue_url": "https://github.com/MeiRR17/Dvir-Core/issues/24"
     },
     {
       "id": "A7",
       "name": "Knowledge & local AI",
       "owner": "Knowledge engineer",
-      "scope": "Local retrieval, document processing and model operations"
+      "scope": "Local retrieval, document processing and model operations",
+      "branch": "workstream/dvir-core-a7",
+      "issue_number": 25,
+      "issue_url": "https://github.com/MeiRR17/Dvir-Core/issues/25"
     },
     {
       "id": "A8",
       "name": "Automation & continuity",
       "owner": "Workflow engineer",
-      "scope": "Repeatable local jobs, backups and device continuity"
+      "scope": "Repeatable local jobs, backups and device continuity",
+      "branch": "workstream/dvir-core-a8",
+      "issue_number": 26,
+      "issue_url": "https://github.com/MeiRR17/Dvir-Core/issues/26"
     },
     {
       "id": "A9",
       "name": "Security & acceptance",
       "owner": "QA / security engineer",
-      "scope": "Regression, permissions, provenance and usable release acceptance"
+      "scope": "Regression, permissions, provenance and usable release acceptance",
+      "branch": "workstream/dvir-core-a9",
+      "issue_number": 27,
+      "issue_url": "https://github.com/MeiRR17/Dvir-Core/issues/27"
     }
   ],
   "tasks": [
@@ -93,12 +123,17 @@
       "id": "A0-03",
       "workstream": "A0",
       "priority": "P0",
-      "status": "planned",
+      "status": "accepted",
       "title": "Create per-workstream worktrees and issue mapping",
       "depends_on": [
         "A0-02"
       ],
-      "acceptance": "Each approved workstream has isolated branch, task IDs and ownership; no competing edits to shared files."
+      "acceptance": "Each approved workstream has isolated branch, task IDs and ownership; no competing edits to shared files.",
+      "evidence": {
+        "commit": "4895c95",
+        "tests": "A0 integration and nine isolated worktrees; idempotent provisioning tested; all branches pushed; issues #18\u2013#27 created and mapped.",
+        "limitation": "Owner roles are planned; no live agents launched."
+      }
     },
     {
       "id": "A0-04",
@@ -111,8 +146,9 @@
       ],
       "acceptance": "PR checklist, review rules, migration compatibility and rollback verified.",
       "evidence": {
-        "document": "planning/INTEGRATION_PROTOCOL.md",
-        "limitation": "Protocol documented; actual cross-worktree merge and recovery drill not yet verified."
+        "commit": "a0a78ad",
+        "tests": "Real A9 worktree fix merged into A0; 19 backend tests passed.",
+        "limitation": "Full rollback drill and formal PR review remain pending."
       }
     },
     {
@@ -795,7 +831,12 @@
       "status": "partial",
       "title": "Security review of typed local actions",
       "depends_on": [],
-      "acceptance": "Same-origin controls exist; audit input validation, permissions, logs and process ownership."
+      "acceptance": "Same-origin controls exist; audit input validation, permissions, logs and process ownership.",
+      "evidence": {
+        "commit": "8826a2a",
+        "tests": "Five service action unit tests pass; malformed tokens, duplicate JSON keys and malformed verification records fail closed.",
+        "limitation": "Full audit of all typed operations and process ownership remains pending."
+      }
     },
     {
       "id": "A9-03",
