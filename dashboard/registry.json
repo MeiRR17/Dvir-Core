@@ -109,7 +109,9 @@
     "name": "cmux",
     "stage": "B",
     "role": "Alternative agent terminal interface",
-    "paths": []
+    "paths": [
+      "/Applications/cmux.app"
+    ]
   },
   {
     "rank": 14,
@@ -139,7 +141,9 @@
     "name": "GitHub MCP",
     "stage": "B",
     "role": "Reuse current connector; scoped repository operations",
-    "paths": []
+    "paths": [
+      "/opt/homebrew/bin/github-mcp-server"
+    ]
   },
   {
     "rank": 18,
@@ -252,7 +256,9 @@
     "name": "ActivityWatch",
     "stage": "D",
     "role": "Optional local usage tracking, explicit privacy settings",
-    "paths": []
+    "paths": [
+      "/Applications/ActivityWatch.app"
+    ]
   },
   {
     "rank": 31,
@@ -275,7 +281,9 @@
     "name": "MarkItDown",
     "stage": "E",
     "role": "Lightweight document conversion; compare with Docling",
-    "paths": []
+    "paths": [
+      "~/Documents/Projects/Dvir-Core-maintenance/integrations/knowledge/.venv/bin/markitdown"
+    ]
   },
   {
     "rank": 34,
@@ -298,7 +306,9 @@
     "name": "Logseq",
     "stage": "E",
     "role": "Local linked notes; assess overlap with current knowledge systems",
-    "paths": []
+    "paths": [
+      "/Applications/Logseq.app"
+    ]
   },
   {
     "rank": 37,
