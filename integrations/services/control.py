@@ -3,6 +3,7 @@ import argparse, fcntl, json, os, re, secrets, shutil, subprocess, tempfile, tim
 from pathlib import Path
 import urllib.request
 import urllib.error
+from urllib.parse import urlsplit
 BASE=Path(__file__).resolve().parent
 STATE=Path.home()/"Library/Application Support/Dvir-Core/services"
 DOCKER="/opt/homebrew/bin/docker"
@@ -87,6 +88,16 @@ def status(key):
         return {"service":key,"status":"running" if "app" in out.splitlines() else "dependent-running" if out.strip() else "prepared-stopped"}
     except (RuntimeError,subprocess.TimeoutExpired):return {"service":key,"status":"prepared-engine-unavailable"}
 
+class LoopbackRedirect(urllib.request.HTTPRedirectHandler):
+    """Allow redirects only to the same service origin; never fetch another host."""
+    def __init__(self,port):
+        self.origin="127.0.0.1:"+str(port)
+    def redirect_request(self,req,fp,code,msg,headers,newurl):
+        target=urlsplit(newurl)
+        if target.scheme!="http" or target.netloc!=self.origin:
+            raise urllib.error.HTTPError(req.full_url,code,"Redirect outside service origin refused",headers,fp)
+        return super().redirect_request(req,fp,code,msg,headers,newurl)
+
 def verify(key):
     # Check actual app container and published binding, not broker containers.
     ids=compose(key,["ps","--status","running","-q","app"]).splitlines()
@@ -97,7 +108,7 @@ def verify(key):
     bindings=obj.get("NetworkSettings",{}).get("Ports",{}).get(internal) or []
     if not bindings or any(b.get("HostIp") not in ("127.0.0.1","::1") or b.get("HostPort")!=str(port) for b in bindings):
         raise RuntimeError("Container loopback binding not confirmed")
-    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),LoopbackRedirect(port))
     deadline=time.monotonic()+90
     while time.monotonic()<deadline:
         state=json.loads(run([DOCKER,"inspect","--format","{{json .State}}",ids[0]]))

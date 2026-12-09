@@ -219,8 +219,9 @@
       ],
       "acceptance": "Per-project pages include branch, commits, task links and safe actions; stale state labeled.",
       "evidence": {
-        "tests": "Project detail, filters, recent commit IDs and workstream issue links implemented.",
-        "limitation": "Read-only views; controlled project operations and refresh action remain pending."
+        "commit": "6dcdfac",
+        "tests": "Fixed same-origin refresh action, 31 backend tests, real unauthorized/invalid request rejection; real dashboard refresh returned 409 and preserved existing 33-checkout inventory. Approved terminal refresh succeeded.",
+        "limitation": "Dashboard LaunchAgent cannot read Documents under macOS privacy controls. No permission change; terminal refresh remains required until an approved access mechanism exists."
       }
     },
     {
@@ -574,7 +575,11 @@
       "depends_on": [
         "A5-02"
       ],
-      "acceptance": "Existing lock and start/stop checks; test crash, timeout, broker-only and restart scenarios."
+      "acceptance": "Existing lock and start/stop checks; test crash, timeout, broker-only and restart scenarios.",
+      "evidence": {
+        "tests": "Controller rejects foreign-origin redirects; dependency-only containers block competing service start; dashboard distinguishes dependent-running and unknown.",
+        "limitation": "Real crash/timeout/restart recovery acceptance not complete; current Paperless service not stopped."
+      }
     },
     {
       "id": "A5-05",

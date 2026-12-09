@@ -36,3 +36,9 @@ GET /api/control-token: same-origin only. Never store or log the token.
 Validation: dashboard/api_contract.py, test_api_contract.py and the browser
 regression suite. Rollback: restore previous backend plus previous hashed
 Refine index entry together; keep the compatible legacy dashboard available.
+
+POST /api/project-refresh: exactly {"action":"refresh"}. Uses the same origin
+and token gates, no user-supplied paths or command strings. Bounded local Git
+inventory; concurrent refresh rejected. The existing macOS LaunchAgent lacks
+Documents access: real runtime test returned 409 and retained the previous
+snapshot. Approved terminal refresh succeeded. No privacy permissions changed.

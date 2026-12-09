@@ -23,6 +23,14 @@ const {chromium}=require('../../integrations/mcp/node_modules/playwright');
   await page.getByRole('link',{name:'← All projects',exact:true}).click();
   await page.getByLabel('Search projects',{exact:true}).waitFor();
   console.log('PASS project detail and verified workstream mapping');
+  let refreshBody;
+  await page.route('**/api/project-refresh',async route=>{refreshBody=route.request().postDataJSON();await route.fulfill({status:409,contentType:'application/json',body:JSON.stringify({ok:false,message:'Fixture: prior snapshot retained'})})});
+  await page.getByRole('button',{name:'Refresh inventory',exact:true}).click();
+  await page.getByText('Fixture: prior snapshot retained',{exact:true}).waitFor();
+  assert.deepEqual(refreshBody,{action:'refresh'});
+  await page.unroute('**/api/project-refresh');
+  console.log('PASS project refresh refusal UI (intercepted fixture)');
+
 
   await nav('Applications');assert.equal(await page.locator('tbody tr').count(),50);
   await page.getByLabel('Find application',{exact:true}).fill('Peekaboo');assert.equal(await page.locator('tbody tr').count(),1);
