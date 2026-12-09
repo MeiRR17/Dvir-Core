@@ -62,6 +62,7 @@ def snapshot():
         paths=item.get("paths",[])
         item["detected"]=any(Path(p).expanduser().exists() for p in paths) if paths else None
         item["evidence"],item["evidence_at"]=adoption.get(str(item["rank"]),(None,None))
+    workflow=local_json(ROOT/"workflow-health.json")
     agent_deck=None
     agent_raw=cmd("/opt/homebrew/bin/agent-deck","status","--json")
     if agent_raw:
@@ -81,11 +82,11 @@ def snapshot():
         {"name":"Resource Manager","status":"partial","detail":"Live display, memory, swap and CPU load; no history"},
         {"name":"Browser Intelligence","status":"partial","detail":"Chrome workspace control only"},
         {"name":"Knowledge Engine","status":"planned","detail":"No connected knowledge service"},
-        {"name":"Workflow Engine","status":"planned","detail":"No general workflow orchestrator"},
+        {"name":"Workflow Engine","status":"available" if workflow and workflow.get("status")=="succeeded" else "partial","detail":"Dagu on-demand maintenance workflow; no scheduler"},
         {"name":"Device Continuity","status":"planned","detail":"No cross-device status feed"}
     ]
     return {"at":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),"disk":{"total":d.total,"free":d.free,"used":d.total-d.free},
-        "agent_deck":agent_deck,"hardware":hardware.snapshot(),"memory_bytes":int(memory) if memory and memory.isdigit() else None,"swap":swap,
+        "workflow":workflow,"agent_deck":agent_deck,"hardware":hardware.snapshot(),"memory_bytes":int(memory) if memory and memory.isdigit() else None,"swap":swap,
         "workspace":{"registered":launch is not None,"runs":count,"last_exit":exitcode,"interval":field(r"run interval = (\d+)"),
                      "windows":len(ws.get("ids",[])) if ws else None,"connected":ws.get("connected"),"page":ws.get("page")},
         "cleanup_review":cleanup_review.build_queue(targets,dupes),"storage":{"at":scan.get("created_at") if scan else None,"targets":targets,"duplicates":dupes},"modules":modules,"registry":registry}

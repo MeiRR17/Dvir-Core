@@ -9,3 +9,9 @@ browser sessions. No session creation, account linking, or automatic prompt
 approval is enabled. Batch-three adoption evidence is collected by
 `python3 maintenance/adoption_batch3.py`. Syncthing is installed but no folder
 is shared or synced. Installed alternatives are not launched together by default.
+
+### Dagu maintenance workflow
+Run `python3 maintenance/workflow_health.py` from the repository. The fixed
+workflow inventories scratch/exports/deliverables and verifies the local
+dashboard API and workspace service. Results are written to private local
+state and shown in the overview. No scheduler, cleanup, or remote endpoint.
