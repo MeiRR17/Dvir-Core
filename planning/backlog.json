@@ -471,13 +471,18 @@
       "id": "A4-02",
       "workstream": "A4",
       "priority": "P0",
-      "status": "planned",
+      "status": "partial",
       "title": "Expose typed scoped tools in gateway",
       "depends_on": [
         "A2-01",
         "A9-02"
       ],
-      "acceptance": "Allowlisted read-only calls first; no generic unrestricted shell or full MCP forwarding."
+      "acceptance": "Allowlisted read-only calls first; no generic unrestricted shell or full MCP forwarding.",
+      "evidence": {
+        "commit": "40b90f2",
+        "tests": "Four actual local stdio reads over authenticated terminal bridge; three negative requests rejected; two projection/argument unit tests passed.",
+        "limitation": "Separate adapter only. Unified Gateway registration and full typed-action security audit remain pending; no direct ChatGPT discovery change."
+      }
     },
     {
       "id": "A4-03",

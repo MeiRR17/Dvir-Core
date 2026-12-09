@@ -13,3 +13,17 @@ screen enumeration, Spaces enumeration and permission status. No tool
 that changes the desktop is invoked; neither foreground nor temporary
 clipboard permission is requested. Screen Recording requires normal macOS
 user consent. The unrestricted tool catalog is not forwarded by the gateway.
+
+## Scoped local productivity adapter
+Four fixed read-only operations expose aggregate overview, service state,
+resource observations and tool evidence. Call through the existing
+authenticated terminal transport using the already-installed MCP interpreter:
+```sh
+printf '%s\n' '{"tool":"productivity_overview"}' |
+  "$HOME/.local/share/dvir-local-terminal/venv311/bin/python" integrations/mcp/scoped_call.py
+```
+Run verify_scoped.py with the same interpreter for actual commissioning.
+No raw tool forwarding, arbitrary paths, commands, external URLs, credentials,
+or prompts. The adapter reads only the fixed loopback dashboard API and
+refuses redirects. It is separate from the unified provider gateway, not
+registered in the original direct ChatGPT connector catalog. No new listener.
