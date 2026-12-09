@@ -9,8 +9,8 @@ from typing import Optional
 import unittest
 
 MODELS = {
-    "claude": frozenset({"opus"}),
-    "codex": frozenset({"gpt-6.2-astra", "gpt-6-astra"}),
+    "claude": frozenset({"claude-opus-5-5"}),
+    "codex": frozenset({"gpt-6.2-astra"}),
 }
 AUTH = {"claude": "claude.ai", "codex": "chatgpt"}
 MAX_TELEMETRY_AGE_SECONDS = 60
@@ -53,15 +53,26 @@ def denial_reasons(e: Evidence, *, entitlement_probe: bool = False):
         reasons.append("MODEL_ENTITLEMENT_UNVERIFIED")
     return tuple(reasons)
 
-def verify_result_model(requested_model, observed_model, approved_exact_id=None):
-    """Never trust an alias or a catalog entry as proof of the actual model.
-    For Claude's opus alias, the trusted controller must resolve and approve
-    an exact Opus ID before execution and validate provider-reported results.
+def verify_result_model(requested_model, observed_model):
+    """Verify the main response model, not auxiliary model usage."""
+    return any(requested_model in ids for ids in MODELS.values()) and observed_model == requested_model
+
+def escalation_route(*, explicit_provider=None, high_insufficient=False,
+                     independent_review_needed=False, reason=""):
+    """Return requested providers only; this is not execution authorization.
+
+    Trusted ChatGPT controller supplies the decision and records the reason.
+    Budget and entitlement checks still apply to every provider turn.
     """
-    if requested_model == "opus":
-        return bool(approved_exact_id and approved_exact_id.startswith("claude-opus-")
-                    and observed_model == approved_exact_id)
-    return requested_model in MODELS["codex"] and observed_model == requested_model
+    if not reason.strip():
+        return ()
+    if explicit_provider in MODELS:
+        return (explicit_provider,)
+    if explicit_provider == "both":
+        return ("claude", "codex")
+    if explicit_provider is not None or high_insufficient is not True:
+        return ()
+    return ("claude", "codex") if independent_review_needed is True else ("claude",)
 
 class PolicyTests(unittest.TestCase):
     def valid(self, **changes):
@@ -102,9 +113,23 @@ class PolicyTests(unittest.TestCase):
     def test_exact_model(self):
         self.assertTrue(verify_result_model("gpt-6.2-astra","gpt-6.2-astra"))
         self.assertFalse(verify_result_model("gpt-6.2-astra","gpt-6.2-sol"))
-        self.assertFalse(verify_result_model("opus","claude-opus-example"))
-        self.assertTrue(verify_result_model("opus","claude-opus-example","claude-opus-example"))
-        self.assertFalse(verify_result_model("opus","claude-sonnet-example","claude-opus-example"))
+        self.assertTrue(verify_result_model("claude-opus-5-5","claude-opus-5-5"))
+        self.assertFalse(verify_result_model("claude-opus-5-5","claude-opus-5"))
+        self.assertFalse(verify_result_model("opus","claude-opus-5-5"))
+        self.assertFalse(verify_result_model("gpt-6-astra","gpt-6-astra"))
+
+    def test_escalation_default_is_local(self):
+        self.assertEqual(escalation_route(), ())
+        self.assertEqual(escalation_route(reason="routine"), ())
+        self.assertEqual(escalation_route(high_insufficient=True), ())
+        self.assertEqual(escalation_route(independent_review_needed=True, reason="routine"), ())
+
+    def test_escalation_complexity_and_explicit_request(self):
+        self.assertEqual(escalation_route(high_insufficient=True, reason="unresolved architecture"), ("claude",))
+        self.assertEqual(escalation_route(high_insufficient=True, independent_review_needed=True, reason="independent review"), ("claude","codex"))
+        self.assertEqual(escalation_route(explicit_provider="codex", reason="user requested"), ("codex",))
+        self.assertEqual(escalation_route(explicit_provider="unknown", reason="invalid"), ())
+
 
 if __name__ == "__main__":
     unittest.main()
