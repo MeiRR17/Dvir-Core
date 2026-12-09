@@ -15,6 +15,7 @@ el("gateway").innerHTML=gw?metric("Recent gateway records",gw.sampled,"Last 100 
 let ad=d.agent_deck;
 el("agent-deck").innerHTML=ad?metric("Registered sessions",ad.total,"Agent Deck only")+metric("Running",ad.running,"Managed sessions")+metric("Waiting",ad.waiting,"Managed sessions")+metric("Errors",ad.error,"Managed sessions"):metric("Agent Deck","Unavailable","No confirmed local status");
 renderServices(d);
+el("knowledge").innerHTML=d.knowledge?metric("Indexed text chunks",d.knowledge.chunks,"Local lexical search; explicit file ingestion"):metric("Knowledge engine","Unavailable","Index not initialized");
 let wf=d.workflow;
 el("workflow").innerHTML=wf?metric(wf.name,wf.status,"Finished: "+(wf.finished_at??"Pending")):metric("Maintenance workflow","Not run","On-demand local Dagu");
 el("modules").innerHTML=d.modules.map(m=>'<div class="col-md-6 col-xl-4"><div class="card h-100"><div class="card-body"><div class="d-flex justify-content-between gap-2"><h3 class="card-title">'+esc(m.name)+'</h3>'+badge(m.status)+'</div><p class="text-secondary mb-0">'+esc(m.detail)+'</p></div></div></div>').join("");
