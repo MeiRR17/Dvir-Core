@@ -642,28 +642,34 @@
       "id": "A6-03",
       "workstream": "A6",
       "priority": "P1",
-      "status": "partial",
+      "status": "accepted",
       "title": "Add process and memory diagnostics",
       "depends_on": [
         "A6-01"
       ],
       "acceptance": "Actual CPU utilization, memory pressure, swap, process attribution and sampling overhead measured.",
       "evidence": {
-        "tests": "Native CPU tick delta, memory_pressure query and swap byte conversion verified; latest collection wall time 1173 ms.",
-        "limitation": "Process attribution and measured CPU overhead remain pending."
+        "commit": "9c1c702",
+        "tests": "Live periodic sample of 590 user processes, native host CPU, memory diagnostic, swap and collection CPU time (75.1 ms); 41 backend tests and browser regression passed.",
+        "limitation": "ps CPU estimates and RSS, not per-process interval CPU or unique physical memory; collection CPU excludes startup and snapshot writes."
       }
     },
     {
       "id": "A6-04",
       "workstream": "A6",
       "priority": "P1",
-      "status": "planned",
+      "status": "accepted",
       "title": "Add resource thresholds and incidents",
       "depends_on": [
         "A6-01",
         "A6-03"
       ],
-      "acceptance": "Local threshold events and recovery observations; no automatic process termination."
+      "acceptance": "Local threshold events and recovery observations; no automatic process termination.",
+      "evidence": {
+        "commit": "9c1c702",
+        "tests": "Threshold confirmation, recovery hysteresis, missing samples and interrupted gaps verified by fixtures; live storage-capacity incident observed and rendered.",
+        "limitation": "Local dashboard incidents only; recovery tested on fixtures, not by intentionally exhausting resources; initial thresholds need tuning."
+      }
     },
     {
       "id": "A6-05",

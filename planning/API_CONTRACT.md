@@ -42,3 +42,10 @@ and token gates, no user-supplied paths or command strings. Bounded local Git
 inventory; concurrent refresh rejected. The existing macOS LaunchAgent lacks
 Documents access: real runtime test returned 409 and retained the previous
 snapshot. Approved terminal refresh succeeded. No privacy permissions changed.
+
+Optional additive v1.0 fields: process_metrics is a timestamped latest
+current-user snapshot (12 CPU/RSS entries each, basename only, no PIDs or
+arguments); resource_incidents is a derived list of observed threshold
+intervals. collector_cpu_ms in resource_history is collection CPU time
+including completed children, excluding startup and persistence. Both
+views explicitly label observation age and missing values.

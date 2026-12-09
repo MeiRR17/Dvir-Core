@@ -29,3 +29,21 @@ is wall time, not CPU overhead. History retains at most 1,440 samples within
 The dashboard reads history and does not write it. To disable, use
 `python3 dashboard/install_resource_sampler.py uninstall`; existing history
 remains. Sleep, logout and missing probes cause gaps rather than interpolation.
+
+### Process diagnostics and threshold observations
+The sampler retains only a latest snapshot of the current user's process
+executable basenames, CPU percentages and RSS bytes. It does not retain
+arguments, full paths, PIDs or a historical process list. Each ranking is
+limited to 12 rows. CPU estimates are from ps, not the host tick-delta
+measurement, and can exceed 100% for multicore processes. RSS includes shared
+pages. Collector CPU time is getrusage self plus completed children during
+collection, excluding interpreter startup and subsequent snapshot writes;
+wall time is measured separately.
+Incidents are derived from the rolling 24h host sample history. Three
+consecutive threshold observations confirm an incident; two observations
+beyond the recovery boundary resolve it. Initial thresholds: disk 90/88%
+used, host CPU 85/75%, macOS memory diagnostic 15/25% (low/high).
+Missing observations or gaps over 180 seconds interrupt an incident, never
+claim recovery. Old incidents expire with the sample window. No notification
+delivery, process termination, or resource policy changes. Thresholds are
+initial design choices, not validated workload-specific limits.
