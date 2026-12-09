@@ -7,3 +7,14 @@ Sources:
 - https://docs.searxng.org/admin/installation-docker.html
 - https://docs.openwebui.com/getting-started/quick-start/
 - https://github.com/louislam/uptime-kuma
+
+## Dedicated VM commissioning
+Docker Server 29.5.2 successfully started in the dedicated ARM64 guest.
+The guest mount check found no virtiofs, 9p, or SSHFS host shares. The default
+host Docker context remains unchanged. The guest image had a dangling
+systemd-resolved stub symlink and no resolver service, causing registry pulls
+to fail. `repair_guest_dns.sh` is a narrowly scoped, idempotent repair using
+the guest's confirmed DHCP DNS address. It does not change the macOS resolver.
+The original symlink is retained as /etc/resolv.conf.dvir-backup in the guest.
+If rollback is needed, restore that symlink inside this profile only. The
+script refuses unexpected resolver configurations.
