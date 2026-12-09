@@ -32,3 +32,23 @@ The last action requires a matching Rectangle tiling conflict dialog and changes
 only the window tiling preference. It never confirms protected OS consent.
 No arbitrary GUI scripting endpoint is added. The CLI is not a separately
 registered MCP tool. The existing authenticated terminal can invoke it.
+
+## Chrome workspace and screen capture
+
+Ask the assistant to run the following through the existing local terminal:
+```sh
+python3 maintenance/workspace.py inspect
+python3 maintenance/workspace.py plan
+python3 maintenance/workspace.py tile
+python3 maintenance/workspace.py rollback --snapshot SNAPSHOT_ID
+python3 maintenance/workspace.py capture
+```
+Layouts support one to eight Chrome windows, using detected visible display frames.
+The current five-window configuration uses four on the external monitor and one
+on the laptop. Geometry is verified after applying, including no overlapping
+windows, with up to eight pixels of tolerance for native frame constraints.
+Previous bounds are saved locally before mutation; failed verification attempts
+restore those bounds. The screenshot smoke test captures the primary screen
+locally and removes the file by default. Explicit --keep retains a private local
+file. No image upload, continuous capture or visual interpretation is implemented.
+This is targeted desktop automation, not unrestricted GUI or security consent.
