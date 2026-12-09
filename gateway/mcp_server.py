@@ -3,6 +3,7 @@ from mcp.server.fastmcp import FastMCP
 import runtime as r
 import jobs as j
 import plans as p
+import workflow as w
 r.setup()
 mcp=FastMCP("Dvir Agent Gateway")
 @mcp.tool()
@@ -81,5 +82,17 @@ def plan_claim(plan_id:str,step_id:str,executor:str)->dict:
 def plan_finish_step(plan_id:str,step_id:str,outcome:str,evidence:dict)->dict:
     """Record actual test evidence and outcome for a claimed step."""
     return p.plan_finish_step(plan_id,step_id,outcome,evidence)
+@mcp.tool()
+def workflow_status()->dict:
+    """Read gateway readiness and project inventory."""
+    return w.workflow_status()
+@mcp.tool()
+def workflow_plan(project:str,goal:str,context:str,scope:str,effort:str="xhigh")->dict:
+    """Explicit escalation: detailed reviewed plan; public/synthetic context only."""
+    return w.workflow_plan(project,goal,context,scope,effort)
+@mcp.tool()
+def workflow_audit(effort:str="high")->dict:
+    """Run predefined sandboxed Dvir-Core regression workflow."""
+    return w.workflow_audit(effort)
 if __name__=="__main__":
     mcp.run(transport="stdio")
