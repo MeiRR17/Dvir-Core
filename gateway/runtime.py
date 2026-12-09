@@ -108,6 +108,9 @@ def agent_status(task_id):
 class TaskCancelled(Exception):
     pass
 
+class ProviderQuotaStop(Exception):
+    pass
+
 def cancellation_requested(task_id):
     return (ROOT/"cancel"/str(uuid.UUID(task_id))).exists()
 
@@ -144,6 +147,13 @@ def collect_output(p, prompt, d, timeout=180):
                 decoded=line.decode("utf-8",errors="replace");lines.append(decoded)
                 try:x=json.loads(decoded)
                 except ValueError:continue
+                if d["provider"]=="claude" and x.get("type")=="rate_limit_event":
+                    info=x.get("rate_limit_info") or x.get("rateLimitInfo") or {}
+                    event={k:info.get(k) for k in ("status","rateLimitType","resetsAt","utilization","isUsingOverage","overageStatus") if k in info}
+                    d.setdefault("rate_limit_events",[]).append(event)
+                    save(d)
+                    if event.get("isUsingOverage") is True or event.get("status")=="rejected":
+                        raise ProviderQuotaStop("provider reported overage or quota rejection")
                 text=None
                 if d["provider"]=="codex" and x.get("type")=="item.completed":
                     item=x.get("item") or {}
@@ -197,6 +207,8 @@ def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=No
             overage_disabled=confirmed,auto_reload_disabled=confirmed,api_credentials_absent=True,
             ordinary_usage_allowed=u.get("ordinary_usage_allowed"),credits_present=u.get("credits_present"),
             quota_exhausted=u.get("quota_exhausted"),telemetry_age_seconds=time.time()-u["checked_at"] if "checked_at" in u else None)
+        if provider=="codex" and (u.get("auth")!="chatgpt" or u.get("plan")!="plus"):
+            return {"status":"blocked","reasons":["CODEX_ACCOUNT_OR_PLAN_UNVERIFIED"]}
         reasons=provider_admission(evidence,plan=a.get("plan"),provider_hard_stop=(provider=="claude" and confirmed and u.get("status")=="unknown"),entitlement_probe=True)
         if not a.get("ok") or reasons:return {"status":"blocked","reasons":list(reasons),"subscription_auth":a.get("ok")}
         # Admission is a bounded explicit entitlement probe until exact response metadata verified.
@@ -258,6 +270,7 @@ def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=No
             else:
                 d["status"]="completed" if verified else "completed_model_unverified"
                 d["result"]="\n".join(texts)
+        except ProviderQuotaStop:d.update(status="blocked",error="native quota/overage event; stopped without fallback")
         except TaskCancelled:d.update(status="cancelled")
         except Exception as e:d.update(status="failed",error=type(e).__name__)
         d["finished_at"]=time.time();save(d);return d
