@@ -1,6 +1,7 @@
 """Separate local stdio MCP adapter; no network listener or unrestricted forwarding."""
 from mcp.server.fastmcp import FastMCP
 from scoped_tools import dispatch
+from pydantic import StrictInt
 mcp=FastMCP("Dvir-Core scoped productivity")
 @mcp.tool()
 def productivity_overview()->dict:
@@ -15,7 +16,7 @@ def productivity_resources()->dict:
     """Read current disk and latest periodic system-resource sample."""
     return dispatch("productivity_resources",{})
 @mcp.tool()
-def productivity_tool_status(rank:int)->dict:
+def productivity_tool_status(rank:StrictInt)->dict:
     """Read candidate verification metadata for a fixed registry rank 1 through 50."""
     return dispatch("productivity_tool_status",{"rank":rank})
 if __name__=="__main__":mcp.run(transport="stdio")
