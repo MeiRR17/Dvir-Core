@@ -885,13 +885,18 @@
       "id": "A7-06",
       "workstream": "A7",
       "priority": "P1",
-      "status": "planned",
+      "status": "partial",
       "title": "Connect knowledge search to Refine",
       "depends_on": [
         "A7-01",
         "A9-02"
       ],
-      "acceptance": "Explicit file ingestion and query, provenance and snippets; no automatic home indexing."
+      "acceptance": "Explicit file ingestion and query, provenance and snippets; no automatic home indexing.",
+      "evidence": {
+        "commit": "09c366af64d8c6a1092a3510ae32926a1b0677dd",
+        "tests": "Real isolated browser: two synthetic TXT/PDF documents, two chunks, deduplication, Hebrew semantic retrieval, PDF page/source hash provenance, path-field HTTP400 and missing-token HTTP403; no external browser requests or page errors. Six new tests, 63 backend tests passed. Production corpus not modified.",
+        "limitation": "A9-02 remains partial. Browser corpus separate from terminal Qdrant indexes; 512 KiB/32 chunks per file, 100 documents/1000 chunks total; no deletion UI, cross-device access or generated answers. Independent authorization audit and real private-corpus quality not established."
+      }
     },
     {
       "id": "A7-07",
