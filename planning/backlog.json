@@ -852,12 +852,17 @@
       "id": "A7-04",
       "workstream": "A7",
       "priority": "P1",
-      "status": "planned",
+      "status": "partial",
       "title": "Integrate local transcription",
       "depends_on": [
         "A7-01"
       ],
-      "acceptance": "whisper.cpp synthetic or authorized sample; timing and language accuracy measured."
+      "acceptance": "whisper.cpp synthetic or authorized sample; timing and language accuracy measured.",
+      "evidence": {
+        "commit": "05b3db114a35da3b171e872b8087593101d80442",
+        "tests": "Existing ivrit.ai large-v3-turbo MLX model and mlx-whisper 0.4.3; two real synthetic Hebrew Carmit trials, latest 8.341 s audio in 1.808 s, WER/CER 0 after punctuation normalization, 3 segments, RTF 0.2168, worker peak RSS 1837203456 bytes. 15 knowledge unit tests passed; no downloads or personal recordings.",
+        "limitation": "MLX alternative verified, not required whisper.cpp inference. Single synthetic utterance; natural speech, noise and long-form quality unverified. Reuses existing Music Python environment; no independent peak GPU memory measurement."
+      }
     },
     {
       "id": "A7-05",
