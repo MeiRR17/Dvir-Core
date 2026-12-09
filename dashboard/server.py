@@ -1,5 +1,6 @@
 """Private read-only Dvir-Core dashboard, no external connections."""
 import argparse
+import hardware
 import json
 import os
 from pathlib import Path
@@ -37,12 +38,19 @@ def snapshot():
         m=re.search(pattern,launch or "");return int(m.group(1)) if m else None
     ws=local_json(ROOT/"external-workspace.json") or {}
     reports=sorted(ROOT.glob("storage-*.json"),key=lambda x:x.stat().st_mtime,reverse=True)
-    scan=local_json(reports[0]) if reports else None
-    targets=[];dupes=None
-    if scan:
-        targets=[{"name":k,"bytes":v["allocated_bytes"],"files":v["files"],"complete":v["complete"],"policy":v["policy"]} for k,v in scan.get("targets",{}).items()]
-        dd=scan.get("duplicates")
-        if dd:dupes={k:dd[k] for k in ("group_count","logical_duplicate_bytes","partial")}
+    scan=None; latest={}; dupes=None
+    for path in reports[:40]:
+        report=local_json(path)
+        if not report: continue
+        if scan is None: scan=report
+        at=report.get("created_at")
+        for k,v in report.get("targets",{}).items():
+            if k not in latest:
+                latest[k]={"name":k,"bytes":v["allocated_bytes"],"files":v["files"],"complete":v["complete"],"policy":v["policy"],"at":at}
+        dd=report.get("duplicates")
+        if dd and dupes is None:
+            dupes={**{k:dd[k] for k in ("group_count","logical_duplicate_bytes","partial")},"at":at}
+    targets=sorted(latest.values(),key=lambda v:v["bytes"],reverse=True)
     registry=json.loads((HERE/"registry.json").read_text())
     for item in registry:
         paths=item.get("paths",[])
@@ -55,14 +63,14 @@ def snapshot():
         {"name":"Desktop Controller","status":"available","detail":"Targeted GUI operations; no live permission check"},
         {"name":"Screen Capture","status":"available","detail":"Local capture tested; vision interpretation pending"},
         {"name":"Agent Gateway","status":"unverified","detail":"Separate gateway; no current runtime probe"},
-        {"name":"Resource Manager","status":"partial","detail":"Disk, memory capacity and swap; no history"},
+        {"name":"Resource Manager","status":"partial","detail":"Live display, memory, swap and CPU load; no history"},
         {"name":"Browser Intelligence","status":"partial","detail":"Chrome workspace control only"},
         {"name":"Knowledge Engine","status":"planned","detail":"No connected knowledge service"},
         {"name":"Workflow Engine","status":"planned","detail":"No general workflow orchestrator"},
         {"name":"Device Continuity","status":"planned","detail":"No cross-device status feed"}
     ]
     return {"at":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),"disk":{"total":d.total,"free":d.free,"used":d.total-d.free},
-        "memory_bytes":int(memory) if memory and memory.isdigit() else None,"swap":swap,
+        "hardware":hardware.snapshot(),"memory_bytes":int(memory) if memory and memory.isdigit() else None,"swap":swap,
         "workspace":{"registered":launch is not None,"runs":count,"last_exit":exitcode,"interval":field(r"run interval = (\d+)"),
                      "windows":len(ws.get("ids",[])) if ws else None,"connected":ws.get("connected"),"page":ws.get("page")},
         "storage":{"at":scan.get("created_at") if scan else None,"targets":targets,"duplicates":dupes},"modules":modules,"registry":registry}
