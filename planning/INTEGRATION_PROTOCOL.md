@@ -21,3 +21,28 @@ together, then restart only the dashboard LaunchAgent and verify again.
 The workstream owner reports changed files, test output, commit, residual
 limitations, and next dependency-ready task. Status is updated by integration
 owner only when the acceptance criterion is supported.
+
+## Fixed manifest release
+Build from the reviewed maintenance checkout, then run
+`/usr/bin/python3 planning/release.py rehearse` for an injected-readiness
+failure exercise in temporary staging. The manifest includes all runtime
+Python modules, legacy UI, roadmap, service controller sources and the
+compiled entry's referenced JS/CSS. Files must be bounded, owned regular
+files; symlink targets are refused. A serialized transaction preserves the
+prior bytes, verifies staged hashes and restores prior bytes on failure.
+New files from a failed attempt are removed only from the fixed manifest.
+`dashboard-refine/deploy.sh` builds pinned dependencies and invokes
+`planning/release.py apply`. This retains a private timestamped backup
+of overwritten release files (not production data), publishes assets before
+the entry, restarts only the dashboard, verifies API v1.0, legacy fallback,
+asset availability, workspace last exit, unchanged observed service states
+and the browser regression suite. On verification failure, restore the
+fixed manifest and recheck prior dashboard health. No service volumes,
+provider configuration, personal files or other agents are changed.
+The staging exercise verifies file rollback, not a forced live outage.
+This is not a crash-atomic multi-file transaction; power loss or forced
+termination during deployment requires manual restoration from the backup.
+No automatic deletion of retained release backups.
+The PR checklist is provided in .github/PULL_REQUEST_TEMPLATE.md.
+An independent reviewer must attest the exact diff; local testing is not
+a substitute for that review.
