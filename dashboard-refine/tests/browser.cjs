@@ -40,6 +40,11 @@ const {chromium}=require('../../integrations/mcp/node_modules/playwright');
   assert.equal(await asr.locator('tbody tr').count(),1);
   await asr.getByText('mlx-whisper 0.4.3',{exact:true}).waitFor();
   console.log('PASS local Hebrew transcription evidence');
+  await page.getByRole('heading',{name:'Interactive local knowledge search',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Index selected file',exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Index selected file',exact:true}).isDisabled(),true);
+  console.log('PASS explicit knowledge input controls');
+
   await nav('AI Models');
   const lifecycle=page.locator('.panel').filter({has:page.getByRole('heading',{name:'Bounded model lifecycle',exact:true})});
   assert.equal(await lifecycle.locator('tbody tr').count(),1);

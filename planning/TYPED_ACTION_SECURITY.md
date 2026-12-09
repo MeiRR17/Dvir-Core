@@ -83,3 +83,15 @@ wrong-owner, unmet-dependency, detached-HEAD, stale-HEAD and release checks.
 Live preview checked all ten configured worktrees; no production reservation
 was created. The preview is saved metadata, not a persistent Git lock.
 Actual project execution and A2-05 remain outside this acceptance scope.
+
+## Browser knowledge action
+Same-origin POST with token, strict JSON, duplicate-field rejection,
+fixed size caps and exact action schemas. Browser-selected bytes only,
+no caller path or endpoint. SQLite corpus is private and bounded; exact
+model digest and idle/resource gates, no generation or pull. Temporary
+PDF extraction and source hash/page provenance. Browser commissioning
+verified TXT and PDF ingestion, deduplication, semantic retrieval,
+path-field refusal and missing-token refusal with real local embeddings.
+Production corpus not used in the test. Same-user processes remain
+outside this trust boundary; no independent authorization audit,
+application-layer encryption or cross-device access is claimed.

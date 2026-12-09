@@ -100,3 +100,11 @@ context length and idle expiry. Missing API or invalid response remains
 unavailable; reported allocation is not total unified memory.
 model_lifecycle_evidence records explicit BGE-M3 synthetic warm-up and
 observed expiry. No user prompts, arbitrary model loading or forced unload.
+
+POST /api/knowledge-action: same-origin token protected, fixed JSON
+actions index (name, base64 content, boolean ocr) or search (query).
+Request cap 750 KiB, source cap 512 KiB, strict field and type checks.
+Uses isolated local browser corpus, exact BGE-M3 digest and resource gates.
+Search returns at most five passages with source hash, label, page,
+extraction method, chunk and cosine score. No private text in GET status.
+The commissioning runner uses a temporary staged server and corpus.

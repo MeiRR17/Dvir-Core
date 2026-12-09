@@ -8,7 +8,7 @@ import urllib.error
 REPO=Path(__file__).resolve().parent.parent
 RUNTIME=Path.home()/"Library/Application Support/Dvir-Core/dashboard"
 STATE=RUNTIME.parent/"maintenance"
-FILES=("server.py","api_contract.py","hardware.py","model_lifecycle.py","gateway_status.py","plan_overview.py","project_inventory.py","resource_history.py","resource_incidents.py","service_actions.py","cleanup_review.py","index.html","app.js","registry.json","tabler.min.css","TABLER-LICENSE")
+FILES=("server.py","api_contract.py","hardware.py","model_lifecycle.py","knowledge_actions.py","gateway_status.py","plan_overview.py","project_inventory.py","resource_history.py","resource_incidents.py","service_actions.py","cleanup_review.py","index.html","app.js","registry.json","tabler.min.css","TABLER-LICENSE")
 MAX_BYTES=20*1024*1024
 ASSET=re.compile(r"/refine/assets/([A-Za-z0-9_.-]+\.(?:js|css))")
 def regular(path):
@@ -31,6 +31,7 @@ def scoped(root,rel):
 def manifest(repo):
     entries={name:repo/"dashboard"/name for name in FILES}
     entries["roadmap.json"]=repo/"planning/backlog.json"
+    entries["pdf_extract.py"]=repo/"integrations/knowledge/pdf_extract.py"
     for name in ("control.py","catalog.json"):entries["service-controller/"+name]=repo/"integrations/services"/name
     dist=repo/"dashboard-refine/dist"
     entries["refine/index.html"]=dist/"index.html"

@@ -3,6 +3,7 @@ import argparse
 import socket
 import hardware
 import model_lifecycle
+import knowledge_actions
 import api_contract
 import gateway_status
 import plan_overview
@@ -172,21 +173,24 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers();self.wfile.write(data)
     def do_POST(self):
         global CACHE
-        if self.path not in ("/api/service-action","/api/project-refresh"):self.send_error(404);return
+        if self.path not in ("/api/service-action","/api/project-refresh","/api/knowledge-action"):self.send_error(404);return
         if not service_actions.permitted(self.headers,HOSTS):self.send_error(403);return
         try:
             size=int(self.headers.get("Content-Length","0"))
-            if not 0<size<=512:raise ValueError()
+            if not 0<size<=(knowledge_actions.MAX_BODY if self.path=="/api/knowledge-action" else 512):raise ValueError()
             self.connection.settimeout(5)
             raw=self.rfile.read(size)
             if len(raw)!=size:raise ValueError()
             self.connection.settimeout(None)
             if self.path=="/api/service-action":action,key=service_actions.parse(raw)
+            elif self.path=="/api/knowledge-action":knowledge_args=knowledge_actions.parse(raw)
             elif service_actions.strict_json(raw)!={"action":"refresh"}:raise ValueError()
         except (ValueError,TypeError,RecursionError,socket.timeout):
             self.send_error(400);return
         if self.path=="/api/project-refresh":
             status,result=project_inventory.refresh(HERE/"roadmap.json")
+        elif self.path=="/api/knowledge-action":
+            status,result=knowledge_actions.execute(knowledge_args)
         else:
             status,result=service_actions.execute(action,key,ROOT.parent/"services",HERE/"service-controller"/"control.py")
         with CACHE_LOCK:CACHE=(0,None)

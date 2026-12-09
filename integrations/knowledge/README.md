@@ -86,3 +86,25 @@ refuses to interfere if the lease changes; it does not force-unload a
 model that may be used by another client. `commission` exercises both.
 This lock serializes this adapter only; other Ollama clients may race.
 The dashboard remains read-only; arbitrary-model controls are not exposed.
+
+## Browser-selected semantic corpus
+Open the Knowledge Engine page in the local Refine dashboard. Select an
+explicit UTF-8 TXT/MD or PDF file, then click Index selected file. PDF
+OCR is opt-in and used only on pages without a visible text layer.
+The original file is not retained by this adapter. Extracted text,
+source SHA-256, filename, page/method metadata and normalized BGE-M3
+embeddings are stored in a private separate SQLite corpus, not the
+terminal Qdrant indexes. Identical file bytes deduplicate and retain the
+original label. Queries return up to five cosine-ranked passages, not
+generated answers or confidence probabilities. No automatic crawl.
+Limits: 512 KiB input, 32 chunks per file, 100 documents, 1,000 chunks
+total, 300-character query. Exact commissioned local model digest and
+resource gates apply; no pull or forced unload. Requests require the
+existing same-origin control token and exact typed fields. No arbitrary
+file path or model selection. Content is not returned by the ordinary
+status snapshot. No cross-device upload or deletion UI is provided.
+The browser-selected corpus is private local storage, not encrypted at
+the application layer; review sensitive inputs before indexing.
+Run planning/knowledge_ui_verify.py after building Refine for actual
+browser commissioning with disposable TXT/PDF fixtures and corpus.
+No real personal documents are ingested during this test.
