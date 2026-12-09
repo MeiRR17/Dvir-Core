@@ -1,7 +1,9 @@
-"""Private read-only Dvir-Core dashboard, no external connections."""
+"""Private Dvir-Core dashboard with allowlisted local service actions."""
 import argparse
 import hardware
 import gateway_status
+import service_actions
+import threading
 import cleanup_review
 import json
 import os
@@ -11,7 +13,7 @@ import re
 import shutil
 import subprocess
 import time
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 HERE=Path(__file__).resolve().parent
@@ -19,6 +21,7 @@ ROOT=Path.home()/"Library/Application Support/Dvir-Core/maintenance"
 PORT=8766
 HOSTS={f"127.0.0.1:{PORT}",f"localhost:{PORT}"}
 CACHE=(0,None)
+CACHE_LOCK=threading.Lock()
 
 def cmd(*args):
     try:
@@ -66,13 +69,13 @@ def snapshot():
     service_root=ROOT.parent/"services"
     local_services=[]
     engine=cmd("/opt/homebrew/bin/docker","--context","colima-dvir-core","info","--format","{{.ServerVersion}}")
-    running=cmd("/opt/homebrew/bin/docker","--context","colima-dvir-core","ps","--format",'{{.Label "com.docker.compose.project"}}') if engine else None
+    running=cmd("/opt/homebrew/bin/docker","--context","colima-dvir-core","ps","--format",'{{.Label "com.docker.compose.project"}} {{.Label "com.docker.compose.service"}}') if engine else None
     for key,title in (("uptime-kuma","Uptime Kuma"),("activepieces","Activepieces"),("paperless","Paperless-ngx"),("searxng","SearXNG"),("open-webui","Open WebUI")):
         prepared=(service_root/key/"compose.json").is_file()
-        status="running" if running and "dvir-"+key in running.splitlines() else "prepared" if prepared else "not prepared"
+        status="running" if running and "dvir-"+key+" app" in running.splitlines() else ("engine unavailable" if prepared and not engine else "prepared" if prepared else "not prepared")
         verification=local_json(service_root/key/"verification.json") or {}
         verified_at=verification.get("at") if verification.get("status")=="http-verified" else None
-        local_services.append({"name":title,"status":status,"verified_at":verified_at})
+        local_services.append({"key":key,"name":title,"status":status,"verified_at":verified_at,"port":service_actions.KEYS[key]})
         if verified_at:
             rank={"activepieces":6,"paperless":35,"searxng":37,"open-webui":39,"uptime-kuma":50}[key]
             for item in registry:
@@ -115,8 +118,9 @@ def snapshot():
 
 def cached():
     global CACHE
-    if time.monotonic()-CACHE[0]>15 or CACHE[1] is None:CACHE=(time.monotonic(),snapshot())
-    return CACHE[1]
+    with CACHE_LOCK:
+        if time.monotonic()-CACHE[0]>15 or CACHE[1] is None:CACHE=(time.monotonic(),snapshot())
+        return CACHE[1]
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
@@ -129,6 +133,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(403);return
         try:
             if route=="/api/status": data=json.dumps(cached()).encode();mime="application/json"
+            elif route=="/api/control-token" and self.headers.get("Sec-Fetch-Site")=="same-origin":data=json.dumps({"token":service_actions.TOKEN}).encode();mime="application/json"
             elif route in ("/","/app.js","/tabler.min.css"):
                 name={"/":"index.html","/app.js":"app.js","/tabler.min.css":"tabler.min.css"}[route]
                 data=(HERE/name).read_bytes();mime={"/":"text/html; charset=utf-8","/app.js":"text/javascript","/tabler.min.css":"text/css"}[route]
@@ -143,9 +148,28 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy","no-referrer")
         self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers();self.wfile.write(data)
+    def do_POST(self):
+        global CACHE
+        if self.path!="/api/service-action":self.send_error(404);return
+        if not service_actions.permitted(self.headers,HOSTS):self.send_error(403);return
+        try:
+            size=int(self.headers.get("Content-Length","0"))
+            if not 0<size<=512:raise ValueError()
+            action,key=service_actions.parse(self.rfile.read(size))
+        except (ValueError,TypeError):
+            self.send_error(400);return
+        status,result=service_actions.execute(action,key,ROOT.parent/"services",HERE/"service-controller"/"control.py")
+        with CACHE_LOCK:CACHE=(0,None)
+        data=json.dumps(result).encode()
+        self.send_response(status)
+        self.send_header("Content-Type","application/json")
+        self.send_header("Cache-Control","no-store")
+        self.send_header("X-Content-Type-Options","nosniff")
+        self.send_header("Content-Length",str(len(data)))
+        self.end_headers();self.wfile.write(data)
     def log_message(self,*args):pass
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--snapshot",action="store_true");a=p.parse_args()
     if a.snapshot:print(json.dumps(snapshot(),indent=2))
-    else:HTTPServer(("127.0.0.1",PORT),Handler).serve_forever()
+    else:ThreadingHTTPServer(("127.0.0.1",PORT),Handler).serve_forever()
 

@@ -11,9 +11,14 @@ if len(sys.argv)>1 and sys.argv[1]=="uninstall":
     PLIST.unlink(missing_ok=True);sys.exit(0)
 if PLIST.exists():raise SystemExit("Existing dashboard; uninstall service before upgrading")
 BASE.mkdir(mode=0o700,parents=True,exist_ok=True)
-for name in ("server.py","hardware.py","gateway_status.py","cleanup_review.py","index.html","app.js","registry.json","tabler.min.css","TABLER-LICENSE"):
+for name in ("server.py","hardware.py","gateway_status.py","service_actions.py","cleanup_review.py","index.html","app.js","registry.json","tabler.min.css","TABLER-LICENSE"):
     dest=BASE/name
     shutil.copyfile(SRC/name,dest);dest.chmod(0o600)
+controller=BASE/"service-controller"
+controller.mkdir(mode=0o700,exist_ok=True)
+for name in ("control.py","catalog.json"):
+    dest=controller/name
+    shutil.copyfile(SRC.parent/"integrations/services"/name,dest);dest.chmod(0o600)
 PLIST.parent.mkdir(exist_ok=True)
 with PLIST.open("xb") as f:plistlib.dump({"Label":LABEL,"ProgramArguments":["/usr/bin/python3",str(BASE/"server.py")],"RunAtLoad":True,"KeepAlive":False,"LimitLoadToSessionType":"Aqua","StandardOutPath":"/dev/null","StandardErrorPath":str(BASE/"server.err")},f)
 try:subprocess.run(["/bin/launchctl","bootstrap",DOMAIN,str(PLIST)],check=True)

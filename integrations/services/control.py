@@ -114,7 +114,7 @@ def verify(key):
         time.sleep(2)
     raise RuntimeError("HTTP readiness or host loopback binding not confirmed")
 
-def start(key):
+def start(key,installed_only=False):
     if shutil.disk_usage("/System/Volumes/Data").free<80*1024**3:raise RuntimeError("Insufficient host disk reserve")
     # Fail closed if engine state cannot be determined.
     run([DOCKER,"info","--format","{{.ServerVersion}}"])
@@ -124,7 +124,7 @@ def start(key):
         if state not in ("not-prepared","prepared-stopped"):raise RuntimeError("Other service active or status unknown")
     if not (STATE/key/"compose.json").exists():raise RuntimeError("Prepare service first")
     try:
-        compose(key,["up","-d","--no-build"],timeout=600)
+        compose(key,["up","-d","--no-build"]+(["--pull","never"] if installed_only else []),timeout=120 if installed_only else 600)
         evidence=verify(key)
         save_json(STATE/key/"verification.json",evidence)
         return evidence
@@ -135,7 +135,7 @@ def start(key):
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument("action",choices=["prepare","start","stop","status","verify"])
+    p.add_argument("action",choices=["prepare","start","start-installed","stop","status","verify"])
     p.add_argument("service",choices=CATALOG)
     a=p.parse_args()
     if a.action=="prepare":out=prepare(a.service)
@@ -144,7 +144,7 @@ def main():
         STATE.mkdir(mode=0o700,parents=True,exist_ok=True)
         with (STATE/"control.lock").open("a") as lock:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            if a.action=="start":out=start(a.service)
+            if a.action in ("start","start-installed"):out=start(a.service,installed_only=a.action=="start-installed")
             elif a.action=="verify":
                 out=verify(a.service)
                 save_json(STATE/a.service/"verification.json",out)
