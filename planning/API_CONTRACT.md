@@ -62,3 +62,7 @@ isolated Playwright and Chrome DevTools, including fixture inspection,
 navigation, PNG dimensions and dashboard read-only observation. No screenshot
 content, cookies, browser profile data or arbitrary navigation capability
 is exposed by the dashboard.
+
+Optional v1.0 code_acceptance field: saved functional test metadata for
+Serena, Repomix and Context7; synthetic fixture or public documentation
+only. Native tools, source contents and private paths are not exposed.

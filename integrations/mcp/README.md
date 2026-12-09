@@ -53,3 +53,20 @@ and dashboard. Playwright uses allowed origins. These controls are not an
 OS sandbox; raw MCP tools are not forwarded to the Gateway. No personal
 profile is attached. A4-03's browser acceptance tests passed, while the
 A4-02 security dependency remains open.
+
+## Scoped code and documentation acceptance
+Run `code_acceptance.py` with the existing MCP interpreter. It exercises
+three fixed operations without forwarding raw tool catalogs:
+- Serena: temporary Swift fixture, installed SourceKit-LSP, project
+  read_only=true, fixed context exposing only get_symbols_overview and
+  find_symbol. Source hash verified unchanged. No LSP download needed.
+  SERENA_USAGE_REPORTING=false explicitly disables usage reporting.
+- Repomix: temporary synthetic Python repository, explicit include list
+  and ignore patterns, native sandbox, output readback, and an existing
+  sibling file rejected by the path scope guard.
+- Context7: one generic public React useState documentation query, no
+  API credentials or private project content.
+Temporary artifacts are removed; only aggregate evidence is retained.
+Failure results are recorded and the runner exits nonzero. These tests
+do not establish OS-level sandboxing or authorize private repo access.
+A4-04 and A4-05 remain partial until the A4-02 dependency is accepted.

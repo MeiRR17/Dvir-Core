@@ -38,6 +38,11 @@ const {chromium}=require('../../integrations/mcp/node_modules/playwright');
   assert.equal(await browserPanel.locator('tbody tr').count(),2);
   assert.equal(await browserPanel.getByText('functional test passed',{exact:true}).count(),2);
   console.log('PASS isolated browser acceptance evidence');
+  const codePanel=page.locator('.panel').filter({has:page.getByRole('heading',{name:'Scoped code and documentation acceptance',exact:true})});
+  assert.equal(await codePanel.locator('tbody tr').count(),3);
+  assert.equal(await codePanel.getByText('functional test passed',{exact:true}).count(),3);
+  console.log('PASS scoped code and public documentation evidence');
+
 
   await nav('Projects');assert.ok(await page.locator('tbody tr').count()>1);
   await page.getByLabel('Search projects',{exact:true}).fill('Dvir-Core-maintenance');

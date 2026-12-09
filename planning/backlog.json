@@ -503,23 +503,31 @@
       "id": "A4-04",
       "workstream": "A4",
       "priority": "P1",
-      "status": "planned",
+      "status": "partial",
       "title": "Activate scoped Serena semantic tools",
       "depends_on": [
         "A4-02"
       ],
-      "acceptance": "Synthetic project activation; test read-only symbols; no broad file writes."
+      "acceptance": "Synthetic project activation; test read-only symbols; no broad file writes.",
+      "evidence": {
+        "tests": "Serena 2.1.0: activated temporary read-only Swift project with installed SourceKit-LSP, exactly two fixed symbol tools exposed, overview/search passed, source SHA-256 unchanged. Usage reporting explicitly disabled; final rerun passed.",
+        "limitation": "A4-02 security dependency remains open. No private project or native tools registered; OS-level sandbox not established."
+      }
     },
     {
       "id": "A4-05",
       "workstream": "A4",
       "priority": "P1",
-      "status": "planned",
+      "status": "partial",
       "title": "Validate Context7 and Repomix scopes",
       "depends_on": [
         "A4-02"
       ],
-      "acceptance": "Public docs and synthetic repo exports; exclude secrets and private source by default."
+      "acceptance": "Public docs and synthetic repo exports; exclude secrets and private source by default.",
+      "evidence": {
+        "tests": "Repomix 1.19.0: packed and read one allowlisted synthetic Python file, excluded two fixture files, rejected existing sibling file traversal. Context7 4.9.8: public React useState documentation returned without API credentials.",
+        "limitation": "A4-02 security dependency remains open. No private repository exports or unrestricted external queries authorized."
+      }
     },
     {
       "id": "A4-06",
