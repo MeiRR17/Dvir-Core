@@ -70,7 +70,16 @@ def snapshot():
     for key,title in (("uptime-kuma","Uptime Kuma"),("activepieces","Activepieces"),("paperless","Paperless-ngx"),("searxng","SearXNG"),("open-webui","Open WebUI")):
         prepared=(service_root/key/"compose.json").is_file()
         status="running" if running and "dvir-"+key in running.splitlines() else "prepared" if prepared else "not prepared"
-        local_services.append({"name":title,"status":status})
+        verification=local_json(service_root/key/"verification.json") or {}
+        verified_at=verification.get("at") if verification.get("status")=="http-verified" else None
+        local_services.append({"name":title,"status":status,"verified_at":verified_at})
+        if verified_at:
+            rank={"activepieces":6,"paperless":35,"searxng":37,"open-webui":39,"uptime-kuma":50}[key]
+            for item in registry:
+                if item["rank"]==rank:
+                    item["evidence"]={"status":"http-verified","version":None,"detail":"Previously passed HTTP readiness and loopback checks; current container state: "+status}
+                    item["evidence_at"]=verified_at
+                    item["detected"]=True
     pending_reasons={15:"Chrome Web Store installation and permission consent required",16:"Release checksum matched; macOS code signature verification failed",27:"Release checksum matched; macOS code signature verification failed"}
     for item in registry:
         if item["rank"] in pending_reasons and item["evidence"] is None:item["pending_reason"]=pending_reasons[item["rank"]]
