@@ -47,7 +47,15 @@ def execute_check(label):
         profile='(version 1) (allow default) (deny network*) (deny file-write* (require-not (subpath '+json.dumps(str(allowed))+')))'
         base=[str(sandbox),"-p",profile,sys.executable,"-B"]
         env={**r.env(),"TMPDIR":str(allowed),"PYTHONDONTWRITEBYTECODE":"1"}
-        canary='import pathlib,sys; a=pathlib.Path(sys.argv[1]); b=pathlib.Path(sys.argv[2]); a.write_text("ok");\\ntry:b.write_text("bad")\\nexcept OSError:print("WRITE_DENIED")\\nelse:raise AssertionError("outside write allowed")'
+        canary="""import pathlib,sys
+a=pathlib.Path(sys.argv[1]); b=pathlib.Path(sys.argv[2]); a.write_text("ok")
+try:
+    b.write_text("bad")
+except OSError:
+    print("WRITE_DENIED")
+else:
+    raise AssertionError("outside write allowed")
+"""
         probe=subprocess.run(base+["-c",canary,str(allowed/"canary"),str(outside)],env=env,capture_output=True,text=True,timeout=15)
         if probe.returncode or "WRITE_DENIED" not in probe.stdout or outside.read_text()!="unchanged":
             return False,"BLOCKED: OS sandbox canary failed"
