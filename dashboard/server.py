@@ -1,6 +1,7 @@
 """Private read-only Dvir-Core dashboard, no external connections."""
 import argparse
 import hardware
+import cleanup_review
 import json
 import os
 from pathlib import Path
@@ -87,7 +88,7 @@ def snapshot():
         "agent_deck":agent_deck,"hardware":hardware.snapshot(),"memory_bytes":int(memory) if memory and memory.isdigit() else None,"swap":swap,
         "workspace":{"registered":launch is not None,"runs":count,"last_exit":exitcode,"interval":field(r"run interval = (\d+)"),
                      "windows":len(ws.get("ids",[])) if ws else None,"connected":ws.get("connected"),"page":ws.get("page")},
-        "storage":{"at":scan.get("created_at") if scan else None,"targets":targets,"duplicates":dupes},"modules":modules,"registry":registry}
+        "cleanup_review":cleanup_review.build_queue(targets,dupes),"storage":{"at":scan.get("created_at") if scan else None,"targets":targets,"duplicates":dupes},"modules":modules,"registry":registry}
 
 def cached():
     global CACHE
