@@ -18,3 +18,11 @@ the guest's confirmed DHCP DNS address. It does not change the macOS resolver.
 The original symlink is retained as /etc/resolv.conf.dvir-backup in the guest.
 If rollback is needed, restore that symlink inside this profile only. The
 script refuses unexpected resolver configurations.
+
+### Activepieces commissioning
+The 2 GiB application limit caused an OOM during initial PGLite initialization.
+A 3 GiB limit and one worker were used successfully on the existing 4 GiB guest.
+The interrupted database subsequently failed migrations, so a fresh named volume
+was created for commissioning. The initial named volume and private Compose
+backups were retained. The successful HTTP and container-health checks do not
+yet establish that real workflows or account setup have been completed.

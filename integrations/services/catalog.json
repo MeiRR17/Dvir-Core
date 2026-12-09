@@ -1,7 +1,42 @@
 {
-  "uptime-kuma": {"rank": 50, "title": "Uptime Kuma", "image": "docker.io/louislam/uptime-kuma:2.5.13", "port": 8767, "container_port": 3001, "memory": "768m"},
-  "activepieces": {"rank": 6, "title": "Activepieces", "image": "docker.io/activepieces/activepieces:0.94.0-hotfix.1", "port": 8768, "container_port": 80, "memory": "2g"},
-  "paperless": {"rank": 35, "title": "Paperless-ngx", "image": "ghcr.io/paperless-ngx/paperless-ngx:3.5.1", "port": 8769, "container_port": 8000, "memory": "2g"},
-  "searxng": {"rank": 37, "title": "SearXNG", "image": "docker.io/searxng/searxng:latest", "port": 8770, "container_port": 8080, "memory": "768m"},
-  "open-webui": {"rank": 39, "title": "Open WebUI", "image": "ghcr.io/open-webui/open-webui:v0.14.0", "port": 8771, "container_port": 8080, "memory": "2g"}
+  "uptime-kuma": {
+    "rank": 50,
+    "title": "Uptime Kuma",
+    "image": "docker.io/louislam/uptime-kuma:2.5.13",
+    "port": 8767,
+    "container_port": 3001,
+    "memory": "768m"
+  },
+  "activepieces": {
+    "rank": 6,
+    "title": "Activepieces",
+    "image": "docker.io/activepieces/activepieces:0.94.0-hotfix.1",
+    "port": 8768,
+    "container_port": 80,
+    "memory": "3g"
+  },
+  "paperless": {
+    "rank": 35,
+    "title": "Paperless-ngx",
+    "image": "ghcr.io/paperless-ngx/paperless-ngx:3.5.1",
+    "port": 8769,
+    "container_port": 8000,
+    "memory": "2g"
+  },
+  "searxng": {
+    "rank": 37,
+    "title": "SearXNG",
+    "image": "docker.io/searxng/searxng:latest",
+    "port": 8770,
+    "container_port": 8080,
+    "memory": "768m"
+  },
+  "open-webui": {
+    "rank": 39,
+    "title": "Open WebUI",
+    "image": "ghcr.io/open-webui/open-webui:v0.14.0",
+    "port": 8771,
+    "container_port": 8080,
+    "memory": "2g"
+  }
 }

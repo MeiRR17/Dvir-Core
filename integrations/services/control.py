@@ -39,7 +39,7 @@ def build(key, image, extra_image=None, values=None):
         volume("data","/app/data")
     elif key=="activepieces":
         volume("data","/root/.activepieces")
-        app["environment"]={"AP_DB_TYPE":"PGLITE","AP_REDIS_TYPE":"MEMORY","AP_FRONTEND_URL":f"http://127.0.0.1:{cfg['port']}","AP_ENCRYPTION_KEY":values["encryption"],"AP_JWT_SECRET":values["jwt"],"AP_TELEMETRY_ENABLED":"false","AP_QUEUE_UI_ENABLED":"false"}
+        app["environment"]={"AP_DB_TYPE":"PGLITE","AP_REDIS_TYPE":"MEMORY","AP_FRONTEND_URL":f"http://127.0.0.1:{cfg['port']}","AP_ENCRYPTION_KEY":values["encryption"],"AP_JWT_SECRET":values["jwt"],"AP_TELEMETRY_ENABLED":"false","AP_QUEUE_UI_ENABLED":"false","AP_WORKER_CONCURRENCY":"1"}
     elif key=="paperless":
         assert extra_image
         broker={"image":extra_image,"platform":"linux/arm64","restart":"no","mem_limit":"256m","security_opt":["no-new-privileges:true"]}
@@ -84,7 +84,7 @@ def status(key):
     if not (STATE/key/"compose.json").is_file():return {"service":key,"status":"not-prepared"}
     try:
         out=compose(key,["ps","--status","running","--services"])
-        return {"service":key,"status":"running" if "app" in out.splitlines() else "prepared-stopped"}
+        return {"service":key,"status":"running" if "app" in out.splitlines() else "dependent-running" if out.strip() else "prepared-stopped"}
     except (RuntimeError,subprocess.TimeoutExpired):return {"service":key,"status":"prepared-engine-unavailable"}
 
 def verify(key):
@@ -100,6 +100,9 @@ def verify(key):
     opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
     deadline=time.monotonic()+90
     while time.monotonic()<deadline:
+        state=json.loads(run([DOCKER,"inspect","--format","{{json .State}}",ids[0]]))
+        if not state.get("Running"):
+            raise RuntimeError("Application stopped during startup"+(" (OOM)" if state.get("OOMKilled") else ""))
         p=subprocess.run(["/usr/sbin/lsof","-nP",f"-iTCP:{port}","-sTCP:LISTEN"],capture_output=True,text=True,timeout=5)
         lines=p.stdout.splitlines()[1:]
         if lines and any(not any(x in line for x in (f"127.0.0.1:{port} (LISTEN)",f"[::1]:{port} (LISTEN)")) for line in lines):

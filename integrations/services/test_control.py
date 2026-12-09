@@ -13,3 +13,9 @@ class TestServiceProfiles(unittest.TestCase):
     def test_openwebui_unconnected(self):
         d=build("open-webui","fixture",values={"secret":"fake"})
         self.assertEqual(d["services"]["app"]["environment"]["ENABLE_OLLAMA_API"],"false")
+
+    def test_activepieces_limit(self):
+        d=build("activepieces","fixture",values={"encryption":"fake","jwt":"fake"})
+        app=d["services"]["app"]
+        self.assertEqual(app["mem_limit"],"3g")
+        self.assertEqual(app["environment"]["AP_WORKER_CONCURRENCY"],"1")
