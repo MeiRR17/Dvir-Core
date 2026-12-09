@@ -69,3 +69,18 @@ window IDs across unplug/replug. On disconnect it minimizes managed Chrome
 windows; it does not quit Chrome, close tabs, or modify other apps. On reconnect
 it reapplies the saved page. Native hotplug and overflow behavior require live
 testing. If GUI permission is missing, stop the agent and request normal consent.
+
+## Storage Manager (read-only)
+Run via existing local terminal:
+```sh
+python3 maintenance/storage.py --targets exports deliverables scratch uv --seconds 5 --duplicates
+python3 maintenance/storage.py --targets ollama music-models huggingface projects --seconds 10
+```
+Each target has a time budget; results may be partial. Reports are private local
+JSON files under Application Support/Dvir-Core/maintenance, not Git. Duplicate
+analysis is restricted to production outputs/scratch, skips symlinks and hard
+links, uses size and sample filters then verifies SHA-256 content; hashes are
+bounded by a 2 GiB read budget. APFS clones, references, and actual reclaimable
+disk bytes are not determined. Modification age is not proof of disuse.
+No deletion, move, model removal or automatic cleanup is implemented. Review
+candidate references and active jobs before any separate approved cleanup.
