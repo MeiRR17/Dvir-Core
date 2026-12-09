@@ -1,5 +1,5 @@
 """Allowlisted on-demand local service commissioning; never mount host data."""
-import argparse, json, os, re, secrets, shutil, subprocess, tempfile, time
+import argparse, fcntl, json, os, re, secrets, shutil, subprocess, tempfile, time
 from pathlib import Path
 import urllib.request
 import urllib.error
@@ -87,39 +87,67 @@ def status(key):
         return {"service":key,"status":"running" if "app" in out.splitlines() else "prepared-stopped"}
     except (RuntimeError,subprocess.TimeoutExpired):return {"service":key,"status":"prepared-engine-unavailable"}
 
-def start(key):
-    if shutil.disk_usage("/System/Volumes/Data").free<80*1024**3:raise RuntimeError("Insufficient host disk reserve")
-    for k in CATALOG:
-        if k!=key and status(k)["status"]=="running":raise RuntimeError("Stop other Dvir service first")
-    if not (STATE/key/"compose.json").exists():raise RuntimeError("Prepare service first")
-    compose(key,["up","-d","--no-build"],timeout=600)
-    try:
-        # Verify that macOS does not listen on a non-loopback address.
-        port=CATALOG[key]["port"]
+def verify(key):
+    # Check actual app container and published binding, not broker containers.
+    ids=compose(key,["ps","--status","running","-q","app"]).splitlines()
+    if len(ids)!=1:raise RuntimeError("Expected exactly one running app container")
+    obj=json.loads(run([DOCKER,"inspect",ids[0]]))[0]
+    port=CATALOG[key]["port"]
+    internal=str(CATALOG[key]["container_port"])+"/tcp"
+    bindings=obj.get("NetworkSettings",{}).get("Ports",{}).get(internal) or []
+    if not bindings or any(b.get("HostIp") not in ("127.0.0.1","::1") or b.get("HostPort")!=str(port) for b in bindings):
+        raise RuntimeError("Container loopback binding not confirmed")
+    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    deadline=time.monotonic()+90
+    while time.monotonic()<deadline:
         p=subprocess.run(["/usr/sbin/lsof","-nP",f"-iTCP:{port}","-sTCP:LISTEN"],capture_output=True,text=True,timeout=5)
         lines=p.stdout.splitlines()[1:]
-        if not lines or any(not any(x in line for x in (f"127.0.0.1:{port}",f"[::1]:{port}")) for line in lines):
-            raise RuntimeError("Loopback-only binding not confirmed")
-        opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        deadline=time.monotonic()+60
-        while time.monotonic()<deadline:
+        if lines and any(not any(x in line for x in (f"127.0.0.1:{port} (LISTEN)",f"[::1]:{port} (LISTEN)")) for line in lines):
+            raise RuntimeError("Non-loopback listener found")
+        if lines:
             try:
                 with opener.open(f"http://127.0.0.1:{port}/",timeout=4) as response:
-                    if response.status<400:return {"service":key,"status":"http-verified","port":port}
+                    if response.status<400:
+                        return {"service":key,"status":"http-verified","port":port,
+                                "at":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime())}
             except (OSError,urllib.error.URLError):pass
-            time.sleep(2)
-        raise RuntimeError("HTTP readiness not confirmed")
+        time.sleep(2)
+    raise RuntimeError("HTTP readiness or host loopback binding not confirmed")
+
+def start(key):
+    if shutil.disk_usage("/System/Volumes/Data").free<80*1024**3:raise RuntimeError("Insufficient host disk reserve")
+    # Fail closed if engine state cannot be determined.
+    run([DOCKER,"info","--format","{{.ServerVersion}}"])
+    for k in CATALOG:
+        if k==key:continue
+        state=status(k)["status"]
+        if state not in ("not-prepared","prepared-stopped"):raise RuntimeError("Other service active or status unknown")
+    if not (STATE/key/"compose.json").exists():raise RuntimeError("Prepare service first")
+    try:
+        compose(key,["up","-d","--no-build"],timeout=600)
+        evidence=verify(key)
+        save_json(STATE/key/"verification.json",evidence)
+        return evidence
     except Exception:
-        compose(key,["stop"],timeout=60);raise
+        try:compose(key,["stop"],timeout=60)
+        except Exception:pass
+        raise
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument("action",choices=["prepare","start","stop","status"])
+    p.add_argument("action",choices=["prepare","start","stop","status","verify"])
     p.add_argument("service",choices=CATALOG)
     a=p.parse_args()
     if a.action=="prepare":out=prepare(a.service)
-    elif a.action=="start":out=start(a.service)
-    elif a.action=="stop":compose(a.service,["stop"],timeout=60);out=status(a.service)
-    else:out=status(a.service)
+    elif a.action=="status":out=status(a.service)
+    else:
+        STATE.mkdir(mode=0o700,parents=True,exist_ok=True)
+        with (STATE/"control.lock").open("a") as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            if a.action=="start":out=start(a.service)
+            elif a.action=="verify":
+                out=verify(a.service)
+                save_json(STATE/a.service/"verification.json",out)
+            else:compose(a.service,["stop"],timeout=60);out=status(a.service)
     print(json.dumps(out))
 if __name__=="__main__":main()
