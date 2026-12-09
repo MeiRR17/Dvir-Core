@@ -34,6 +34,11 @@ const {chromium}=require('../../integrations/mcp/node_modules/playwright');
   const scoped=page.locator('.panel').filter({has:page.getByRole('heading',{name:'Scoped MCP operations',exact:true})});
   assert.equal(await scoped.locator('tbody tr').count(),4);
   console.log('PASS scoped MCP evidence view');
+  const browserPanel=page.locator('.panel').filter({has:page.getByRole('heading',{name:'Isolated browser acceptance',exact:true})});
+  assert.equal(await browserPanel.locator('tbody tr').count(),2);
+  assert.equal(await browserPanel.getByText('functional test passed',{exact:true}).count(),2);
+  console.log('PASS isolated browser acceptance evidence');
+
   await nav('Projects');assert.ok(await page.locator('tbody tr').count()>1);
   await page.getByLabel('Search projects',{exact:true}).fill('Dvir-Core-maintenance');
   await page.getByRole('link',{name:'Dvir-Core-maintenance',exact:true}).click();

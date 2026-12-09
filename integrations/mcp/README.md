@@ -36,3 +36,20 @@ The Gateway productivity.py is a byte-identical copy of scoped_tools.py
 from maintenance commit 7d7a0fa; synchronize deliberately and test both
 copies when modifying the projection. No changes to provider admission,
 billing policy, or original terminal source.
+
+## Isolated browser acceptance
+Run the fixed commissioning suite with the existing MCP interpreter:
+```sh
+"$HOME/.local/share/dvir-local-terminal/venv311/bin/python" integrations/mcp/browser_acceptance.py
+```
+Both pinned adapters navigate a temporary loopback fixture, inspect its
+accessibility tree, click a fixed link, verify a PNG screenshot, and read
+the local Refine overview. Only aggregate evidence is retained. Temporary
+home/profile/fixture/screenshots are removed. Playwright uses a short
+temporary socket path to satisfy macOS Unix socket limits. Chrome DevTools
+disables usage statistics, CrUX lookups, caller JavaScript evaluation and
+file navigation; its allowed URL patterns are restricted to the fixture
+and dashboard. Playwright uses allowed origins. These controls are not an
+OS sandbox; raw MCP tools are not forwarded to the Gateway. No personal
+profile is attached. A4-03's browser acceptance tests passed, while the
+A4-02 security dependency remains open.

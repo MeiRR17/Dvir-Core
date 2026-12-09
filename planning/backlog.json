@@ -493,7 +493,11 @@
       "depends_on": [
         "A4-02"
       ],
-      "acceptance": "Playwright and DevTools discovery present; navigation, inspection, capture and fixture tests."
+      "acceptance": "Playwright and DevTools discovery present; navigation, inspection, capture and fixture tests.",
+      "evidence": {
+        "tests": "Live isolated Playwright (25 tools) and Chrome DevTools (35 tools with restricted configuration): synthetic fixture navigation, accessibility inspection, link click, 1280\u00d7720 PNG capture and read-only Refine dashboard navigation passed.",
+        "limitation": "A4-02 dependency remains partial; no unrestricted browser tools registered, no personal profile, no persistent screenshot, no OS-level sandbox. Playwright socket path shortened after initial macOS failure."
+      }
     },
     {
       "id": "A4-04",

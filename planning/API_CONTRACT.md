@@ -56,3 +56,9 @@ allocated from logical-duplicates; reclaimable_bytes stays null pending
 verified physical reclamation. storage_protection lists excluded targets.
 backup_rehearsal is an aggregate same-device test record, not production
 backup or destination verification.
+
+Optional v1.0 browser_acceptance field: saved aggregate test evidence for
+isolated Playwright and Chrome DevTools, including fixture inspection,
+navigation, PNG dimensions and dashboard read-only observation. No screenshot
+content, cookies, browser profile data or arbitrary navigation capability
+is exposed by the dashboard.
