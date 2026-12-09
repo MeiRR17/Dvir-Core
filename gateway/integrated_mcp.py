@@ -9,6 +9,7 @@ import sys
 
 import runtime as r
 import jobs as j
+import plans as p
 
 STR={"type":"string"}
 PROVIDER={"type":"string","enum":["claude","codex"]}
@@ -32,6 +33,13 @@ REGISTRY=[
  ("agent_task_output",j.agent_task_output,"Read bounded output using a character offset.",{"task_id":STR,"offset":OFFSET},["task_id"]),
  ("agent_cancel",j.agent_cancel,"Request cancellation of an active Gateway-owned task.",{"task_id":STR},["task_id"]),
  ("agent_history",j.agent_history,"List local task metadata, excluding prompts and output.",{"limit":LIMIT},[]),
+ ("plan_create",p.plan_create,"Create a validated immutable plan; no execution authorization.",{"plan":{"type":"object"},"planner":STR,"project":STR},["plan","planner","project"]),
+ ("plan_get",p.plan_get,"Read plan and execution state.",{"plan_id":STR},["plan_id"]),
+ ("plan_review",p.plan_review,"Record independent review; does not run a model.",{"plan_id":STR,"reviewer":STR,"decision":{"type":"string","enum":["accepted","changes_required"]},"findings":STR},["plan_id","reviewer","decision","findings"]),
+ ("plan_approve",p.plan_approve,"Record trusted controller authorization for the reviewed plan hash. Does not grant action permissions.",{"plan_id":STR,"plan_hash":STR,"authorization":STR},["plan_id","plan_hash","authorization"]),
+ ("plan_next",p.plan_next,"List dependency-ready approved steps.",{"plan_id":STR},["plan_id"]),
+ ("plan_claim",p.plan_claim,"Claim a ready step; no command execution.",{"plan_id":STR,"step_id":STR,"executor":STR},["plan_id","step_id","executor"]),
+ ("plan_finish_step",p.plan_finish_step,"Record actual test evidence and outcome for a claimed step.",{"plan_id":STR,"step_id":STR,"outcome":{"type":"string","enum":["done","failed"]},"evidence":{"type":"object"}},["plan_id","step_id","outcome","evidence"]),
 ]
 
 def handler(fn,props,required):
@@ -44,6 +52,7 @@ def handler(fn,props,required):
                 raise ValueError("invalid string argument")
             if spec["type"]=="integer" and (type(v) is not int or v<spec.get("minimum",0) or v>spec.get("maximum",2**31-1)):
                 raise ValueError("invalid integer argument")
+            if spec["type"]=="object" and not isinstance(v,dict):raise ValueError("invalid object argument")
             if "enum" in spec and v not in spec["enum"]:
                 raise ValueError("unsupported argument")
         return fn(**args)
