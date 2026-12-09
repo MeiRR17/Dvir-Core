@@ -93,3 +93,10 @@ Optional v1.0 transcription_benchmark: saved synthetic Hebrew voice test
 with local MLX model revision, word/character errors, elapsed time,
 audio duration, segment count, worker RSS and implementation scope.
 No transcript, audio or private recording path exposed.
+
+Optional v1.0 model_runtime: bounded local Ollama tags/ps projection with
+installed size, digest, quantization and current loaded size_vram,
+context length and idle expiry. Missing API or invalid response remains
+unavailable; reported allocation is not total unified memory.
+model_lifecycle_evidence records explicit BGE-M3 synthetic warm-up and
+observed expiry. No user prompts, arbitrary model loading or forced unload.

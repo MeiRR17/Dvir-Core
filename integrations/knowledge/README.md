@@ -74,3 +74,15 @@ MLX was chosen to avoid another download. No claim of whisper.cpp inference.
 The existing Music environment is reused without changing its packages;
 environment availability is a dependency. Local parser limits do not
 constitute an OS sandbox.
+
+## Local model lifecycle
+The AI Models page observes Ollama tags and ps through fixed loopback APIs.
+Explicit terminal command `/usr/bin/python3 dashboard/model_lifecycle.py warm`
+requests a 30-second idle lease on the exact already-installed BGE-M3 digest,
+only when Ollama is idle, disk reserve is at least 80 GiB and the macOS
+memory diagnostic is at least 25%. No pull or generation. The fixed
+synthetic warm-up submits no user content. `release` observes expiry and
+refuses to interfere if the lease changes; it does not force-unload a
+model that may be used by another client. `commission` exercises both.
+This lock serializes this adapter only; other Ollama clients may race.
+The dashboard remains read-only; arbitrary-model controls are not exposed.
