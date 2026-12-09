@@ -835,13 +835,18 @@
       "id": "A7-03",
       "workstream": "A7",
       "priority": "P1",
-      "status": "planned",
+      "status": "accepted",
       "title": "Validate PDF document extraction",
       "depends_on": [
         "A7-01",
         "A6-02"
       ],
-      "acceptance": "Use consented test fixtures, distinguish scanned OCR and text extraction; bounded model downloads."
+      "acceptance": "Use consented test fixtures, distinguish scanned OCR and text extraction; bounded model downloads.",
+      "evidence": {
+        "commit": "cdac29c8746515792d909b35547580202bd2fefc",
+        "tests": "Synthetic Hebrew/English embedded-text PDF and raster-only copy: both CER 0 after whitespace/bidi-control normalization; 62 ms text extraction, 465 ms OCR at 180 DPI. OCR-off scan detected, original hashes unchanged. Actual PDF lexical indexing and query returned page/source hash/method; 11 knowledge tests passed. Existing Poppler/Tesseract, zero model downloads.",
+        "limitation": "One clean synthetic page only; no handwriting, complex layouts, mixed image/text OCR, encrypted PDFs or private corpus. Application budgets, not an OS sandbox. Semantic PDF indexing and interactive upload not implemented."
+      }
     },
     {
       "id": "A7-04",
