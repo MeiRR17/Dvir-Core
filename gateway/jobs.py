@@ -16,7 +16,7 @@ def agent_submit(provider, prompt, reason, scope, effort="xhigh", resume_task=No
             raise ValueError("resume provider/scope mismatch")
     tid=str(uuid.uuid4())
     d={"task_id":tid,"provider":provider,"requested_model":r.MODEL[provider],
-       "scope":scope,"effort":effort,"reason":reason,"status":"queued","submitted_at":time.time()}
+       "scope":scope,"effort":effort,"reason":reason,"status":"queued","execution_kind":"queued_worker","submitted_at":time.time()}
     r.save(d)
     args={"provider":provider,"prompt":prompt,"reason":reason,"scope":scope,"effort":effort,
           "resume_task":resume_task,"_task_id":tid}
@@ -45,15 +45,42 @@ def worker(tid):
         except Exception as e:
             d=r.agent_status(tid);d.update(status="failed",error=type(e).__name__,finished_at=time.time());r.save(d)
 
+def worker_lock_state(task_id):
+    """Observe a known job lock without creating it or signalling any process."""
+    path=r.ROOT/"locks"/("job-"+str(uuid.UUID(task_id)))
+    try:fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    except FileNotFoundError:return "not_present"
+    except OSError:return "unknown"
+    try:
+        st=os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid():return "unknown"
+        try:fcntl.flock(fd,fcntl.LOCK_SH|fcntl.LOCK_NB)
+        except BlockingIOError:return "held"
+        except OSError:return "unknown"
+        return "not_held"
+    finally:os.close(fd)
+
+def activity_observation(d,now=None):
+    import math
+    now=time.time() if now is None else now
+    if d.get("status") not in ACTIVE:return {"state":"terminal_record"}
+    stamp=d.get("started_at",d.get("submitted_at"))
+    age=round(now-stamp,1) if type(stamp) in (int,float) and math.isfinite(stamp) and 0<=stamp<=now else None
+    lock=worker_lock_state(d["task_id"])
+    if lock=="held":state="worker_lock_held"
+    elif age is None or lock=="unknown":state="unconfirmed"
+    elif age<=240:state="within_grace_period"
+    elif d.get("execution_kind")=="queued_worker" and lock in ("not_held","not_present"):state="recovery_review_required"
+    else:state="overdue_unconfirmed"
+    return {"state":state,"age_seconds":age,"job_lock":lock,
+            "automatic_retry":False,"automatic_termination":False}
+
 def agent_task_status(task_id):
     d=r.agent_status(task_id)
     if d.get("status") in ACTIVE:
         d["cancellation_requested"]=r.cancellation_requested(task_id)
-        if time.time()-d.get("started_at",d.get("submitted_at",time.time()))>240:
-            # Report possible lost worker, never signal a stale/reused PID.
-            d["warning"]="task exceeded expected worker lifetime; inspect locally"
+        d["activity_observation"]=activity_observation(d)
     return d
-
 def agent_task_output(task_id,offset=0):
     d=agent_task_status(task_id)
     text=d.get("result",d.get("partial_output",""))
