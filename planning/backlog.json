@@ -270,12 +270,17 @@
       "id": "A2-01",
       "workstream": "A2",
       "priority": "P0",
-      "status": "partial",
+      "status": "accepted",
       "title": "Audit current subscription-only gateway",
       "depends_on": [
         "A0-02"
       ],
-      "acceptance": "Confirm actual tool catalog, permitted providers, quota gating and model identity evidence."
+      "acceptance": "Confirm actual tool catalog, permitted providers, quota gating and model identity evidence.",
+      "evidence": {
+        "commit": "c42c82d",
+        "tests": "Read-only local bridge agent_list, agent_health and agent_usage succeeded; 7 commissioning and 8 budget-policy tests passed; source audit recorded.",
+        "limitation": "Claude quota unknown, Codex identity not independently attested, billing switches depend on user attestation. 27 local tools previously documented, 8 direct connector tools."
+      }
     },
     {
       "id": "A2-02",
@@ -304,12 +309,17 @@
       "id": "A2-04",
       "workstream": "A2",
       "priority": "P1",
-      "status": "partial",
+      "status": "accepted",
       "title": "Normalize agent job states",
       "depends_on": [
         "A2-01"
       ],
-      "acceptance": "Local gateway record schema and live process checks distinguished; no false running claims."
+      "acceptance": "Local gateway record schema and live process checks distinguished; no false running claims.",
+      "evidence": {
+        "commit": "e283001",
+        "tests": "6 metadata and worker identity tests; live sample 16 records, zero active recorded, 7 exact model metadata, 8 unverified completions, 1 blocked.",
+        "limitation": "Worker observation covers exact queued worker invocation only; other agents or synchronous turns are not counted as observed workers."
+      }
     },
     {
       "id": "A2-05",

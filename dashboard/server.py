@@ -92,6 +92,7 @@ def snapshot():
     knowledge=local_json(ROOT.parent/"knowledge/status.json")
     workflow=local_json(ROOT/"workflow-health.json")
     gateway=gateway_status.snapshot()
+    if gateway is not None:gateway["native_probe"]=local_json(ROOT/"gateway-probe.json")
     agent_deck=None
     agent_raw=cmd("/opt/homebrew/bin/agent-deck","status","--json")
     if agent_raw:
