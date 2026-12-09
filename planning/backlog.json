@@ -340,13 +340,18 @@
       "id": "A2-05",
       "workstream": "A2",
       "priority": "P1",
-      "status": "planned",
+      "status": "partial",
       "title": "Implement scoped agent lifecycle controls",
       "depends_on": [
         "A2-04",
         "A9-02"
       ],
-      "acceptance": "Start/cancel/status of explicitly allowed owned jobs; cancellation audit and no unrelated process kill."
+      "acceptance": "Start/cancel/status of explicitly allowed owned jobs; cancellation audit and no unrelated process kill.",
+      "evidence": {
+        "commit": "b8da894",
+        "tests": "Gateway-owned cooperative cancellation verified with synthetic actual subprocesses and independent child survival.",
+        "limitation": "No live provider call or cancellation; project-owned lifecycle UI and full A9-02 dependency pending."
+      }
     },
     {
       "id": "A2-06",
@@ -903,9 +908,13 @@
       "depends_on": [],
       "acceptance": "Same-origin controls exist; audit input validation, permissions, logs and process ownership.",
       "evidence": {
-        "commit": "8826a2a",
-        "tests": "Five service action unit tests pass; malformed tokens, duplicate JSON keys and malformed verification records fail closed.",
-        "limitation": "Full audit of all typed operations and process ownership remains pending."
+        "commits": [
+          "b8da894",
+          "f5ab741"
+        ],
+        "tests": "20 Gateway tests including real synthetic owned-child cancellation and independent process survival; 45 backend tests, 2 scoped MCP unit tests and three real HTTP framing/origin rejections passed.",
+        "document": "planning/TYPED_ACTION_SECURITY.md",
+        "limitation": "Original terminal authorization, planner approval, provider file-access and orphan recovery boundaries remain open; no claim of full security certification."
       }
     },
     {
