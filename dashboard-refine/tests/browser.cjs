@@ -36,6 +36,11 @@ const {chromium}=require('../../integrations/mcp/node_modules/playwright');
   assert.equal(await pdf.locator('tbody tr').count(),2);
   await pdf.getByText('Tesseract OCR',{exact:true}).waitFor();
   console.log('PASS PDF extraction evidence');
+  const asr=page.locator('.panel').filter({has:page.getByRole('heading',{name:'Local Hebrew transcription',exact:true})});
+  assert.equal(await asr.locator('tbody tr').count(),1);
+  await asr.getByText('mlx-whisper 0.4.3',{exact:true}).waitFor();
+  console.log('PASS local Hebrew transcription evidence');
+
 
   await nav('System Health');
   await page.getByRole('heading',{name:'Top processes by CPU',exact:true}).waitFor();

@@ -88,3 +88,8 @@ model count. No document contents, queries or personal corpus exposed.
 Optional v1.0 pdf_benchmark: saved synthetic text-layer and OCR extraction
 error rates, wall latency, language, DPI, source-integrity observation
 and explicit scan-without-OCR outcome. No PDF content or private paths.
+
+Optional v1.0 transcription_benchmark: saved synthetic Hebrew voice test
+with local MLX model revision, word/character errors, elapsed time,
+audio duration, segment count, worker RSS and implementation scope.
+No transcript, audio or private recording path exposed.

@@ -56,3 +56,21 @@ A clean Hebrew/English page and its raster-only copy were tested; both
 had zero character errors after whitespace/bidi-format normalization.
 Complex layouts, tables, handwriting and mixed image/text extraction
 are not verified. No private documents were indexed during commissioning.
+
+## Local Hebrew speech transcription
+Use `/opt/homebrew/bin/python3.12 integrations/knowledge/transcribe.py FILE`.
+The adapter uses the already-installed DvirStudio Python environment
+(mlx-whisper 0.4.3) and the exact cached ivrit.ai turbo MLX revision, never
+a remote model identifier. Offline flags, local model checks, explicit
+audio formats, memory/disk gate, exclusive adapter lock, temporary input
+normalization and worker timeout are enforced. Input limit 32 MiB and
+120 seconds; Hebrew only. JSON output contains source hash, model/revision,
+segment timestamps, text and timing. No transcript is retained automatically.
+Run transcription_benchmark.py for a single synthetic macOS Carmit voice
+test. Worker peak RSS is not total unified memory including GPU allocation.
+The test does not establish natural-speech, noisy-audio or long-form quality.
+whisper.cpp is installed but no compatible cached GGML model was identified;
+MLX was chosen to avoid another download. No claim of whisper.cpp inference.
+The existing Music environment is reused without changing its packages;
+environment availability is a dependency. Local parser limits do not
+constitute an OS sandbox.
