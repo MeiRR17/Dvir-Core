@@ -72,4 +72,14 @@ class WorkflowTests(unittest.TestCase):
             result=w.workflow_plan("synthetic","test","","synthetic")
         self.assertEqual(result["status"],"invalid_review")
         self.assertEqual(p.plan_get(result["plan_id"])["status"],"draft")
+    def test_planner_descriptive_extensions(self):
+        step=self.plan["steps"][0]
+        step["commands"]=["echo example"]
+        step["on_failure"]="Stop and report"
+        normalized=w.normalize_plan(self.plan)
+        self.assertEqual(set(normalized["steps"][0]),p.FIELDS)
+        self.assertIn("echo example",normalized["steps"][0]["action"])
+        self.assertIn("Stop and report",normalized["steps"][0]["action"])
+        step["unexpected"]=True
+        with self.assertRaises(ValueError):w.normalize_plan(self.plan)
 if __name__=="__main__":unittest.main()
