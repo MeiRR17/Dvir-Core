@@ -26,3 +26,11 @@ Do not expose an HTTP endpoint. The existing connector retains its original tool
 - Account owner confirmed disabled credit switches in conversation. Local owner attestation expires after 24 hours; it is not a provider API verification. Billing state, fresh quota and explicit reason are required for admission.
 - Still missing: independently verified exact model response metadata, reliable Claude quota source, actual Opus 5.5 invocation/resume, mutual review, task cancellation/streaming, stricter project isolation, direct connector tool registration, full end-to-end acceptance. Do not claim production-ready status.
 No main merge. No private session IDs, raw prompts, account IDs or credentials in GitHub.
+
+## Integrated local terminal MCP
+
+The existing authenticated Dvir Local Terminal launcher can invoke `integrated_mcp.py`, which imports the unchanged original terminal server and adds the twelve Gateway tools. On 2026-12-09 the combined server was tested on the Mac: initialize, tools/list (20 tools), agent_list, agent_history, native git.status, unknown Claude quota, and rejection of undeclared arguments. The launcher was backed up and atomically updated only after the candidate passed tests. The running connection was not restarted. To roll back, restore the local pre-gateway launcher backup. Do not publish the state directory or local authentication details.
+
+The currently connected ChatGPT client may still have its original eight-tool catalog. A newly initialized local server advertises all twenty; the existing bridge remains usable without waiting for connector refresh. First-class tool discovery in ChatGPT is not yet verified.
+
+Claude native /usage was retried without sending an inference request; no reliable quota values were obtained. Official status-line rate_limits data may only become available after a first response. Preserve fail-closed admission: do not manufacture fresh telemetry, assume a quota is available, extract OAuth tokens, or enable paid usage. A fresh owner-observed official quota reading can support a future bounded commissioning path if implemented and explicitly documented; it is not currently an automatic quota source. Exact Opus 5.5 execution and cross-provider acceptance remain pending.
