@@ -874,7 +874,12 @@
         "A7-01",
         "A9-02"
       ],
-      "acceptance": "Ollama inventory exists; add read-only metrics and explicit load/unload only with resource limits."
+      "acceptance": "Ollama inventory exists; add read-only metrics and explicit load/unload only with resource limits.",
+      "evidence": {
+        "commit": "67c970cb7263d27e0b97ec7df48a1a9d5721da3e",
+        "tests": "Live 11-model Ollama inventory, exact BGE-M3 digest; explicit synthetic warm-up in 1781 ms, requested 30-second idle lease, reported size_vram 664660868 bytes, observed expiry with zero loaded models. Six new unit tests, 57 dashboard tests passed.",
+        "limitation": "Read-only UI; terminal warm-up and observed idle release only, no forced unload, arbitrary model selection or model pulls. Other clients may race; A9-02 dependency remains partial."
+      }
     },
     {
       "id": "A7-06",
