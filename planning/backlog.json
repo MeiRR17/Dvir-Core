@@ -619,10 +619,15 @@
       "id": "A6-01",
       "workstream": "A6",
       "priority": "P0",
-      "status": "partial",
+      "status": "accepted",
       "title": "Collect accurate resource history",
       "depends_on": [],
-      "acceptance": "Existing on-refresh history; add bounded periodic sampler, unit semantics and freshness."
+      "acceptance": "Existing on-refresh history; add bounded periodic sampler, unit semantics and freshness.",
+      "evidence": {
+        "commit": "3fb64ea",
+        "tests": "Registered 60-second per-user sampler; two actual periodic samples 61 seconds apart, latest exit 0; native CPU, memory pressure query, swap, disk and load fields measured. 36 backend tests and browser regression passed.",
+        "limitation": "Sampling while awake and logged in only; first top-based CPU observation unavailable, replaced by Mach tick delta; 24h retention."
+      }
     },
     {
       "id": "A6-02",
@@ -637,12 +642,16 @@
       "id": "A6-03",
       "workstream": "A6",
       "priority": "P1",
-      "status": "planned",
+      "status": "partial",
       "title": "Add process and memory diagnostics",
       "depends_on": [
         "A6-01"
       ],
-      "acceptance": "Actual CPU utilization, memory pressure, swap, process attribution and sampling overhead measured."
+      "acceptance": "Actual CPU utilization, memory pressure, swap, process attribution and sampling overhead measured.",
+      "evidence": {
+        "tests": "Native CPU tick delta, memory_pressure query and swap byte conversion verified; latest collection wall time 1173 ms.",
+        "limitation": "Process attribution and measured CPU overhead remain pending."
+      }
     },
     {
       "id": "A6-04",

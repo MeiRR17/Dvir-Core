@@ -25,7 +25,7 @@ gateway: bounded historical record aggregates, no live quota or model inference.
 agent_deck: managed sessions only. storage: per-target allocated bytes and
 scan timestamps; reclaimable bytes unknown unless separately verified.
 roadmap: planning baseline, not live assignment or a global completion score.
-resource_history: at most one sample/minute, bounded to 24h; gaps expected.
+resource_history: nominally one sample/minute (5 s scheduling tolerance), bounded to 24h; gaps expected. Earlier API observations remain until expiration. CPU utilization uses native Mach tick deltas; memory_free_percent is the memory_pressure diagnostic percentage; swap_used_bytes and disk values are bytes; elapsed_ms is collection wall time.
 
 POST /api/service-action: JSON {action,service}, start/stop allowlist only.
 Same-origin fetch metadata, Host, Origin, token and commissioning gate.

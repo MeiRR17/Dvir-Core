@@ -1,5 +1,5 @@
 """One bounded macOS measurement per invocation. No network, process control or personal data."""
-import json,math,os,re,shutil,subprocess,tempfile,time
+import json,math,os,re,shutil,subprocess,tempfile,time,ctypes
 from pathlib import Path
 from hardware import parse_vm
 from resource_history import append
@@ -18,6 +18,27 @@ def cpu_busy(raw):
     matches=re.findall(r"CPU usage:.*?([0-9.]+)% idle",raw or "")
     idle=finite(matches[-1]) if len(matches)>=2 else None
     return round(100-idle,2) if idle is not None else None
+def cpu_ticks():
+    lib=ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+    lib.mach_host_self.restype=ctypes.c_uint
+    lib.host_statistics.argtypes=[ctypes.c_uint,ctypes.c_int,ctypes.POINTER(ctypes.c_int),ctypes.POINTER(ctypes.c_uint)]
+    lib.host_statistics.restype=ctypes.c_int
+    values=(ctypes.c_uint*4)()
+    count=ctypes.c_uint(4)
+    result=lib.host_statistics(lib.mach_host_self(),3,ctypes.cast(values,ctypes.POINTER(ctypes.c_int)),ctypes.byref(count))
+    if result!=0 or count.value!=4:raise OSError("host_statistics failed")
+    return tuple(values)
+def cpu_delta(before,after):
+    if len(before)!=4 or len(after)!=4:return None
+    delta=[(b-a)%(2**32) for a,b in zip(before,after)]
+    total=sum(delta)
+    return round(100*(total-delta[2])/total,2) if total else None
+def native_cpu_busy():
+    try:
+        before=cpu_ticks()
+        time.sleep(1)
+        return cpu_delta(before,cpu_ticks())
+    except (OSError,AttributeError):return None
 def memory_free(raw):
     m=re.search(r"System-wide memory free percentage:\s*([0-9.]+)%",raw or "")
     return finite(m[1]) if m else None
@@ -36,7 +57,7 @@ def collect():
     sample={"source":"launchd-sampler-v1","disk_free":disk.free,"disk_total":disk.total,
             "wired":vm.get("wired"),"compressed":vm.get("compressed"),
             "load1":load1(run("/usr/sbin/sysctl","-n","vm.loadavg")),
-            "cpu_busy_percent":cpu_busy(run("/usr/bin/top","-l","2","-s","1","-n","0")),
+            "cpu_busy_percent":native_cpu_busy(),
             "memory_free_percent":memory_free(run("/usr/bin/memory_pressure","-Q")),
             "swap_used_bytes":swap_bytes(run("/usr/sbin/sysctl","-n","vm.swapusage"))}
     sample["elapsed_ms"]=round((time.monotonic()-start)*1000)

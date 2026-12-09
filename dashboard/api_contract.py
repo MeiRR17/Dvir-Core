@@ -18,7 +18,7 @@ SOURCES={
     "container_engine":{"kind":"observed","source":"dedicated Docker context"},
     "registry":{"kind":"mixed","source":"candidate inventory and saved verification records"},
     "projects":{"kind":"saved","source":"explicit local Git inventory refresh; verified Dvir-Core worktree mapping","timestamp_field":"at"},
-    "resource_history":{"kind":"history","source":"observed API samples","timestamp_field":"epoch"},
+    "resource_history":{"kind":"history","source":"periodic local macOS samples and earlier API observations","timestamp_field":"epoch"},
     "gateway":{"kind":"saved","source":"bounded local Gateway task records"},
     "agent_deck":{"kind":"observed","source":"Agent Deck managed sessions only"},
     "knowledge":{"kind":"saved","source":"local index count"},

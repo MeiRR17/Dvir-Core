@@ -15,3 +15,17 @@ Run `python3 maintenance/workflow_health.py` from the repository. The fixed
 workflow inventories scratch/exports/deliverables and verifies the local
 dashboard API and workspace service. Results are written to private local
 state and shown in the overview. No scheduler, cleanup, or remote endpoint.
+
+### Periodic system health
+`python3 dashboard/install_resource_sampler.py` installs the separate per-user
+`com.dvircore.resource-sampler` LaunchAgent. It runs a bounded read-only sample
+on login and nominally every 60 seconds while the user session is awake.
+CPU utilization uses a one-second difference of native Mach host CPU tick
+counters. CPU load is separate. Memory free percentage is the macOS
+memory_pressure query, not a count of unused physical RAM. Swap is converted
+from sysctl to bytes. Missing observations remain null. Collection duration
+is wall time, not CPU overhead. History retains at most 1,440 samples within
+24 hours; no network, process control or application inventory in the sampler.
+The dashboard reads history and does not write it. To disable, use
+`python3 dashboard/install_resource_sampler.py uninstall`; existing history
+remains. Sleep, logout and missing probes cause gaps rather than interpolation.

@@ -109,14 +109,14 @@ def snapshot():
         {"name":"Screen Capture","status":"available","detail":"Local capture tested; vision interpretation pending"},
         {"name":"Agent Gateway","status":"partial" if gateway is not None else "unverified","detail":"Local task metadata only; authentication and current quota not inferred"},
         {"name":"Agent Deck","status":"available" if agent_deck is not None else "unknown","detail":"Managed sessions only; other agent sessions not counted"},
-        {"name":"Resource Manager","status":"partial","detail":"Live display, memory, swap and CPU load; on-refresh sample history"},
+        {"name":"Resource Manager","status":"partial","detail":"Live display, memory, swap and CPU load; periodic local resource samples"},
         {"name":"Browser Intelligence","status":"partial","detail":"Chrome workspace control only"},
         {"name":"Knowledge Engine","status":"available" if knowledge is not None else "planned","detail":"Explicit-file conversion and local lexical retrieval; no personal corpus auto-indexed"},
         {"name":"Workflow Engine","status":"available" if workflow and workflow.get("status")=="succeeded" else "partial","detail":"Dagu on-demand maintenance workflow; no scheduler"},
         {"name":"Device Continuity","status":"planned","detail":"No cross-device status feed"}
     ]
     hw=hardware.snapshot()
-    try:history=resource_history.sample(ROOT/"resource-history.json",d,hw)
+    try:history=resource_history.read(ROOT/"resource-history.json")
     except OSError:history=[]
     projects=project_inventory.snapshot()
     return api_contract.envelope({"at":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),"disk":{"total":d.total,"free":d.free,"used":d.total-d.free},

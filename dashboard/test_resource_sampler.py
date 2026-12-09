@@ -1,11 +1,15 @@
 import tempfile,unittest,json
 from pathlib import Path
-from resource_sampler import cpu_busy,memory_free,swap_bytes,load1
+from resource_sampler import cpu_busy,memory_free,swap_bytes,load1,cpu_delta
 from resource_history import append,read
 class TestSampler(unittest.TestCase):
     def test_cpu_delta(self):
         self.assertIsNone(cpu_busy("CPU usage: 5% user, 10% sys, 85% idle"))
         self.assertEqual(cpu_busy("CPU usage: 5% user, 10% sys, 85% idle\nCPU usage: 10% user, 6% sys, 84% idle"),16)
+    def test_native_tick_delta(self):
+        self.assertEqual(cpu_delta((100,100,100,0),(110,106,184,0)),16)
+        self.assertIsNone(cpu_delta((1,1,1,1),(1,1,1,1)))
+        self.assertEqual(cpu_delta((2**32-2,0,0,0),(2,0,6,0)),40)
     def test_units_and_unknown(self):
         self.assertEqual(memory_free("System-wide memory free percentage: 85%"),85)
         self.assertEqual(swap_bytes("total = 2048.0M used = 1024.0M free = 1024.0M"),1024**3)

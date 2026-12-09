@@ -6,7 +6,7 @@ The existing localhost backend serves the static production bundle; no new serve
 - Legacy: http://127.0.0.1:8766/legacy/
 - Live system data: /api/status via Refine Data Provider. Service mutations use the existing same-origin, token-protected allowlist, with user confirmation.
 - Projects: bounded read-only saved Git metadata; run `python3 dashboard/project_inventory.py` from the repository in the approved terminal to refresh. No remote fetch or repository changes.
-- Resource history: samples on API refresh, at most one per minute, up to 24 hours. No background sampling, no fabricated historic data.
+- Resource history: dedicated local per-user LaunchAgent, nominally every minute while awake and logged in, up to 24 hours. Missing observations remain null; no fabricated history. See dashboard/README.md.
 - Verification and active state are separate; deployment evidence is not full integration.
 - Browser test: `node dashboard-refine/tests/browser.cjs` uses the existing isolated Playwright setup. Mutation request is intercepted; the real backend lifecycle was verified separately.
 - Deploy: `dashboard-refine/deploy.sh` with the existing dashboard service already installed. Fallback: use /legacy/ directly. For root fallback without changing code, move the generated runtime refine/index.html to a backup name and keep assets; root then serves the legacy page.
