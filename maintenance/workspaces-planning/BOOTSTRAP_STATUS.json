@@ -12,7 +12,7 @@
   "counts": {
     "implementation": 80,
     "acceptance": 7,
-    "completed_fixture_scope": 2,
+    "completed_fixture_scope": 3,
     "live_accepted": 0
   },
   "tasks": {
@@ -75,9 +75,36 @@
         "Caller-supplied confirmed identity and evidence reference require trusted controller authorization; no runtime grant broker yet.",
         "No user-facing UI change or live installation, no actual screenshot of a new feature."
       ]
+    },
+    "A03": {
+      "status": "completed_fixture_scope",
+      "evidence_class": "synthetic tests on real Apple Silicon macOS 15.7.7",
+      "implementation": {
+        "registry_commit": "32017d27e387ef9563701cd54718471f4a7c1248",
+        "plans_commit": "cb3ab53ef767595302ea2601ef3b49ec769bb924",
+        "registry_blob": "9ff7ddd8f9dfc9cf55ca68228e5a8e6be6bb671b",
+        "plans_blob": "3ab048d7443abfa1ef2a0e5470bf49dc425f3714"
+      },
+      "tests": {
+        "receipt_path": "maintenance/workspaces-planning/evidence/A03_MAC_FIXTURE_TESTS.txt",
+        "receipt_commit": "cade3fedebe78fd27431fed186c1ddfd3426c851",
+        "test_commit": "26785cffadc69930562bbca02d46e1570fca5e98",
+        "passed": 28,
+        "failed": 0,
+        "new_tests": 10,
+        "regression_tests": 18,
+        "exit_code": 0,
+        "backlog_projection_draft_records": 87
+      },
+      "limitations": [
+        "Draft import validates projected core task fields, not full Foundry export integration or all task-specific metadata.",
+        "Approval references require trusted caller validation; no production grants or active runs integrated. Stale revision read gate tested; broker must enforce it transactionally at dispatch.",
+        "No production registry migration or UI change.",
+        "Local evidence directory and manifest verified for this bootstrap receipt; general screenshot ingest and native Results UI pending."
+      ]
     }
   },
-  "next_advisory": "A03",
+  "next_advisory": "A04",
   "pending": [
     "Approve and activate immutable manifest when broker exists",
     "Commission registered skills in ChatGPT",
@@ -96,5 +123,11 @@
     "evidence_reporting": "required",
     "source_readback_verified": true,
     "host_auto_invocation_verified": false
+  },
+  "artifact_library": {
+    "policy_path": "maintenance/workspaces-planning/ARTIFACT_LIBRARY.md",
+    "local_bootstrap_receipt_verified": true,
+    "ui_commissioned": false,
+    "screenshot_ingest_commissioned": false
   }
 }
