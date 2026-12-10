@@ -19,3 +19,8 @@ This repository is a proposed infrastructure companion to [Dvir OS](https://gith
 ## Remote-access policy
 
 Tailscale is not a supported dependency or fallback. Do not install, configure, enable, recommend, or require it in project workflows. Use explicitly authorized authenticated access and preserve local operation.
+
+
+## Workstation interaction policy
+
+Physical Ctrl/Command are deliberately swapped on the owner's macOS keyboards (subject to existing profile exceptions). Preserve this mapping and communicate shortcuts using physical keys. MacExplorer is the preferred primary interactive file manager; retain Finder for required system functions. See [Windows-style macOS workflow](docs/MACOS_WINDOWS_WORKFLOW.md) for setup, safeguards and verification status.
