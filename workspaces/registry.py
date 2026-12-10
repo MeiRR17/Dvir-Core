@@ -8,7 +8,7 @@ from contextlib import contextmanager
 import sqlite3
 import uuid
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 @contextmanager
 def transaction(db):
@@ -149,8 +149,22 @@ def _create_v5(db):
         created_at REAL NOT NULL
     )""")
 
+def _create_v6(db):
+    db.execute("ALTER TABLE scheduler_intents ADD COLUMN action TEXT NOT NULL DEFAULT 'legacy_unknown'")
+    db.execute("""CREATE TABLE push_effects (
+        run_id TEXT PRIMARY KEY REFERENCES scheduler_runs(run_id),
+        expected_base TEXT NOT NULL,
+        desired_sha TEXT NOT NULL,
+        worker_digest TEXT NOT NULL,
+        heartbeat_at REAL NOT NULL,
+        state TEXT NOT NULL CHECK(state IN ('prepared','started','reconciled')),
+        started_at REAL,
+        observed_sha TEXT,
+        receipt_digest TEXT
+    )""")
+
 def migrate(db):
-    """Migrate v0–v4 to v5 atomically; caller owns private DB and access."""
+    """Migrate v0–v5 to v6 atomically; caller owns private DB and access."""
     configure(db)
     with transaction(db):
         version = db.execute("PRAGMA user_version").fetchone()[0]
@@ -160,7 +174,8 @@ def migrate(db):
                     2:{"projects","catalog_records","confirmed_bindings","binding_history"},
                     3:{"projects","catalog_records","confirmed_bindings","binding_history","plan_revisions","plan_approvals","active_plans"},
                     4:{"projects","catalog_records","confirmed_bindings","binding_history","plan_revisions","plan_approvals","active_plans","effect_grants","admission_events"},
-                    5:{"projects","catalog_records","confirmed_bindings","binding_history","plan_revisions","plan_approvals","active_plans","effect_grants","admission_events","scheduler_pauses","scheduler_runs","scheduler_intents","scheduler_requests"}}
+                    5:{"projects","catalog_records","confirmed_bindings","binding_history","plan_revisions","plan_approvals","active_plans","effect_grants","admission_events","scheduler_pauses","scheduler_runs","scheduler_intents","scheduler_requests"},
+                    6:{"projects","catalog_records","confirmed_bindings","binding_history","plan_revisions","plan_approvals","active_plans","effect_grants","admission_events","scheduler_pauses","scheduler_runs","scheduler_intents","scheduler_requests","push_effects"}}
         if version not in expected:
             raise RuntimeError("unsupported registry schema version")
         if tables != expected[version]:
@@ -181,6 +196,9 @@ def migrate(db):
         if version < 5:
             _create_v5(db)
             db.execute("PRAGMA user_version=5")
+        if version < 6:
+            _create_v6(db)
+            db.execute("PRAGMA user_version=6")
     return SCHEMA_VERSION
 
 def _text(value, limit):
