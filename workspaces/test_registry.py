@@ -32,7 +32,7 @@ class RegistryTests(unittest.TestCase):
         row=[{"source_key":"one","display_name":"One"}]
         a=registry.import_catalog(self.db,"fixture",row)
         self.db.close();self.db=sqlite3.connect(self.path)
-        self.assertEqual(registry.migrate(self.db),1)
+        self.assertEqual(registry.migrate(self.db),registry.SCHEMA_VERSION)
         self.assertEqual(registry.import_catalog(self.db,"fixture",row),a)
     def test_local_name_preserved(self):
         registry.migrate(self.db)
@@ -57,7 +57,7 @@ class RegistryTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):registry.migrate(self.db)
         self.assertEqual(self.db.execute("PRAGMA user_version").fetchone()[0],0)
         self.assertEqual(self.db.execute("SELECT count(*) FROM sqlite_master").fetchone()[0],0)
-        self.assertEqual(registry.migrate(self.db),1)
+        self.assertEqual(registry.migrate(self.db),registry.SCHEMA_VERSION)
     def test_process_death_during_migration(self):
         self.db.close()
         p=subprocess.run([sys.executable,"-B","-c",
@@ -67,7 +67,7 @@ class RegistryTests(unittest.TestCase):
         self.db=sqlite3.connect(self.path)
         self.assertEqual(self.db.execute("PRAGMA user_version").fetchone()[0],0)
         self.assertEqual(self.db.execute("SELECT count(*) FROM sqlite_master").fetchone()[0],0)
-        self.assertEqual(registry.migrate(self.db),1)
+        self.assertEqual(registry.migrate(self.db),registry.SCHEMA_VERSION)
     def test_unknown_schema_preserved(self):
         self.db.execute("CREATE TABLE unrelated (x TEXT)");self.db.commit()
         with self.assertRaises(RuntimeError):registry.migrate(self.db)
