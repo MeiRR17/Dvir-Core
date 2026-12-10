@@ -1,3 +1,5 @@
+import os
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -48,6 +50,33 @@ class GalleryTests(unittest.TestCase):
         self.target.symlink_to(external)
         with self.assertRaises(OSError):
             read_screenshot(self.db, self.root, "run", self.eid)
+
+
+    def test_run_directory_symlink_rejected(self):
+        original = self.root / "run"
+        moved = self.root.parent / "moved-run"
+        original.rename(moved)
+        original.symlink_to(moved, target_is_directory=True)
+        with self.assertRaises(OSError):
+            read_screenshot(self.db, self.root, "run", self.eid)
+
+    def test_root_directory_symlink_rejected(self):
+        alias = self.root.parent / "alias"
+        alias.symlink_to(self.root, target_is_directory=True)
+        with self.assertRaises(OSError):
+            read_screenshot(self.db, alias, "run", self.eid)
+
+    def test_nonregular_fifo_rejected_without_waiting_for_writer(self):
+        self.target.unlink()
+        os.mkfifo(self.target)
+        with self.assertRaises(ValueError):
+            read_screenshot(self.db, self.root, "run", self.eid)
+
+    def test_missing_ledger_is_not_created(self):
+        missing = self.db.parent / "missing.sqlite"
+        with self.assertRaises(sqlite3.OperationalError):
+            read_screenshot(missing, self.root, "run", self.eid)
+        self.assertFalse(missing.exists())
 
 if __name__ == "__main__":
     unittest.main()
