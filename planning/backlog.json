@@ -284,12 +284,17 @@
       "id": "A1-07",
       "workstream": "A1",
       "priority": "P1",
-      "status": "planned",
+      "status": "partial",
       "title": "Build service health and logs views",
       "depends_on": [
         "A5-05"
       ],
-      "acceptance": "Present bounded logs and container readiness distinct from previous commissioning."
+      "acceptance": "Present bounded logs and container readiness distinct from previous commissioning.",
+      "evidence": {
+        "commit": "dc30c01fe09eaf59240259752721f53d35b9895d",
+        "tests": "Live diagnostics and bounded log count panels added; 76 dashboard tests passed.",
+        "limitation": "A5-05 partial; no raw logs exposed, no current HTTP readiness probe."
+      }
     },
     {
       "id": "A1-08",
@@ -676,12 +681,17 @@
       "id": "A5-05",
       "workstream": "A5",
       "priority": "P1",
-      "status": "planned",
+      "status": "partial",
       "title": "Expose service diagnostics safely",
       "depends_on": [
         "A5-04"
       ],
-      "acceptance": "Read-only bounded redacted logs, health state and image provenance; no arbitrary exec."
+      "acceptance": "Read-only bounded redacted logs, health state and image provenance; no arbitrary exec.",
+      "evidence": {
+        "commit": "dc30c01fe09eaf59240259752721f53d35b9895d",
+        "tests": "Five managed containers inspected; two running Paperless components, memory limits, stats, health, image IDs and aggregate log classifications; four new diagnostics tests.",
+        "limitation": "A5-04 partial; aggregate counts only, no raw/redacted log excerpts; no registry signature attestation."
+      }
     },
     {
       "id": "A5-06",
@@ -698,13 +708,18 @@
       "id": "A5-07",
       "workstream": "A5",
       "priority": "P2",
-      "status": "planned",
+      "status": "partial",
       "title": "Define service storage and resource policy",
       "depends_on": [
         "A6-02",
         "A5-04"
       ],
-      "acceptance": "Limits, retention, stop/restore procedures and disk reserve enforced."
+      "acceptance": "Limits, retention, stop/restore procedures and disk reserve enforced.",
+      "evidence": {
+        "commit": "dc30c01fe09eaf59240259752721f53d35b9895d",
+        "tests": "Guest budget plus 512 MiB overhead, host memory diagnostic threshold, stopped-target and existing 80 GiB disk gate. Seven controller tests passed.",
+        "limitation": "Fixed catalog budgets; no production restore, retention automation, actual service restart or arbitrary Compose config validation."
+      }
     },
     {
       "id": "A6-01",
