@@ -1,0 +1,115 @@
+"""Chromium integration tests using an isolated synthetic ledger, never owner data."""
+import http.server
+import struct
+import tempfile
+import threading
+import unittest
+import zlib
+from pathlib import Path
+from unittest import mock
+
+from playwright.sync_api import sync_playwright, expect
+
+import dashboard
+import evidence_screenshots
+from evidence_screenshots import archive_png, capture_dashboard
+from evidence_gallery import read_screenshot
+from evidence_store import EvidenceStore
+
+
+def fixture_png():
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff))
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", 32, 24, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress((b"\x00" + b"\x20\x60\xa0"*32)*24))
+            + chunk(b"IEND", b""))
+
+
+class DashboardBrowserTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.archive = self.root / "evidence-artifacts"
+        self.archive.mkdir(mode=0o700)
+        self.db = self.root / "evidence.sqlite"
+        self.store = EvidenceStore(self.db)
+        self.record = archive_png(self.archive, self.store, "fixture-run",
+                                  "fixture-step", fixture_png(), owner_approved=True)
+        self.target = self.archive / self.record["artifact"]["path"]
+        for obj, name, value in (
+            (dashboard.r, "ROOT", self.root),
+            (dashboard.j, "agent_history", lambda limit: {"tasks": []}),
+            (dashboard.projects, "project_inventory", lambda: {"projects": []}),
+            (dashboard.r, "billing", lambda provider: False),
+        ):
+            patch = mock.patch.object(obj, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), dashboard.Handler)
+        self.addCleanup(server.server_close)
+        self.url = f"http://127.0.0.1:{server.server_port}"
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 3)
+        self.addCleanup(server.shutdown)
+        playwright = sync_playwright().start()
+        self.addCleanup(playwright.stop)
+        browser = playwright.chromium.launch(headless=True)
+        self.addCleanup(browser.close)
+        context = browser.new_context(service_workers="block", accept_downloads=False)
+        self.addCleanup(context.close)
+        context.route("**/*", lambda route: route.continue_()
+                      if route.request.method == "GET" and route.request.url.startswith(self.url + "/")
+                      else route.abort())
+        self.page = context.new_page()
+        self.page.set_default_timeout(5000)
+        self.page.goto(self.url + "/")
+        expect(self.page.locator("#evidence-state")).to_contain_text("תיעוד היסטורי")
+
+    def show_image(self):
+        self.page.get_by_role("button", name="הצג תמונה").click()
+
+    def test_registered_image_decodes_and_survives_reload(self):
+        for _ in range(2):
+            self.show_image()
+            expect(self.page.locator("#image-state")).to_contain_text("צילום היסטורי")
+            self.page.wait_for_function(
+                "document.querySelector('#evidence-image').naturalWidth === 32")
+            expect(self.page.locator("#evidence-image")).to_be_visible()
+            self.page.reload()
+            expect(self.page.locator("#evidence-state")).to_contain_text("תיעוד היסטורי")
+
+    def test_tamper_hides_previous_image(self):
+        self.show_image()
+        expect(self.page.locator("#evidence-image")).to_be_visible()
+        self.target.write_bytes(b"changed")
+        self.show_image()
+        expect(self.page.locator("#image-state")).to_contain_text("נכשלה באימות")
+        expect(self.page.locator("#evidence-image")).to_be_hidden()
+
+    def test_missing_image_shows_controlled_error(self):
+        self.target.unlink()
+        self.show_image()
+        expect(self.page.locator("#image-state")).to_contain_text("נכשלה באימות")
+        expect(self.page.locator("#evidence-image")).to_be_hidden()
+
+    def test_capture_archive_gallery_roundtrip(self):
+        with mock.patch.object(evidence_screenshots, "DASHBOARD", self.url):
+            capture = capture_dashboard(self.archive, self.store, "capture-test",
+                                        "browser-capture", owner_approved=True)
+        data = read_screenshot(self.db, self.archive, "capture-test", capture["evidence_id"])
+        self.assertTrue(data.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertGreater(len(data), 1024)
+        self.page.reload()
+        row = self.page.locator("#evidence tr").filter(has_text="capture-test")
+        row.get_by_role("button", name="הצג תמונה").click()
+        self.page.wait_for_function(
+            "document.querySelector('#evidence-image').naturalWidth === 1440")
+        expect(self.page.locator("#image-state")).to_contain_text("capture-test")
+
+
+if __name__ == "__main__":
+    unittest.main()
