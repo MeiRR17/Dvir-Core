@@ -19,11 +19,14 @@ Use for routine Continue / תמשיך / Continue development, or an explicit imp
 6. Commit/push permitted changes to the designated development branch, verify remote result, and reconcile uncertain external effects by exact identity. No merge to main without separate owner authorization. Never replay an ambiguous effect blindly.
 7. Persist task disposition, next eligible task, blockers and receipts before the end of the turn. Report concise actual results, evidence and next step. Workspaces projects the ledger; unavailable integrations remain visibly disconnected/unknown.
 
+## Shared handoff and project acceptance
+Validate Foundry's versioned DispatchManifest and pinned digest against the authoritative ledger; "next task" is advisory, eligibility is recomputed at claim time. Use stable plan order and task ID tie-breaker. Require fencing, lease renewal, checkout isolation and one persisted effect intent with expected prior state and reconciliation key before each external write. No automatic takeover on expiry. When scope changes, emit a scope-change record (base digest, task IDs, reason, evidence) back to Foundry; preserve the active revision until successor approval and compare-and-set activation. Mark project complete only after all required task and acceptance evidence is verified and outstanding effects are resolved. If these runtime components are absent, do not claim fully commissioned automation; use only explicitly bounded controller work.
+
 ## Handling explicit requests
 - In-scope requested task: validate dependencies and grants; execute if eligible, otherwise explain exact blocker and choose only independent eligible work if permitted.
 - New scope: Foundry plans and reviews a successor revision. Continue on the existing approved revision only when compatible.
 - Repeated or concurrent Continue: deduplicate where supported; observe an active claim, do not start duplicate work.
-- Pause/stop: stop new claims and reconcile in-flight effects. No unsolicited launch, paid fallback or unverified autonomous execution.
+- Pause/stop: stop new claims and reconcile in-flight effects. No unsolicited launch, paid usage or unverified autonomous execution.
 
 ## Completion gate
 Verified task evidence and durable state, not a generic status claim. A subsequent Continue resumes from the recorded state, not chat memory. Preserve private bindings and receipts locally; publish only permitted nonprivate project records. Do not ask for a URL already resolved by the registry.
