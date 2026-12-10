@@ -74,6 +74,8 @@ function M.arrange(screen,id,force)
     if not force and last[k]==signature then return "unchanged" end
     local targets=layout(screen:frame(),#ws)
     if not targets then last[k]=signature;return "skipped: no windows, >8 windows, or small display" end
+    -- Do not retry a failed automatic layout on every focus event. Manual retry or membership change only.
+    last[k]=signature
     local before,touched={},{}
     for i,w in ipairs(ws) do before[i]=w:frame() end
     local function rollback()
