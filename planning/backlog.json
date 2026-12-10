@@ -933,25 +933,35 @@
       "id": "A8-02",
       "workstream": "A8",
       "priority": "P1",
-      "status": "planned",
+      "status": "partial",
       "title": "Compare Dagu with Activepieces real jobs",
       "depends_on": [
         "A5-06",
         "A8-01"
       ],
-      "acceptance": "Same synthetic job with retry and idempotency; choose default scheduler."
+      "acceptance": "Same synthetic job with retry and idempotency; choose default scheduler.",
+      "evidence": {
+        "commit": "d60c91f714c5c084c069a13a1f38b5e9f8f8f6b0",
+        "tests": "Dagu 2.27.0 real synthetic first failure, retry success on attempt two, replay attempt three preserved a single effect and original inode/mtime; 1877 ms total.",
+        "limitation": "Activepieces account setup A5-06 blocked; same job not executed in Activepieces. Dagu provisional on-demand default only; no scheduler."
+      }
     },
     {
       "id": "A8-03",
       "workstream": "A8",
       "priority": "P1",
-      "status": "planned",
+      "status": "partial",
       "title": "Add job audit and safe scheduling",
       "depends_on": [
         "A8-02",
         "A9-02"
       ],
-      "acceptance": "Explicit schedules, last/next run, timeout, cancel and retry; no duplicate execution."
+      "acceptance": "Explicit schedules, last/next run, timeout, cancel and retry; no duplicate execution.",
+      "evidence": {
+        "commit": "d60c91f714c5c084c069a13a1f38b5e9f8f8f6b0",
+        "tests": "Bounded 20-record atomic audit, exclusive lock, timeout and interrupted-record tests; fixed live health run succeeded in 1651 ms; five new workflow tests.",
+        "limitation": "A8-02 and A9-02 partial; no persistent scheduler, explicit cancellation or general retry API. Timeout covers owned process group, not all possible descendants."
+      }
     },
     {
       "id": "A8-04",
@@ -992,12 +1002,17 @@
       "id": "A8-07",
       "workstream": "A8",
       "priority": "P2",
-      "status": "planned",
+      "status": "partial",
       "title": "Expose workflow operations in Refine",
       "depends_on": [
         "A8-03"
       ],
-      "acceptance": "Run approved workflow, show audit and failure; no arbitrary command parameters."
+      "acceptance": "Run approved workflow, show audit and failure; no arbitrary command parameters.",
+      "evidence": {
+        "commit": "d60c91f714c5c084c069a13a1f38b5e9f8f8f6b0",
+        "tests": "Fixed same-origin POST and Refine health check controls; 72 backend tests passed.",
+        "limitation": "A8-03 partial; only fixed read-only workflow supported; no arbitrary commands or Activepieces connection."
+      }
     },
     {
       "id": "A9-01",
