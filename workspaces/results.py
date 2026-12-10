@@ -176,7 +176,7 @@ def complete_test(db,root,run_id,generation,scope,args,*,trusted_manifest_digest
         db.execute("UPDATE scheduler_runs SET state='completed',evidence_digest=? WHERE run_id=?",(trusted_manifest_digest,run_id))
         return True
 
-def projection(db,project_id,*,now):
+def projection(db,project_id,*,root,now):
     """Read coherent ledger snapshot; legacy receipts remain explicitly unverified."""
     bindings._project(project_id);broker._time(now);broker._ready(db)
     with registry.transaction(db):
@@ -186,12 +186,19 @@ def projection(db,project_id,*,now):
         rows=db.execute("""SELECT r.run_id,r.task_id,r.state,r.lease_until,v.manifest_digest,v.tested_sha
                           FROM scheduler_runs r LEFT JOIN verified_results v USING(run_id)
                           WHERE r.project_id=? AND r.plan_digest=? ORDER BY r.generation""",(project_id,rev)).fetchall()
-        verified={r[1] for r in rows if r[2]=="completed" and r[4]}
-        unresolved=any(r[2]=="claimed" or (r[2]=="completed" and not r[4]) for r in rows)
+        verified=set()
+        for r in rows:
+            if r[2]!="completed" or not r[4]:continue
+            try:
+                e=inspect(root,project_id,r[1],r[0])
+                if e["integrity_verified"] and e["manifest_digest"]==r[4] and e["tested_sha"]==r[5] and e["plan_digest"]==rev:
+                    verified.add(r[1])
+            except (OSError,ValueError,KeyError,TypeError,OverflowError):pass
+        unresolved=any(r[2]=="claimed" or (r[2]=="completed" and r[1] not in verified) for r in rows)
         paused=bool(db.execute("SELECT 1 FROM scheduler_pauses WHERE project_id=?",(project_id,)).fetchone())
         nxt=next((t["id"] for t in doc["tasks"] if t["id"] not in verified and set(t["depends_on"])<=verified),None)
         status="paused" if paused else "reconciliation_required" if unresolved else "eligible" if nxt else "all_tasks_recorded"
         return {"plan_digest":rev,"next_task":nxt if status=="eligible" else None,"status":status,
                 "verified_receipt_count":len(verified),"total_tasks":len(doc["tasks"]),
-                "runs":[{"run_id":r[0],"task_id":r[1],"status":("receipt_recorded" if r[4] else "unverified_completion") if r[2]=="completed" else ("expired_claim" if r[3]<=now else "claimed"),
+                "runs":[{"run_id":r[0],"task_id":r[1],"status":("receipt_verified" if r[1] in verified else "unverified_completion") if r[2]=="completed" else ("expired_claim" if r[3]<=now else "claimed"),
                          "manifest_digest":r[4],"tested_sha":r[5],"agent_running":False} for r in rows]}
