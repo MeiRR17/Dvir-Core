@@ -131,7 +131,7 @@ class SchedulerTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):registry.migrate(db)
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],4)
             self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name='scheduler_runs'").fetchone())
-            self.assertEqual(registry.migrate(db),5)
+            self.assertEqual(registry.migrate(db),registry.SCHEMA_VERSION)
         finally:db.close()
 
 if __name__=="__main__":unittest.main()
