@@ -7,11 +7,16 @@ local names = hs.settings.get(key) or {}
 local autoKey = "dvir.projectSpaces.auto.v2"
 local autos = hs.settings.get(autoKey) or {}
 local previous, last = {}, {}
+local census, stable = {}, {}
 local autoDisplays = {}
 local menu, pending, watcher, screenWatcher, filter, menuHotkey
 local released, enabled = false, false
 local lastResult = "not run"
-local function permitted() return released and hs.accessibilityState() end
+local function inMissionControl()
+    local ok,open=pcall(function() return require("dvir_mission_labels").isOpen() end)
+    return not ok or open
+end
+local function permitted() return released and hs.accessibilityState() and not inMissionControl() end
 local function active(screen,id)
     local a = spaces.activeSpaces()
     return a and a[screen:getUUID()] == id and spaces.spaceType(id) == "user"
@@ -77,9 +82,14 @@ function M.arrange(screen,id,force)
     if not permitted() or not active(screen,id) then return "blocked: permission or active Space" end
     local ws=members(screen,id)
     local k=screen:getUUID()..":"..tostring(id)
+    local counts={}
+    for _,w in ipairs(ws) do local a=w:application():name();counts[a]=(counts[a] or 0)+1 end
+    census[k]={space=id,count=#ws,apps=counts,observedAt=os.time(),display=screen:name()}
     local frame=screen:frame()
     local signature=sig(ws)..":"..tostring(frame)
     if not force and last[k]==signature then return "unchanged" end
+    -- Two consistent observations, not a transient switch/create event.
+    if not force and stable[k]~=signature then stable[k]=signature;return "waiting for stable membership" end
     local targets=layout(frame,#ws)
     if not targets then last[k]=signature;return "skipped: no windows, >12 windows, or small display" end
     -- Do not retry a failed automatic layout on every focus event. Manual retry or membership change only.
@@ -125,6 +135,7 @@ local function title()
         menu:setTooltip(id and ("Project: "..(name or ("Desktop "..id))) or "Project desktop controls")
     end
 end
+local schedule
 local function refresh()
     local a=spaces.activeSpaces() or {}
     if permitted() and enabled and spaces.screensHaveSeparateSpaces() then
@@ -132,22 +143,23 @@ local function refresh()
             local id=a[s:getUUID()]
             -- All user Spaces on the explicitly configured work display; per-Space override.
             if id and autoFor(s,id) and spaces.spaceType(id)=="user" then
-                if previous[s:getUUID()]~=id then last[s:getUUID()..":"..tostring(id)]=nil end
+                if previous[s:getUUID()]~=id then stable[s:getUUID()..":"..tostring(id)]=nil end
                 previous[s:getUUID()]=id
                 local ok,result=pcall(M.arrange,s,id,false)
                 lastResult=ok and result or "failed: layout exception"
+                if lastResult=="waiting for stable membership" then schedule() end
             end
         end
     end
     title()
 end
-local function schedule()
+schedule=function()
     if pending then pending:stop() end
     pending=hs.timer.doAfter(1.0,refresh)
 end
 function M.status()
     return {running=watcher~=nil,accessibility=hs.accessibilityState(),legacyReleased=released,
-            autoTile=enabled,names=names,autoDesktops=autos,autoDisplays=autoDisplays,lastResult=lastResult,menu=menu~=nil,menuFrame=menu and tostring(menu:frame()),menuHotkey=menuHotkey~=nil}
+            autoTile=enabled,names=names,autoDesktops=autos,autoDisplays=autoDisplays,lastResult=lastResult,census=census,menu=menu~=nil,menuFrame=menu and tostring(menu:frame()),menuHotkey=menuHotkey~=nil}
 end
 function M.stop()
     if pending then pending:stop();pending=nil end
@@ -156,7 +168,7 @@ function M.stop()
     if filter then filter:unsubscribeAll();filter=nil end
     if menuHotkey then menuHotkey:delete();menuHotkey=nil end
     if menu then menu:delete();menu=nil end
-    last={};previous={};enabled=false
+    last={};previous={};stable={};enabled=false
 end
 function M.start(opts)
     if watcher then return M end
@@ -172,7 +184,7 @@ function M.start(opts)
         return {
             {title="Project: "..(names[sid] or "(unnamed)"),disabled=true},
             {title="Rename current project desktop...",fn=function()
-                local button,value=hs.dialog.textPrompt("Rename project desktop","Menu bar project name; not native Mission Control title.",names[sid] or "","Save","Cancel")
+                local button,value=hs.dialog.textPrompt("Rename project desktop","Project name for the menu and Mission Control overlay.",names[sid] or "","Save","Cancel")
                 if button=="Save" and active(s,id) and type(value)=="string" and #value<=100 then
                     names[sid]=value~="" and value or nil
                     if not names[sid] then autos[sid]=nil end
@@ -187,6 +199,20 @@ function M.start(opts)
                     autos[sid]=not autoFor(s,id);hs.settings.set(autoKey,autos);last[s:getUUID()..":"..sid]=nil;schedule()
                 end
             end},
+            {title="Window census (last observed)",menu=(function()
+                local out={}
+                local activeMap=spaces.activeSpaces() or {}
+                for _,scr in ipairs(hs.screen.allScreens()) do
+                    for _,sid2 in ipairs(spaces.spacesForScreen(scr) or {}) do
+                        if spaces.spaceType(sid2)=="user" then
+                            local entry=census[scr:getUUID()..":"..tostring(sid2)]
+                            local count=entry and tostring(entry.count) or "not observed"
+                            out[#out+1]={title=(names[tostring(sid2)] or ("Space "..sid2)).." - "..count..(activeMap[scr:getUUID()]==sid2 and " (active)" or " (last seen)"),disabled=true}
+                        end
+                    end
+                end
+                return out
+            end)()},
             {title="Last result: "..lastResult,disabled=true},
             {title="Stop Project Spaces",fn=M.stop}
         }
@@ -199,7 +225,7 @@ function M.start(opts)
     watcher=spaces.watcher.new(schedule):start()
     screenWatcher=hs.screen.watcher.new(function()
         -- A changed display geometry or hotplug requires a new verified layout.
-        last={};previous={};schedule()
+        last={};previous={};stable={};schedule()
     end):start()
     local wf=hs.window.filter
     filter=wf.new()
