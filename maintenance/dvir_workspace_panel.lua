@@ -47,6 +47,16 @@ function M.pin()
     local ids=hs.spaces.windowSpaces(w)
     if type(ids)~="table" or #ids~=1 then return "Ambiguous panel membership" end
     if ids[1]==id then return "Pinned" end
+    -- Cross-display movement must first put the panel on the target display.
+    -- Only move its own window and only while the target desktop is active.
+    local current=w:screen()
+    if current and current:getUUID()~=s:getUUID() then
+        if hs.spaces.activeSpaces()[s:getUUID()]~=id then return "Waiting for Control Center display" end
+        local f=s:frame();local r=w:frame()
+        local width=math.min(r.w,f.w-48);local height=math.min(r.h,f.h-48)
+        w:setFrame(hs.geometry.rect(f.x+(f.w-width)/2,f.y+(f.h-height)/2,width,height),0)
+        return "Panel repositioned; awaiting verification"
+    end
     local ok,err=hs.spaces.moveWindowToSpace(w:id(),id)
     if not ok then return "Pin failed: "..tostring(err) end
     local after=hs.spaces.windowSpaces(w)
@@ -75,6 +85,43 @@ function M.catalog()
     end
     return out,true
 end
+function M.autoMatch(rows,catalog)
+    -- Already linked URLs are authoritative; repository identity is a second exact key.
+    -- Never bind by a desktop title alone. Ambiguous or duplicate targets remain unassigned.
+    local byURL,byRepo,claimed={}, {}, {}
+    for _,r in ipairs(catalog) do
+        byURL[r.url]=r
+        local repo=M.repoURL(r.repository)
+        if repo then
+            local key=repo:lower()
+            byRepo[key]=byRepo[key] or {}
+            table.insert(byRepo[key],r)
+        end
+    end
+    for _,row in ipairs(rows) do if row.link~="" then claimed[row.link]=(claimed[row.link] or 0)+1 end end
+    local proposed,counts={},{}
+    for i,row in ipairs(rows) do
+        if not row.controlCenter and row.link=="" and row.repo~="" then
+            local repo=M.repoURL(row.repo)
+            local candidates=repo and byRepo[repo:lower()] or nil
+            if candidates and #candidates==1 and not claimed[candidates[1].url] then
+                proposed[i]=candidates[1];counts[candidates[1].url]=(counts[candidates[1].url] or 0)+1
+            end
+        end
+    end
+    local out={}
+    for i,row in ipairs(rows) do
+        local r=row.link~="" and claimed[row.link]==1 and byURL[row.link] or nil
+        if not r and proposed[i] and counts[proposed[i].url]==1 then r=proposed[i] end
+        if r and not row.controlCenter then
+            local repo=M.repoURL(r.repository)
+            if row.repo=="" or not repo or M.repoURL(row.repo):lower()==repo:lower() then
+                out[#out+1]={display=row.display,id=row.id,url=r.url,repo=repo or "",label=r.label}
+            end
+        end
+    end
+    return out
+end
 function M.state()
     local status=manager().status()
     local catalog,connected=M.catalog()
@@ -92,6 +139,21 @@ function M.state()
         rows[#rows+1]={id=c.spaceID,display=c.display,label=c.text,subtitle=c.subText,name=name or "",active=active[c.display]==c.spaceID,
             count=census and census.count or nil,apps=census and census.apps or {},observed=census and census.observedAt or nil,
             automatic=auto,link=links[key] or "",repo=repos[key] or "",controlCenter=center.id==c.spaceID and center.display==c.display,saved=status.profiles.snapshots[key]~=nil}
+    end
+    if connected then
+        local changed=false
+        local matches=M.autoMatch(rows,catalog)
+        for _,match in ipairs(matches) do
+            local key=k(match.display,match.id)
+            for _,row in ipairs(rows) do
+                if row.id==match.id and row.display==match.display then
+                    if row.link=="" then row.link=match.url;links[key]=match.url;changed=true end
+                    if row.repo=="" and match.repo~="" then row.repo=match.repo;repos[key]=match.repo;changed=true end
+                    row.verified=true
+                end
+            end
+        end
+        if changed then hs.settings.set(linksKey,links);hs.settings.set(repoKey,repos) end
     end
     return {rows=rows,running=status.running,access=status.accessibility,recovery=status.profiles.recoveryProfiles or 0,catalog=catalog,catalogConnected=connected}
 end
@@ -189,10 +251,10 @@ window.render=({state,message})=>{
  const c=el('section','card'+(row.active?' active':''));const head=el('div','head');const heading=el('h2','',row.label);heading.title='Double-click to rename';heading.tabIndex=0;heading.style.cursor='text';const edit=()=>{if(head.querySelector('input'))return;const inp=el('input');inp.value=row.name||row.label;inp.maxLength=100;inp.style.cssText='width:100%;min-width:0;background:#11161c;color:white;border:1px solid #7398c7;border-radius:6px;padding:6px';heading.replaceWith(inp);inp.focus();inp.select();let done=false;const finish=(save)=>{if(done)return;done=true;if(save)send('rename',row,inp.value);else inp.replaceWith(heading)};inp.onkeydown=e=>{if(e.key==='Enter')finish(true);if(e.key==='Escape')finish(false)};inp.onblur=()=>finish(true)};heading.ondblclick=edit;heading.onkeydown=e=>{if(e.key==='Enter')edit()};head.append(heading,el('span','pill',row.controlCenter?'CONTROL CENTER':row.active?'ACTIVE':'DESKTOP'));c.append(head,el('p','small',row.subtitle));
  c.append(el('p','small',(row.count===undefined?'Not observed':row.count+' windows · '+Object.keys(row.apps||{}).join(', '))+(row.active?'':' · last seen')));
  c.append(el('p','small','Double-click title to rename'));
- const link=el('input');link.value=row.link;link.placeholder='https://chatgpt.com/g/g-p-…/project';link.setAttribute('aria-label','ChatGPT project link');const l=el('div','field');l.append(link,button('Link',()=>send('link',row,link.value)));c.append(l);
+ c.append(el('p','small',row.controlCenter?'Management workspace':row.verified?'ChatGPT project · linked from catalog':row.link?'ChatGPT project · saved link, awaiting verification':'ChatGPT project · awaiting discovery'));
  const choices=Array.isArray(state.catalog)?state.catalog:[];
- if(choices.length){const pick=el('select');pick.style.cssText='width:100%;background:#11161c;color:white;border:1px solid #303844;border-radius:7px;padding:8px';const initial=el('option','','Select detected ChatGPT project');initial.value='';pick.append(initial);for(const item of choices){const o=el('option','',(item.label||item.id)+(item.repository?' · '+item.repository:''));o.value=item.id;if(item.url===row.link)o.selected=true;pick.append(o)}pick.onchange=()=>{if(pick.value)send('selectDetected',row,pick.value)};const p=el('div','field');p.append(pick);c.append(p)}
- const repo=el('input');repo.value=row.repo;repo.placeholder='GitHub owner/repository';repo.setAttribute('aria-label','GitHub repository');const g=el('div','field');g.append(repo,button('Link',()=>send('repo',row,repo.value)));c.append(g);
+ if(choices.length&&!row.controlCenter&&!row.verified){const pick=el('select');pick.style.cssText='width:100%;background:#11161c;color:white;border:1px solid #303844;border-radius:7px;padding:8px';const initial=el('option','','Select detected ChatGPT project');initial.value='';pick.append(initial);for(const item of choices){const o=el('option','',(item.label||item.id)+(item.repository?' · '+item.repository:''));o.value=item.id;if(item.url===row.link)o.selected=true;pick.append(o)}pick.onchange=()=>{if(pick.value)send('selectDetected',row,pick.value)};const p=el('div','field');p.append(pick);c.append(p)}
+ c.append(el('p','small',row.repo?'GitHub · '+row.repo.replace('https://github.com/',''):'GitHub · awaiting repository mapping'));
  const toggle=el('input');toggle.type='checkbox';toggle.checked=row.automatic;toggle.disabled=!row.active;toggle.onchange=()=>send('auto',row,toggle.checked);const lab=el('label');lab.append(toggle,el('span','muted','Automatic arrangement'));c.append(lab);
  const actions=el('div','actions');actions.append(button('Switch',()=>send('switch',row),true,row.active),button('Arrange',()=>send('arrange',row),false,!row.active),button('Save layout',()=>send('save',row),false,!row.active),button('Restore',()=>send('restore',row),false,!row.active||!row.saved),button('Open ChatGPT project',()=>send('openProject',row),false,!row.active||!row.link),button('GitHub',()=>send('openRepo',row),false,!row.repo));c.append(actions);cards.append(c)
  }
@@ -213,7 +275,7 @@ function M.show()
         local ok,result=pcall(M.perform,body)
         push(ok and result or "Action failed")
     end)
-    local f=hs.screen.mainScreen():frame()
+    local f=(s or hs.screen.mainScreen()):frame()
     local w=math.min(1080,f.w-48);local h=math.min(780,f.h-48)
     M.view=hs.webview.new({x=f.x+(f.w-w)/2,y=f.y+(f.h-h)/2,w=w,h=h},{privateBrowsing=true},M.controller)
     M.view:windowStyle({"titled","closable","resizable","miniaturizable"}):windowTitle("Dvir Workspaces"):allowTextEntry(true):allowNewWindows(false):deleteOnClose(false)
