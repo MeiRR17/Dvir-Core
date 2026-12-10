@@ -202,6 +202,8 @@ function M.start(opts)
             {title="Find project / desktop...",fn=function() hs.timer.doAfter(0.15,profiles.choose) end},
             {title="Save current window layout",disabled=not permitted(),fn=function() hs.alert.show(profiles.save(M,s,id)) end},
             {title="Restore saved window layout",disabled=not permitted(),fn=function() hs.alert.show(profiles.restore(M,s,id)) end},
+            {title="Recover layout from any saved project...",disabled=not permitted(),fn=function() hs.timer.doAfter(0.15,function() profiles.recover(M,s,id,false) end) end},
+            {title="Open missing apps from saved project...",disabled=not permitted(),fn=function() hs.timer.doAfter(0.15,function() profiles.recover(M,s,id,true) end) end},
             {title="Arrange this desktop now",disabled=not permitted(),fn=function() lastResult=M.arrange(s,id,true);hs.alert.show(lastResult) end},
             {title="Auto-arrange this desktop",checked=enabled and autoFor(s,id),disabled=not permitted(),fn=function()
                 if permitted() and active(s,id) then
