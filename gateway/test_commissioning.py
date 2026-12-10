@@ -6,6 +6,7 @@ import plans as p
 import projects
 import orchestrator as o
 import workflow as w
+import context_grants as cg
 class WorkflowTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory()
@@ -82,4 +83,45 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("Stop and report",normalized["steps"][0]["action"])
         step["unexpected"]=True
         with self.assertRaises(ValueError):w.normalize_plan(self.plan)
+    def test_blocked_planner_no_plan_created(self):
+        with patch.object(r,"billing",return_value=True),patch.object(r,"agent_prompt",return_value={"status":"blocked","reasons":["quota"]}) as prompt,patch.object(p,"plan_create") as create:
+            out=w.workflow_plan("synthetic","test","","synthetic")
+        self.assertEqual((out["status"],out["stage"]),("blocked","planner"))
+        prompt.assert_called_once();create.assert_not_called()
+    def test_blocked_reviewer_preserves_draft(self):
+        a={"status":"completed","observed_models":["claude-opus-5-5"],"task_id":"fixture","result":json.dumps(self.plan)}
+        b={"status":"blocked","reasons":["quota"],"native_turn_context":{"provider":"openai","turn":{"model":"gpt-6.2-astra"},"reroute_event":False}}
+        self.assertFalse(o.trusted_review(b))
+        with patch.object(r,"billing",return_value=True),patch.object(r,"agent_prompt",side_effect=[a,b]) as prompt,patch.object(p,"plan_approve") as approve:
+            out=w.workflow_plan("synthetic","test","","synthetic")
+        self.assertEqual((out["status"],out["stage"]),("blocked","reviewer"))
+        self.assertEqual(prompt.call_count,2);approve.assert_not_called()
+        self.assertEqual(p.plan_get(out["plan_id"])["status"],"draft")
+        self.assertEqual(p.plan_next(out["plan_id"])["ready"],[])
+    def test_scoped_grant(self):
+        with patch.object(r,"agent_prompt") as call:
+            with self.assertRaises(ValueError):cg.prepare("Dvir-Core","test",{".env":"fixture"})
+            g=cg.prepare("Dvir-Core","test",{"example.py":"def f(): return 1"})
+            with self.assertRaises(ValueError):cg.consume(g["grant_id"],"wrong","fixture")
+            self.assertEqual(w.workflow_private_plan(g["grant_id"],g["digest"],"fixture")["stage"],"billing")
+            call.assert_not_called()
+        a={"status":"completed","observed_models":["claude-opus-5-5"],"task_id":"fixture","result":json.dumps(self.plan)}
+        b={"status":"completed_model_unverified","task_id":"fixture-review","native_turn_context":{"provider":"openai","turn":{"model":"gpt-6.2-astra"},"reroute_event":False},"result":json.dumps({"decision":"accepted","findings":"fixture"})}
+        with patch.object(r,"billing",return_value=True),patch.object(r,"agent_prompt",side_effect=[a,b]) as call:
+            out=w.workflow_private_plan(g["grant_id"],g["digest"],"fixture approval only")
+            self.assertEqual(out["status"],"reviewed")
+            self.assertTrue(all(c.args[3]=="private_approved" for c in call.call_args_list))
+            with self.assertRaises(ValueError):w.workflow_private_plan(g["grant_id"],g["digest"],"fixture")
+            self.assertEqual(call.call_count,2)
+        with self.assertRaises(ValueError):r.agent_prompt("claude","fixture","test","private_approved","low")
+    def test_independent_billing_observation(self):
+        import time
+        d={"owner_confirmed":True,"claude":True,"codex":True,"recorded_at":time.time()-90000,
+           "official_observations":{"claude":{"source":"official_usage_page","observed_at":time.time(),"credits_disabled":True,"auto_reload_disabled":True,"balance_zero":True}}}
+        (r.ROOT/"billing-attestation.json").write_text(json.dumps(d))
+        self.assertTrue(r.billing("claude"))
+        self.assertFalse(r.billing("codex"))
+        d["official_observations"]["claude"]["credits_disabled"]=False
+        (r.ROOT/"billing-attestation.json").write_text(json.dumps(d))
+        self.assertFalse(r.billing("claude"))
 if __name__=="__main__":unittest.main()
