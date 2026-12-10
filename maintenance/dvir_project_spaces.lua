@@ -55,12 +55,12 @@ local function sig(ws)
     return table.concat(result,",")
 end
 local function layout(f,n)
-    if n<1 or n>8 then return nil end
+    if type(n)~="number" or n%1~=0 or n<1 or n>12 then return nil end
     local result={}
-    local rows=n<=3 and 1 or 2
+    local rows=n<=3 and 1 or (n<=8 and 2 or 3)
     local gap=8
     for r=0,rows-1 do
-        local c=rows==1 and n or (r==0 and math.ceil(n/2) or math.floor(n/2))
+        local c=math.floor(n/rows)+(r<n%rows and 1 or 0)
         local width=(f.w-gap*(c+1))/c
         local height=(f.h-gap*(rows+1))/rows
         if width<480 or height<300 then return nil end
@@ -77,10 +77,11 @@ function M.arrange(screen,id,force)
     if not permitted() or not active(screen,id) then return "blocked: permission or active Space" end
     local ws=members(screen,id)
     local k=screen:getUUID()..":"..tostring(id)
-    local signature=sig(ws)
+    local frame=screen:frame()
+    local signature=sig(ws)..":"..tostring(frame)
     if not force and last[k]==signature then return "unchanged" end
-    local targets=layout(screen:frame(),#ws)
-    if not targets then last[k]=signature;return "skipped: no windows, >8 windows, or small display" end
+    local targets=layout(frame,#ws)
+    if not targets then last[k]=signature;return "skipped: no windows, >12 windows, or small display" end
     -- Do not retry a failed automatic layout on every focus event. Manual retry or membership change only.
     last[k]=signature
     local before,touched={},{}
@@ -196,10 +197,13 @@ function M.start(opts)
         menuHotkey=hs.hotkey.bind(mods,2,function() menu:popupMenu(hs.mouse.absolutePosition()) end)
     end
     watcher=spaces.watcher.new(schedule):start()
-    screenWatcher=hs.screen.watcher.new(schedule):start()
+    screenWatcher=hs.screen.watcher.new(function()
+        -- A changed display geometry or hotplug requires a new verified layout.
+        last={};previous={};schedule()
+    end):start()
     local wf=hs.window.filter
     filter=wf.new()
-    filter:subscribe({wf.windowCreated,wf.windowDestroyed,wf.windowInCurrentSpace,wf.windowNotInCurrentSpace,wf.windowMinimized,wf.windowUnminimized,wf.windowFocused},schedule)
+    filter:subscribe({wf.windowCreated,wf.windowDestroyed,wf.windowInCurrentSpace,wf.windowNotInCurrentSpace,wf.windowMinimized,wf.windowUnminimized},schedule)
     title()
     schedule()
     return M
