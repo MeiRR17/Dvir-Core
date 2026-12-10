@@ -124,7 +124,7 @@ class BrokerTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):registry.migrate(db)
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],3)
             self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name='effect_grants'").fetchone())
-            self.assertEqual(registry.migrate(db),4)
+            self.assertEqual(registry.migrate(db),registry.SCHEMA_VERSION)
         finally:db.close()
 
 if __name__=="__main__":unittest.main()
