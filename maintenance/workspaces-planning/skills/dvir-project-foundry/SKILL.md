@@ -19,6 +19,9 @@ Use when the owner requests a new project, material change of scope, a new capab
 6. Provision only the authorized resources, using idempotent operations with exact target verification. Reuse existing GitHub repo and ChatGPT project when confirmed. If supported ChatGPT creation/binding is unavailable, expose a bounded one-time owner handoff; do not bypass restrictions. Store private account IDs and device bindings locally, not in public repositories.
 7. Save plan, decisions, dependency graph, source audit and status in the designated development branch and local ledger when available. Output exact project ID, approved revision digest (or draft status), next eligible task, blockers and handoff to dvir-project-executor.
 
+## Shared handoff and revisions
+Emit a versioned DispatchManifest: project UUID, exact repository ID, authorized branch, immutable plan reference and SHA-256, graph reference/digest, schema version, approval reference and required capabilities. Private grants and account bindings remain local. Stage the draft before provisioning; verify target and published digest before activating. Do not include a private manifest in a public repository. A scope-change request from Executor includes base digest, impacted task IDs, reason and evidence; map retained, modified, new and retired tasks explicitly. Activate the successor only against the expected base revision; do not silently carry forward invalid evidence. Decide whether active runs finish on the pinned revision or stop before further effects. See the shared handoff contract in the repository planning root.
+
 ## Completion gate
 A plan is ready for dispatch only if the graph validates, target is confirmed, plan review and approval are recorded, and applicable action grants exist. A draft never grants authorization. Do not start development merely because planning returned text. Do not merge main or overwrite occupied worktrees. Report unavailable adapters and evidence honestly.
 
