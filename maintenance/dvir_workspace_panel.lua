@@ -85,10 +85,29 @@ function M.catalog()
     end
     return out,true
 end
-function M.autoMatch(rows,catalog)
-    -- Already linked URLs are authoritative; repository identity is a second exact key.
-    -- Never bind by a desktop title alone. Ambiguous or duplicate targets remain unassigned.
-    local byURL,byRepo,claimed={}, {}, {}
+function M.localRepositories()
+    local file=io.open(os.getenv("HOME").."/.local/share/dvir-workspaces/repositories.json","rb")
+    if not file then return {} end
+    local data=file:read(262145);file:close()
+    if not data or #data>262144 then return {} end
+    local ok,doc=pcall(hs.json.decode,data)
+    if not ok or type(doc)~="table" or doc.version~=1 or type(doc.repositories)~="table" or #doc.repositories>1000 then return {} end
+    local out={}
+    for _,r in ipairs(doc.repositories) do
+        if type(r)=="table" and M.repoURL(r.repository) then out[#out+1]=r.repository end
+    end
+    return out
+end
+function M.autoMatch(rows,catalog,localRepos)
+    local byURL,byRepo,claimed,names={}, {}, {}, {}
+    for _,value in ipairs(localRepos or {}) do
+        local url=M.repoURL(value)
+        if url then
+            local name=url:match('/([^/]+)$'):lower()
+            names[name]=names[name] or {}
+            names[name][url:lower()]=url
+        end
+    end
     for _,r in ipairs(catalog) do
         byURL[r.url]=r
         local repo=M.repoURL(r.repository)
@@ -101,8 +120,13 @@ function M.autoMatch(rows,catalog)
     for _,row in ipairs(rows) do if row.link~="" then claimed[row.link]=(claimed[row.link] or 0)+1 end end
     local proposed,counts={},{}
     for i,row in ipairs(rows) do
-        if not row.controlCenter and row.link=="" and row.repo~="" then
+        if not row.controlCenter and row.link=="" then
             local repo=M.repoURL(row.repo)
+            if not repo and type(row.name)=="string" and row.name~="" then
+                local count=0
+                for _,v in pairs(names[row.name:lower()] or {}) do count=count+1;repo=v end
+                if count~=1 then repo=nil end
+            end
             local candidates=repo and byRepo[repo:lower()] or nil
             if candidates and #candidates==1 and not claimed[candidates[1].url] then
                 proposed[i]=candidates[1];counts[candidates[1].url]=(counts[candidates[1].url] or 0)+1
@@ -115,7 +139,8 @@ function M.autoMatch(rows,catalog)
         if not r and proposed[i] and counts[proposed[i].url]==1 then r=proposed[i] end
         if r and not row.controlCenter then
             local repo=M.repoURL(r.repository)
-            if row.repo=="" or not repo or M.repoURL(row.repo):lower()==repo:lower() then
+            local existing=M.repoURL(row.repo)
+            if row.repo=="" or not repo or (existing and existing:lower()==repo:lower()) then
                 out[#out+1]={display=row.display,id=row.id,url=r.url,repo=repo or "",label=r.label}
             end
         end
@@ -142,7 +167,7 @@ function M.state()
     end
     if connected then
         local changed=false
-        local matches=M.autoMatch(rows,catalog)
+        local matches=M.autoMatch(rows,catalog,M.localRepositories())
         for _,match in ipairs(matches) do
             local key=k(match.display,match.id)
             for _,row in ipairs(rows) do
@@ -155,7 +180,7 @@ function M.state()
         end
         if changed then hs.settings.set(linksKey,links);hs.settings.set(repoKey,repos) end
     end
-    return {rows=rows,running=status.running,access=status.accessibility,recovery=status.profiles.recoveryProfiles or 0,catalog=catalog,catalogConnected=connected}
+    return {rows=rows,running=status.running,access=status.accessibility,recovery=status.profiles.recoveryProfiles or 0,catalog=catalog,catalogConnected=connected,localRepositoryCount=#M.localRepositories()}
 end
 local function push(message)
     if not M.view then return end
@@ -245,7 +270,7 @@ document.getElementById('refresh').onclick=()=>send('refresh');
 window.render=({state,message})=>{
  document.getElementById('status').textContent=message||(!state.access?'Accessibility permission required':'Connected to local workspace manager');
  const metrics=document.getElementById('metrics');metrics.replaceChildren();
- for(const [label,value] of [['Desktops',state.rows.length],['Named projects',state.rows.filter(x=>x.name).length],['AutoPilot catalog',state.catalogConnected?(state.catalog||[]).length:'Offline']]){const d=el('div','metric');d.append(el('span','muted',label),el('strong','',value));metrics.append(d)}
+ for(const [label,value] of [['Desktops',state.rows.length],['Named projects',state.rows.filter(x=>x.name).length],['Local repositories',state.localRepositoryCount],['AutoPilot catalog',state.catalogConnected?(state.catalog||[]).length:'Offline']]){const d=el('div','metric');d.append(el('span','muted',label),el('strong','',value));metrics.append(d)}
  const cards=document.getElementById('cards');cards.replaceChildren();
  for(const row of state.rows){
  const c=el('section','card'+(row.active?' active':''));const head=el('div','head');const heading=el('h2','',row.label);heading.title='Double-click to rename';heading.tabIndex=0;heading.style.cursor='text';const edit=()=>{if(head.querySelector('input'))return;const inp=el('input');inp.value=row.name||row.label;inp.maxLength=100;inp.style.cssText='width:100%;min-width:0;background:#11161c;color:white;border:1px solid #7398c7;border-radius:6px;padding:6px';heading.replaceWith(inp);inp.focus();inp.select();let done=false;const finish=(save)=>{if(done)return;done=true;if(save)send('rename',row,inp.value);else inp.replaceWith(heading)};inp.onkeydown=e=>{if(e.key==='Enter')finish(true);if(e.key==='Escape')finish(false)};inp.onblur=()=>finish(true)};heading.ondblclick=edit;heading.onkeydown=e=>{if(e.key==='Enter')edit()};head.append(heading,el('span','pill',row.controlCenter?'CONTROL CENTER':row.active?'ACTIVE':'DESKTOP'));c.append(head,el('p','small',row.subtitle));
