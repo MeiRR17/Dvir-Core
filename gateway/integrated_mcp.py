@@ -50,6 +50,8 @@ REGISTRY=[
  ("productivity_resources",lambda:productivity.dispatch("productivity_resources",{}),"Read aggregate resource observations.",{},[]),
  ("productivity_tool_status",lambda rank:productivity.dispatch("productivity_tool_status",{"rank":rank}),"Read fixed candidate verification status.",{"rank":{"type":"integer","minimum":1,"maximum":50}},["rank"]),
 
+ ("context_prepare",w.context_prepare,"Prepare exact selected project text locally for explicit owner consent; no provider calls.",{"project":STR,"goal":STR,"files":{"type":"object"}},["project","goal","files"]),
+ ("workflow_private_plan",w.workflow_private_plan,"Use a one-time context grant after explicit owner approval to share the exact selected text with Claude and Codex.",{"grant_id":STR,"digest":STR,"owner_approval":STR,"effort":{"type":"string","enum":["high","xhigh"]}},["grant_id","digest","owner_approval"]),
 ]
  
 def handler(fn,props,required):
