@@ -1,0 +1,115 @@
+A07 — isolated tests on target Mac, including actual legacy AutoPilot catalog host file creation and a synthetic conversation binding followed by a scheduler claim. No live Chrome connection, authenticated account, navigation or dispatched execution.
+Command: python -B -m unittest -v test_registry test_bindings test_plans test_broker test_planner_router test_scheduler test_runs test_browser_handoff
+Exit code: 0
+Private local evidence location omitted.
+
+registry.py fef7f9670c98c3a7b27958994ce03274cddb81c4
+bindings.py c55af9c5c34aa1319d750591f56fb673d00c7554
+plans.py 00046a952ce7d8ccc18dadef363ae4629668045f
+broker.py 60b05a5429f356c9f912fa26a8236d4fe847e4c2
+scheduler.py 80f1898e5cca7460131b86a5321ea3214cc7b786
+runs.py 81fc7fae24480a310d46484f7c67983165ae1678
+browser_handoff.py d487855ccd3d385b1c60e0152e1662679afd1dcc
+test_registry.py c790925f927fb7a0fdf0cff29cf6c45525f1cfe7
+test_bindings.py 0366f2adf76e3144fa459c8c7a44411fda345b73
+test_plans.py d11c19c0c97a68f1b442983054664d89ab191f5c
+test_broker.py 854c275d4452b0b0c75e4649b084920c2153e269
+test_scheduler.py e473dff0c73c1ad492abf010b9f55083ea8183a3
+test_runs.py c090ed8889e3f28f13c0432a970a689f1911dfa8
+test_browser_handoff.py d318ac1bb5af66b7211aecf4c84564f9204ab211
+workspace_catalog_host.py 6be016338ddf15ebb35995488aa0bfa57d9882fc
+planner_router.py 61050bb4d62ab4d592157f6e2542ea0026d76898
+test_planner_router.py 4c34597dc1771cb11ec057e38deaf64ea65ae0be
+test_import_failure_rolls_back (test_registry.RegistryTests.test_import_failure_rolls_back) ... ok
+test_invalid_batch_no_partial_import (test_registry.RegistryTests.test_invalid_batch_no_partial_import) ... ok
+test_local_name_preserved (test_registry.RegistryTests.test_local_name_preserved) ... ok
+test_migration_rollback (test_registry.RegistryTests.test_migration_rollback) ... ok
+test_namespaces_are_not_bindings (test_registry.RegistryTests.test_namespaces_are_not_bindings) ... ok
+test_process_death_during_migration (test_registry.RegistryTests.test_process_death_during_migration) ... ok
+test_reopen_and_idempotent_migration (test_registry.RegistryTests.test_reopen_and_idempotent_migration) ... ok
+test_repeat_import_preserves_identity (test_registry.RegistryTests.test_repeat_import_preserves_identity) ... ok
+test_unknown_schema_preserved (test_registry.RegistryTests.test_unknown_schema_preserved) ... ok
+test_concurrent_conflict_only_one_winner (test_bindings.BindingTests.test_concurrent_conflict_only_one_winner) ... ok
+test_duplicate_confirmation_is_idempotent (test_bindings.BindingTests.test_duplicate_confirmation_is_idempotent) ... ok
+test_invalid_confirmation_denied (test_bindings.BindingTests.test_invalid_confirmation_denied) ... ok
+test_rename_preserves_binding_and_history (test_bindings.BindingTests.test_rename_preserves_binding_and_history) ... ok
+test_repo_conflict_preserves_original (test_bindings.BindingTests.test_repo_conflict_preserves_original) ... ok
+test_same_title_conversations_resolve_exactly (test_bindings.BindingTests.test_same_title_conversations_resolve_exactly) ... ok
+test_scope_must_match (test_bindings.BindingTests.test_scope_must_match) ... ok
+test_two_worktrees_remain_distinct_records (test_bindings.BindingTests.test_two_worktrees_remain_distinct_records) ... ok
+test_v1_upgrade_preserves_ids_and_rolls_back (test_bindings.BindingTests.test_v1_upgrade_preserves_ids_and_rolls_back) ... ok
+test_approval_and_revision_immutable (test_plans.PlanTests.test_approval_and_revision_immutable) ... ok
+test_canonical_draft_idempotent (test_plans.PlanTests.test_canonical_draft_idempotent) ... ok
+test_changed_acceptance_needs_new_approval (test_plans.PlanTests.test_changed_acceptance_needs_new_approval) ... ok
+test_cycle_missing_and_duplicate_rejected (test_plans.PlanTests.test_cycle_missing_and_duplicate_rejected) ... ok
+test_draft_cannot_activate_without_approval (test_plans.PlanTests.test_draft_cannot_activate_without_approval) ... ok
+test_other_project_cannot_approve_or_use_revision (test_plans.PlanTests.test_other_project_cannot_approve_or_use_revision) ... ok
+test_race_only_one_successor (test_plans.PlanTests.test_race_only_one_successor) ... ok
+test_reopen_exact_snapshot (test_plans.PlanTests.test_reopen_exact_snapshot) ... ok
+test_stale_successor_blocked (test_plans.PlanTests.test_stale_successor_blocked) ... ok
+test_v2_migration_rollback_and_preservation (test_plans.PlanTests.test_v2_migration_rollback_and_preservation) ... ok
+test_audit_contains_no_argument_or_approval_secret (test_broker.BrokerTests.test_audit_contains_no_argument_or_approval_secret) ... ok
+test_concurrent_consumption_one_winner (test_broker.BrokerTests.test_concurrent_consumption_one_winner) ... ok
+test_device_enrollment_and_exact_binding (test_broker.BrokerTests.test_device_enrollment_and_exact_binding) ... ok
+test_expired_future_and_revoked (test_broker.BrokerTests.test_expired_future_and_revoked) ... ok
+test_one_shot_never_dispatches (test_broker.BrokerTests.test_one_shot_never_dispatches) ... ok
+test_opus_only_confirmed_exhaustion (test_broker.BrokerTests.test_opus_only_confirmed_exhaustion) ... ok
+test_planner_stale_paid_and_unknown_denied (test_broker.BrokerTests.test_planner_stale_paid_and_unknown_denied) ... ok
+test_stale_revision_invalidates_grant (test_broker.BrokerTests.test_stale_revision_invalidates_grant) ... ok
+test_v3_migration_rollback (test_broker.BrokerTests.test_v3_migration_rollback) ... ok
+test_wrong_arguments_denied (test_broker.BrokerTests.test_wrong_arguments_denied) ... ok
+test_wrong_branch_and_action_denied (test_broker.BrokerTests.test_wrong_branch_and_action_denied) ... ok
+test_wrong_planner_model_or_effort (test_broker.BrokerTests.test_wrong_planner_model_or_effort) ... ok
+test_billing (test_planner_router.RouterTests.test_billing) ... ok
+test_exhaustion_both_windows (test_planner_router.RouterTests.test_exhaustion_both_windows) ... ok
+test_fallback_real_call_contract_mocked (test_planner_router.RouterTests.test_fallback_real_call_contract_mocked) ... ok
+test_invalid_evidence (test_planner_router.RouterTests.test_invalid_evidence) ... ok
+test_model_mismatch_denied (test_planner_router.RouterTests.test_model_mismatch_denied) ... ok
+test_primary (test_planner_router.RouterTests.test_primary) ... ok
+test_private_denied (test_planner_router.RouterTests.test_private_denied) ... ok
+test_reserve_is_not_exhaustion (test_planner_router.RouterTests.test_reserve_is_not_exhaustion) ... ok
+test_route_does_not_retry_failed_call (test_planner_router.RouterTests.test_route_does_not_retry_failed_call) ... ok
+test_approval_consumption_rolls_back_with_intent (test_scheduler.SchedulerTests.test_approval_consumption_rolls_back_with_intent) ... ok
+test_dependency_order_and_no_consumption (test_scheduler.SchedulerTests.test_dependency_order_and_no_consumption) ... ok
+test_expiry_never_steals_claim (test_scheduler.SchedulerTests.test_expiry_never_steals_claim) ... ok
+test_independent_project_remains_routable (test_scheduler.SchedulerTests.test_independent_project_remains_routable) ... ok
+test_pause_requires_new_request (test_scheduler.SchedulerTests.test_pause_requires_new_request) ... ok
+test_race_two_requests_one_claim_and_intent (test_scheduler.SchedulerTests.test_race_two_requests_one_claim_and_intent) ... ok
+test_receipt_fencing_and_plan_complete (test_scheduler.SchedulerTests.test_receipt_fencing_and_plan_complete) ... ok
+test_replay_after_completion_does_not_advance (test_scheduler.SchedulerTests.test_replay_after_completion_does_not_advance) ... ok
+test_revision_change_blocked_while_claimed (test_scheduler.SchedulerTests.test_revision_change_blocked_while_claimed) ... ok
+test_v4_migration_rollback (test_scheduler.SchedulerTests.test_v4_migration_rollback) ... ok
+test_wrong_conversation_and_request_conflict (test_scheduler.SchedulerTests.test_wrong_conversation_and_request_conflict) ... ok
+test_wrong_grant_does_not_create_intent (test_scheduler.SchedulerTests.test_wrong_grant_does_not_create_intent) ... ok
+test_ambiguity_or_base_never_retries (test_runs.RecoveryTests.test_ambiguity_or_base_never_retries) ... ok
+test_concurrent_start_one_permit (test_runs.RecoveryTests.test_concurrent_start_one_permit) ... ok
+test_durable_expectation_idempotent_and_exact (test_runs.RecoveryTests.test_durable_expectation_idempotent_and_exact) ... ok
+test_expired_grant_stops_new_effect (test_runs.RecoveryTests.test_expired_grant_stops_new_effect) ... ok
+test_no_completion_without_start_or_receipt (test_runs.RecoveryTests.test_no_completion_without_start_or_receipt) ... ok
+test_observation_identity_and_freshness (test_runs.RecoveryTests.test_observation_identity_and_freshness) ... ok
+test_one_start_only (test_runs.RecoveryTests.test_one_start_only) ... ok
+test_pause_and_device_gate (test_runs.RecoveryTests.test_pause_and_device_gate) ... ok
+test_real_local_push_crash_before_receipt (test_runs.RecoveryTests.test_real_local_push_crash_before_receipt) ... ok
+test_stale_generation_denied (test_runs.RecoveryTests.test_stale_generation_denied) ... ok
+test_stale_worker_and_heartbeat_renewal (test_runs.RecoveryTests.test_stale_worker_and_heartbeat_renewal) ... ok
+test_v5_migration_rollback (test_runs.RecoveryTests.test_v5_migration_rollback) ... ok
+test_actual_legacy_host_catalog_format (test_browser_handoff.BrowserTests.test_actual_legacy_host_catalog_format) ... ok
+test_binding_conflict_or_wrong_origin_account (test_browser_handoff.BrowserTests.test_binding_conflict_or_wrong_origin_account) ... ok
+test_catalog_freshness_size_duplicate_and_identity (test_browser_handoff.BrowserTests.test_catalog_freshness_size_duplicate_and_identity) ... ok
+test_catalog_not_authorization (test_browser_handoff.BrowserTests.test_catalog_not_authorization) ... ok
+test_connection_never_implies_running (test_browser_handoff.BrowserTests.test_connection_never_implies_running) ... ok
+test_exact_navigation_reopen_and_replay (test_browser_handoff.BrowserTests.test_exact_navigation_reopen_and_replay) ... ok
+test_exact_urls_and_lookalikes (test_browser_handoff.BrowserTests.test_exact_urls_and_lookalikes) ... ok
+test_expired_request_and_stale_catalog (test_browser_handoff.BrowserTests.test_expired_request_and_stale_catalog) ... ok
+test_manual_binding_enables_subsequent_owner_turn (test_browser_handoff.BrowserTests.test_manual_binding_enables_subsequent_owner_turn) ... ok
+test_redirect_mismatch_terminal (test_browser_handoff.BrowserTests.test_redirect_mismatch_terminal) ... ok
+test_v6_migration_atomic (test_browser_handoff.BrowserTests.test_v6_migration_atomic) ... ok
+test_wrong_origin_account_and_pre_request (test_browser_handoff.BrowserTests.test_wrong_origin_account_and_pre_request) ... ok
+
+----------------------------------------------------------------------
+Ran 85 tests in 0.944s
+
+OK
+LOCAL_GIT_CRASH_RECOVERY: actual push, child exit 77, SHA verified after reopen, no replay, two commits
+RUNTIME Darwin arm64 15.7.7 SQLite 3.54.1 SCHEMA 7
+A07_FIXTURE_ACCEPTANCE_VERIFIED
