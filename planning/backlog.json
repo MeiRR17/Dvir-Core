@@ -136,7 +136,7 @@
       "acceptance": "Each approved workstream has isolated branch, task IDs and ownership; no competing edits to shared files.",
       "evidence": {
         "commit": "4895c95",
-        "tests": "A0 integration and nine isolated worktrees; idempotent provisioning tested; all branches pushed; issues #18\u2013#27 created and mapped.",
+        "tests": "A0 integration and nine isolated worktrees; idempotent provisioning tested; all branches pushed; issues #18–#27 created and mapped.",
         "limitation": "Owner roles are planned; no live agents launched."
       }
     },
@@ -272,13 +272,21 @@
       "id": "A1-06",
       "workstream": "A1",
       "priority": "P1",
-      "status": "planned",
+      "status": "partial",
       "title": "Build actionable system health views",
       "depends_on": [
         "A6-01",
         "A6-02"
       ],
-      "acceptance": "Real time-series with units and timestamps, thresholds and failure details."
+      "acceptance": "Real time-series with units and timestamps, thresholds and failure details.",
+      "evidence": {
+        "commits": [
+          "8c1b043dc216c2443d667127f35b389c7833679e",
+          "f2a8c3e6678d47484294d2833c2caffc00ef732b"
+        ],
+        "tests": "Six synthetic resource trend scenarios passed in isolated JavaScript execution: absent data, duplicate timestamps, gap/stale, invalid values, per-metric freshness and 24h window. Node fixture suite committed, not run on Mac.",
+        "limitation": "Draft integration branch only. Local terminal disconnected; actual native samples, Refine build/browser, deployment and independent review pending. Occupied minute slots measure observed sampling coverage, not uptime."
+      }
     },
     {
       "id": "A1-07",
@@ -557,7 +565,7 @@
       ],
       "acceptance": "Playwright and DevTools discovery present; navigation, inspection, capture and fixture tests.",
       "evidence": {
-        "tests": "Live isolated Playwright (25 tools) and Chrome DevTools (35 tools with restricted configuration): synthetic fixture navigation, accessibility inspection, link click, 1280\u00d7720 PNG capture and read-only Refine dashboard navigation passed.",
+        "tests": "Live isolated Playwright (25 tools) and Chrome DevTools (35 tools with restricted configuration): synthetic fixture navigation, accessibility inspection, link click, 1280×720 PNG capture and read-only Refine dashboard navigation passed.",
         "limitation": "A4-02 dependency remains partial; no unrestricted browser tools registered, no personal profile, no persistent screenshot, no OS-level sandbox. Playwright socket path shortened after initial macOS failure."
       }
     },
