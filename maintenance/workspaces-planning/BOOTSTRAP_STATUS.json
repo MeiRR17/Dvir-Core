@@ -12,7 +12,7 @@
   "counts": {
     "implementation": 80,
     "acceptance": 7,
-    "completed_fixture_scope": 5,
+    "completed_fixture_scope": 6,
     "live_accepted": 0
   },
   "tasks": {
@@ -160,9 +160,38 @@
         "Completion method accepts trusted synthetic evidence digest, not independently verified destination evidence. A06 must implement verified receipts, lease renewal, fenced action boundary, crash recovery, and durable effect arguments/expected destination state; no auto takeover on expiry.",
         "No production migration or new UI. Local fixture receipt and manifest verified; no visual artifact for backend-only task."
       ]
+    },
+    "A06": {
+      "status": "completed_fixture_scope",
+      "evidence_class": "actual isolated local Git integration fixture and synthetic tests on Apple Silicon macOS 15.7.7",
+      "implementation": {
+        "registry_commit": "c3e37ed52b604c36202c1e89eef45530db3cc68d",
+        "registry_blob": "3f86d11cacbbc25e96d0a68c7d7c8944cb293691",
+        "scheduler_commit": "0037b5d4ffe65bc1ff01e68d88002d1f4cf894cc",
+        "scheduler_blob": "80f1898e5cca7460131b86a5321ea3214cc7b786",
+        "runs_commit": "981bf9cb3b3ca2a7730020fc3ea91cd53ac07551",
+        "runs_blob": "81fc7fae24480a310d46484f7c67983165ae1678"
+      },
+      "tests": {
+        "receipt_path": "maintenance/workspaces-planning/evidence/A06_MAC_FIXTURE_TESTS.txt",
+        "receipt_commit": "321fd1a54fa3f8edafe924fd13eb34b062ce11c0",
+        "test_commit": "a05f1cdfe7b9411df143f24a96c431e94f409510",
+        "passed": 73,
+        "failed": 0,
+        "new_tests": 12,
+        "regression_tests": 61,
+        "exit_code": 0,
+        "local_git_crash_recovery": true
+      },
+      "limitations": [
+        "Push-specific reconciliation foundation only; no real dispatcher or production GitHub effect. Fixture worker exits after local push, receipt is recovered from exact destination SHA; actual adapter must verify remote repository identity, source SHA, expected prior branch state, fast-forward-only transition and enforce fencing at execution boundary.",
+        "Trusted controller supplies observation, verified acceptance digest, worker quiescence, device enrollment and clock; authenticity/liveness are not established by these primitives. A06 does not independently verify acceptance provenance.",
+        "One prepared effect per task; ambiguous or unchanged target remains blocked with no automatic retry/takeover. Legacy v5 intents are marked unknown and cannot use action-specific recovery without explicit migration/reconciliation. Generic project.test completion remains fixture-only.",
+        "No production migration or UI change; local fixture evidence manifest verified, no new screenshot."
+      ]
     }
   },
-  "next_advisory": "A06",
+  "next_advisory": "A07",
   "pending": [
     "Approve and activate immutable manifest when broker exists",
     "Commission registered skills in ChatGPT",
