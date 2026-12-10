@@ -1,0 +1,1589 @@
+{
+  "schema_version": 1,
+  "project": "Dvir Workspaces",
+  "status": "consolidated_draft",
+  "source_blobs": [
+    {
+      "path": "ASTRA_MODULE_A.md",
+      "sha": "2de582b6af8defa47f5ffbe259cade64dd64b1c8"
+    },
+    {
+      "path": "ASTRA_MODULES_B_H.md",
+      "sha": "dccde4a2ffcfccdfbe0d6c3d3933bb94e6181b32"
+    }
+  ],
+  "policy": {
+    "planning_models": [
+      "gpt-6.2-astra",
+      "claude-opus-5-5"
+    ],
+    "effort": "high",
+    "executor": "ChatGPT",
+    "fallback": "confirmed_included_quota_exhaustion_only",
+    "main_merge": false
+  },
+  "counts": {
+    "implementation": 80,
+    "acceptance": 7
+  },
+  "order": [
+    "A01",
+    "A02",
+    "A03",
+    "A04",
+    "A05",
+    "A06",
+    "A07",
+    "A08",
+    "B01",
+    "B02",
+    "B03",
+    "B04",
+    "B05",
+    "A09",
+    "B06",
+    "B07",
+    "B08",
+    "B09",
+    "B10",
+    "B11",
+    "B12",
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10",
+    "C11",
+    "C12",
+    "D01",
+    "D02",
+    "D03",
+    "D04",
+    "D05",
+    "D06",
+    "D07",
+    "D08",
+    "D09",
+    "D10",
+    "D11",
+    "D12",
+    "E01",
+    "E02",
+    "E03",
+    "E04",
+    "E05",
+    "E06",
+    "E07",
+    "E08",
+    "E09",
+    "E10",
+    "E11",
+    "E12",
+    "F01",
+    "F02",
+    "F03",
+    "F04",
+    "F05",
+    "F06",
+    "F07",
+    "F08",
+    "F09",
+    "F10",
+    "F11",
+    "F12",
+    "G01",
+    "G02",
+    "G03",
+    "G04",
+    "G05",
+    "G06",
+    "G07",
+    "G08",
+    "G09",
+    "G10",
+    "H01",
+    "H02",
+    "H03",
+    "H04",
+    "H05",
+    "H06",
+    "H07",
+    "G11"
+  ],
+  "tasks": [
+    {
+      "id": "A01",
+      "title": "`Registry` schema, identifiers and migrations",
+      "depends_on": [],
+      "acceptance": "Import a synthetic catalog twice. IDs and counts stay stable. Interrupt migration and recover the prior schema.",
+      "rollback": "Keep existing state and record failed acceptance; no unverified completion.",
+      "source": {
+        "file": "ASTRA_MODULE_A.md",
+        "line": 53
+      },
+      "status": "planned"
+    },
+    {
+      "id": "A02",
+      "title": "`Bindings` and discovery",
+      "depends_on": [
+        "A01"
+      ],
+      "acceptance": "Two same-title conversations and two worktrees resolve only by confirmed bindings. A conflicting repository claim blocks routing. Rename preserves history.",
+      "rollback": "Keep existing state and record failed acceptance; no unverified completion.",
+      "source": {
+        "file": "ASTRA_MODULE_A.md",
+        "line": 54
+      },
+      "status": "planned"
+    },
+    {
+      "id": "A03",
+      "title": "`Plans` and Foundry import boundary",
+      "depends_on": [
+        "A01",
+        "A02"
+      ],
+      "acceptance": "Reject a cyclic plan. Import a fixture as draft. Editing approved criteria creates a revision and prevents reuse of the old grant.",
+      "rollback": "Keep existing state and record failed acceptance; no unverified completion.",
+      "source": {
+        "file": "ASTRA_MODULE_A.md",
+        "line": 55
+      },
+      "status": "planned"
+    },
+    {
+      "id": "A04",
+      "title": "`Broker` grants and gateway admission",
+      "depends_on": [
+        "A01",
+        "A03"
+      ],
+      "acceptance": "Deny wrong branch, expired grant, stale required quota, paid fallback and disallowed device before dispatch. Audit records contain no fixture secret.",
+      "rollback": "Keep existing state and record failed acceptance; no unverified completion.",
+      "source": {
+        "file": "ASTRA_MODULE_A.md",
+        "line": 56
+      },
+      "status": "planned"
+    },
+    {
+      "id": "A05",
+      "title": "`Scheduler` and Continue",
+      "depends_on": [
+        "A02",
+        "A03",
+        "A04"
+      ],
+      "acceptance": "Race two requests for one project and replay a delivered request after completion. Observe one claim and one dispatch intent. A separate bound project remains independently routable.",
+      "rollback": "Keep existing state and record failed acceptance; no unverified completion.",
+      "source": {
+        "file": "ASTRA_MODULE_A.md",
+        "line": 57
+      },
+      "status": "planned"
+    },
+    {
+      "id": "A06",
+      "title": "`Runs` and effect reconciliation",
+      "depends_on": [
+        "A04",
+        "A05"
+      ],
+      "acceptance": "Simulate a crash after a successful push before receipt persistence. Recover by SHA without pushing twice. A stale heartbeat or ambiguous target blocks redispatch.",
+      "rollback": "Keep existing state and record failed acceptance; no unverified completion.",
+      "source": {
+        "file": "ASTRA_MODULE_A.md",
+        "line": 58
+      },
+      "status": "planned"
+    },
+    {
+      "id": "A07",
+      "title": "`BrowserHandoff` and gateway adapter",
+      "depends_on": [
+        "A02",
+        "A04",
+        "A06"
+      ],
+      "acceptance": "Reject origin mismatch, redirect mismatch and stale catalog. A manual binding enables a subsequent owner turn. Disconnected adapters produce no running status.",
+      "rollback": "Keep existing state and record failed acceptance; no unverified completion.",
+      "source": {
+        "file": "ASTRA_MODULE_A.md",
+        "line": 59
+      },
+      "status": "planned"
+    },
+    {
+      "id": "A08",
+      "title": "`Results` and native projections",
+      "depends_on": [
+        "A03",
+        "A05",
+        "A06"
+      ],
+      "acceptance": "Reject completion with missing evidence or a mismatched tested SHA. Reopen the app after controller exit and recover the same receipts and next eligible task.",
+      "rollback": "Keep existing state and record failed acceptance; no unverified completion.",
+      "source": {
+        "file": "ASTRA_MODULE_A.md",
+        "line": 60
+      },
+      "status": "planned",
+      "note": "Core evidence/projection contract with fixture; native app implementation and reopen test remain E01/E09/H04."
+    },
+    {
+      "id": "A09",
+      "title": "`DisplayRoles` and migration cutover",
+      "depends_on": [
+        "A01",
+        "A02",
+        "B03",
+        "B05"
+      ],
+      "acceptance": "Exercise stacked, single-external and built-in configurations, negative coordinates, Space changes, hotplug, sleep, restart and denied permissions. Verify one tiler, preserved manual placement, no unsolicited switch and reversible cutover. Measure idle CPU before acceptance.",
+      "rollback": "Keep existing state and record failed acceptance; no unverified completion.",
+      "source": {
+        "file": "ASTRA_MODULE_A.md",
+        "line": 61
+      },
+      "status": "planned",
+      "note": "Implement and verify display adapter contract and synthetic baseline only; live stacked-screen/cutover acceptance is assigned to E12/G06/H06. No authority transfer."
+    },
+    {
+      "id": "B01",
+      "title": "`sources.md` — resolve every lead to its canonical upstream and immutable revision.",
+      "depends_on": [],
+      "acceptance": "Each row records identity evidence, commit, release if applicable, maintenance signals and audit date, or the precise ambiguity.",
+      "rollback": "Hold ambiguous entries. Never substitute a similarly named repo.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 29
+      },
+      "status": "planned"
+    },
+    {
+      "id": "B02",
+      "title": "`licenses.md` — audit pinned license texts, manifests, lockfiles, bundled assets and transitive dependencies.",
+      "depends_on": [
+        "B01"
+      ],
+      "acceptance": "Record SPDX expression or `LicenseRef` with evidence, component boundaries, notices, redistribution obligations and unresolved terms.",
+      "rollback": "Block adoption or extraction for affected components. Retain independent behavioral observations.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 30
+      },
+      "status": "planned"
+    },
+    {
+      "id": "B03",
+      "title": "`spaces.md` — trace naming and identity mechanisms to pinned files and symbols.",
+      "depends_on": [
+        "B01"
+      ],
+      "acceptance": "Map each mechanism to supported or private interfaces, macOS version gates, permissions and fallback when Space identity changes.",
+      "rollback": "Drop uncertain bindings and use project labels inside the app.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 31
+      },
+      "status": "planned"
+    },
+    {
+      "id": "B04",
+      "title": "`recovery.md` — trace one snapshot-to-restore path per applicable lead.",
+      "depends_on": [
+        "B01"
+      ],
+      "acceptance": "Document matching, duplicate titles, missing displays, launch effects, partial restore and test seams.",
+      "rollback": "Exclude ambiguous matches and preserve manual layout.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 32
+      },
+      "status": "planned"
+    },
+    {
+      "id": "B05",
+      "title": "`windows.md` — compare observation and tiling against the supplied Hammerspoon baseline.",
+      "depends_on": [
+        "B01"
+      ],
+      "acceptance": "Identify write authority, focus changes, shortcuts, drag deferral and teardown from source.",
+      "rollback": "Exclude competing writers or intrusive hooks. Retain baseline ownership.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 33
+      },
+      "status": "planned"
+    },
+    {
+      "id": "B06",
+      "title": "`runs.md` — trace one displayed run status to its producer per applicable lead.",
+      "depends_on": [
+        "B01"
+      ],
+      "acceptance": "Identify evidence for heartbeat, disconnect and completion, plus device, quota and transport assumptions.",
+      "rollback": "Classify unsupported status as unknown. Exclude executor or provider substitution.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 34
+      },
+      "status": "planned"
+    },
+    {
+      "id": "B07",
+      "title": "`repositories.md` — compare inventory and GitHub CLI boundaries using synthetic fixture specifications.",
+      "depends_on": [
+        "B01"
+      ],
+      "acceptance": "Cover linked worktrees, concurrent branches, forks, renamed remotes and branch-scoped effects. Separate local discovery from authenticated operations.",
+      "rollback": "Hold conflicting bindings and retain read-only inventory.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 35
+      },
+      "status": "planned"
+    },
+    {
+      "id": "B08",
+      "title": "`browser.md` — trace extension and handoff trust boundaries.",
+      "depends_on": [
+        "B01"
+      ],
+      "acceptance": "Record origin checks, opt-in, permissions, stale catalogs, redirects and acknowledgement. Specify owner-mediated project creation and exact binding if supported creation is unverified.",
+      "rollback": "Stop at manual handoff. Leave the active AutoPilot checkout untouched.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 36
+      },
+      "status": "planned"
+    },
+    {
+      "id": "B09",
+      "title": "`extraction.md` — select the smallest eligible extraction, if any, against a SwiftUI/AppKit alternative.",
+      "depends_on": [
+        "B02",
+        "B03",
+        "B04",
+        "B05",
+        "B06",
+        "B07",
+        "B08"
+      ],
+      "acceptance": "Name exact files, dependencies, attribution, adapter boundary, isolation fixture and removal procedure, or document why native implementation wins.",
+      "rollback": "Drop the extraction and retain the native design.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 37
+      },
+      "status": "planned"
+    },
+    {
+      "id": "B10",
+      "title": "`compatibility.md` — define an isolated Apple Silicon macOS 15 compatibility trial.",
+      "depends_on": [
+        "B09"
+      ],
+      "acceptance": "Specify build inputs, architecture, OS build, permission-denied cases, private-API gates and disposable test profile. Record compiled and live outcomes separately when authorized.",
+      "rollback": "Mark untested paths unknown. Disable failed capabilities.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 38
+      },
+      "status": "planned"
+    },
+    {
+      "id": "B11",
+      "title": "`benchmarks.md` — specify paired baseline and candidate measurements.",
+      "depends_on": [
+        "B10"
+      ],
+      "acceptance": "Fix workload, sampling window and budgets before trials. Measure idle CPU, memory, wakeups and response latency across manual drag, sleep, hotplug and one- or two-external-display configurations with real geometry.",
+      "rollback": "Defer unavailable hardware cases. Disqualify budget regressions pending review.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 39
+      },
+      "status": "planned"
+    },
+    {
+      "id": "B12",
+      "title": "`decisions.md` — issue one disposition or evidence hold per lead.",
+      "depends_on": [
+        "B01",
+        "B02",
+        "B03",
+        "B04",
+        "B05",
+        "B06",
+        "B07",
+        "B08",
+        "B09",
+        "B10",
+        "B11"
+      ],
+      "acceptance": "Cite revision, license gate, measured or pending compatibility, alternative and reversal path. Label documentation, inspected source, synthetic tests, compiled tests and live verification separately.",
+      "rollback": "Reopen only affected decisions when evidence changes.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 40
+      },
+      "status": "planned"
+    },
+    {
+      "id": "C01",
+      "title": "`orchestration/planner_admission.py` — Admit each bounded Astra or Claude consultation through the existing gateway. Check included quota freshness and billing admission independently. Preserve each response for review before requesting the next section.",
+      "depends_on": [
+        "A04",
+        "A06"
+      ],
+      "acceptance": "Stale quota, denied billing and timeout fixtures produce distinct receipts. No case triggers paid fallback, provider substitution or automatic resubmission.",
+      "rollback": "Suspend the consultation and retain its request and any partial result. Independent approved work stays eligible.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 55
+      },
+      "status": "planned"
+    },
+    {
+      "id": "C02",
+      "title": "`orchestration/foundry_import.py` — Inspect Foundry’s actual export contract before enabling import. Map a confirmed project’s goals, stable source task keys and dependency edges into an A03 draft.",
+      "depends_on": [
+        "A01",
+        "A03"
+      ],
+      "acceptance": "Importing the same fixture twice yields one draft. Unknown schema, ambiguous project, missing dependency and cycle each produce a specific diagnostic.",
+      "rollback": "Reject the import atomically. Keep the prior revision available and the adapter disabled for unsupported formats.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 56
+      },
+      "status": "planned"
+    },
+    {
+      "id": "C03",
+      "title": "`orchestration/plan_revision.py` — Submit the draft, provenance and review receipts to A03. Approval names an immutable revision digest. Edits create a successor requiring fresh approval.",
+      "depends_on": [
+        "A03",
+        "C02"
+      ],
+      "acceptance": "Editing an approved task leaves the original digest and historical runs reproducible. A stale approval cannot activate the successor.",
+      "rollback": "Keep the last approved revision selected. Reconciliation retains the revision already pinned to an in-flight run.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 57
+      },
+      "status": "planned"
+    },
+    {
+      "id": "C04",
+      "title": "`controller/continue.py` — On a user’s “תמשיך” or “Continue,” resolve the exact conversation binding, inspect approved revision, receipts, pause state and blockers, then request one eligible claim.",
+      "depends_on": [
+        "A02",
+        "A05",
+        "A07",
+        "C03"
+      ],
+      "acceptance": "Two same-title chats resolve independently. An unbound redirect, paused project or unmet dependency returns the exact blocker. Closing chat creates no executor.",
+      "rollback": "Stop before dispatch on ambiguous context. Persist the decision before replying.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 58
+      },
+      "status": "planned"
+    },
+    {
+      "id": "C05",
+      "title": "`contracts/orchestration_mcp.py` — Define typed claim, dispatch, inspect, cancel and reconcile actions over the authorized broker. Validate identity, device, grant, operation key and action-specific inputs.",
+      "depends_on": [
+        "A04",
+        "C04"
+      ],
+      "acceptance": "Wrong project, expired grant, malformed input and unauthorized branch fail before effect. Receipts redact credentials.",
+      "rollback": "Disable the affected action. Preserve a redacted denial receipt and expose adapter availability.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 59
+      },
+      "status": "planned"
+    },
+    {
+      "id": "C06",
+      "title": "`orchestration/claim_dispatch.py` — Use A05’s transactional claim. Recheck revision, dependencies, pause and grant at claim time. Dispatch the committed run to its admitted executor.",
+      "depends_on": [
+        "A05",
+        "C04",
+        "C05"
+      ],
+      "acceptance": "Concurrent Continue requests yield one active claim. A crash between claim and dispatch leaves one recoverable queued run.",
+      "rollback": "Reconcile the committed claim before allowing replacement. An expired lease alone cannot authorize redispatch.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 60
+      },
+      "status": "planned"
+    },
+    {
+      "id": "C07",
+      "title": "`orchestration/run_receipts.py` — Map acknowledgments to queued, fresh verified heartbeats to running, and acceptance evidence to completed. Preserve requested, blocked, review required and failed as distinct states.",
+      "depends_on": [
+        "A06",
+        "A08",
+        "C06"
+      ],
+      "acceptance": "Duplicate or late receipts cannot regress state. A stale heartbeat displays unknown liveness. Executor exit alone cannot complete a task.",
+      "rollback": "Quarantine mismatched receipts and retain the last evidenced transition.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 61
+      },
+      "status": "planned"
+    },
+    {
+      "id": "C08",
+      "title": "`orchestration/reconcile.py` — After cancellation, timeout or restart, inspect the target using the original effect key and expected result. Record observed, proven absent or unresolved.",
+      "depends_on": [
+        "A04",
+        "A06",
+        "A08",
+        "C07"
+      ],
+      "acceptance": "Simulate a successful push with a lost acknowledgment. Reconciliation records the existing commit once. An unreachable remote leaves the effect unresolved.",
+      "rollback": "Hold dependent work. Retry only after proven absence and renewed admission. Cancellation preserves effects already observed.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 62
+      },
+      "status": "planned"
+    },
+    {
+      "id": "C09",
+      "title": "`orchestration/review_gate.py` — Request independent review for designated architecture or substantial changes. Bind findings to the exact digest and record disposition separately from execution authorization.",
+      "depends_on": [
+        "A03",
+        "A06",
+        "C01",
+        "C07"
+      ],
+      "acceptance": "A reviewer’s approval of an earlier digest cannot release a changed plan. Routine Continue uses no reviewer quota.",
+      "rollback": "Retain findings and mark review required when review is unavailable or incomplete.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 63
+      },
+      "status": "planned",
+      "note": "Owner revision: ChatGPT performs validation and review; Astra and Opus are High-only planners. Do not invoke Claude as independent reviewer."
+    },
+    {
+      "id": "C10",
+      "title": "`orchestration/concurrency.py` — Enforce one active task per project through A05 and reserve shared executor or checkout capacity across projects.",
+      "depends_on": [
+        "A05",
+        "A06",
+        "C06",
+        "C08"
+      ],
+      "acceptance": "Two projects sharing one checkout serialize. Independent checkouts proceed within device capacity. A paused project admits no new claim.",
+      "rollback": "Keep contenders queued. Release uncertain reservations after reconciliation.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 64
+      },
+      "status": "planned"
+    },
+    {
+      "id": "C11",
+      "title": "`orchestration/resource_budget.py` — Gate dispatch on fresh device capacity, bounded runtime and applicable provider limits.",
+      "depends_on": [
+        "A04",
+        "A05",
+        "C01",
+        "C10"
+      ],
+      "acceptance": "Synthetic CPU saturation queues work. Stale device telemetry blocks dispatch. A timeout initiates cancellation and records its outcome.",
+      "rollback": "Reduce admissions, preserve queued tasks and reconcile outstanding work before reclaiming capacity.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 65
+      },
+      "status": "planned"
+    },
+    {
+      "id": "C12",
+      "title": "`projection/github_activity.swift` — Project verified branch, commit, PR, checks and artifact evidence into Activity and Results, with observation time. Refresh is read-only.",
+      "depends_on": [
+        "A08",
+        "A09",
+        "C07",
+        "C08",
+        "C09",
+        "C10",
+        "C11"
+      ],
+      "acceptance": "End-to-end Continue fixture correlates one granted development-branch push with its run and evidence. A failing check stays visible. Disconnect marks observations stale.",
+      "rollback": "Retain last verified links and local receipts. Disable remote refresh independently of controller recovery.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 66
+      },
+      "status": "planned"
+    },
+    {
+      "id": "D01",
+      "title": "D01 · Discover local repositories — `workspace_repository_inventory.py`",
+      "depends_on": [
+        "A01",
+        "A02"
+      ],
+      "acceptance": "Scan configured roots read-only. A fixture with a symlink, two worktrees and two clones yields one entry per physical checkout, correct worktree relationships and separate clones. Record scan time and inaccessible roots.",
+      "rollback": "Mark incomplete coverage. Preserve prior observations with their timestamps.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 77
+      },
+      "status": "planned"
+    },
+    {
+      "id": "D02",
+      "title": "D02 · Discover GitHub repositories — `GitHubDiscovery.swift`",
+      "depends_on": [
+        "A02",
+        "B07"
+      ],
+      "acceptance": "Through an existing authorized connector or CLI, enumerate permitted repositories with pagination. Record host, immutable repository ID and observed owner/name. A rename retains identity. A truncated response marks the inventory incomplete.",
+      "rollback": "On denied access, disconnection or rate limit, retain the last observation as stale. Resume within the existing allowance.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 78
+      },
+      "status": "planned"
+    },
+    {
+      "id": "D03",
+      "title": "D03 · Resolve exact project identity — `ProjectBindingStore.swift`",
+      "depends_on": [
+        "A01",
+        "A02",
+        "D01",
+        "D02"
+      ],
+      "acceptance": "Only confirmed bindings resolve a durable project ID. Two same-title projects stay distinct. A matching remote suggests a link. Conflicting claims on one external identity block attachment in the same transaction.",
+      "rollback": "Preserve both records and surface the conflicting binding for review. Undo a mistaken link through an audited unlink.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 79
+      },
+      "status": "planned"
+    },
+    {
+      "id": "D04",
+      "title": "D04 · Make New Project idempotent — `NewProjectCoordinator.swift`",
+      "depends_on": [
+        "A01",
+        "A03",
+        "A04",
+        "A05",
+        "A06",
+        "D03"
+      ],
+      "acceptance": "Persist a request ID before submission. Atomically create the project, initial objective and provisioning receipt. Concurrent submissions with that ID return the same project after restart. Independent same-name requests retain distinct IDs.",
+      "rollback": "Roll back an incomplete transaction. Resume committed steps from receipts. Cancellation preserves the project and stops pending work.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 80
+      },
+      "status": "planned"
+    },
+    {
+      "id": "D05",
+      "title": "D05 · Establish opt-in Chrome native messaging — `BrowserBridge/manifest.json`, `NativeMessageHost.swift`",
+      "depends_on": [
+        "A04",
+        "A07",
+        "C05",
+        "B08"
+      ],
+      "acceptance": "In an isolated Chrome profile, the explicitly enabled extension connects through a manifest restricted to its exact extension origin. Reject unauthorized origins, malformed or oversized messages and stale request IDs. Use native messaging over standard input/output.",
+      "rollback": "Disable the isolated registration and report the adapter disconnected. Preserve the active AutoPilot checkout and browser configuration.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 81
+      },
+      "status": "planned"
+    },
+    {
+      "id": "D06",
+      "title": "D06 · Bind an existing ChatGPT project — `ChatGPTProjectBinding.swift`",
+      "depends_on": [
+        "A02",
+        "A07",
+        "D03",
+        "D04",
+        "D05"
+      ],
+      "acceptance": "Owner selects the project in the supported UI. Where available, validate its stable project reference on the approved origin and confirm the local association. Bind each conversation separately through exact evidence. Duplicate titles and unrelated redirects cannot select a project.",
+      "rollback": "Keep the association pending if the reference is unavailable or already claimed. An audited unlink removes only the local association.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 82
+      },
+      "status": "planned"
+    },
+    {
+      "id": "D07",
+      "title": "D07 · Support owner-mediated creation — `ChatGPTSetupView.swift`",
+      "depends_on": [
+        "D04",
+        "D06"
+      ],
+      "acceptance": "With no verified supported creation interface, show one bounded action to create or select the project in ChatGPT, then return to D06. Closing and reopening setup resumes the same request without prompting creation again before checking for an existing project.",
+      "rollback": "Record `awaiting owner` with the missing evidence. Local work remains available.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 83
+      },
+      "status": "planned"
+    },
+    {
+      "id": "D08",
+      "title": "D08 · Create a GitHub repository under grant — `GitHubProvisioner.swift`",
+      "depends_on": [
+        "A04",
+        "A05",
+        "A06",
+        "B07",
+        "D02",
+        "D04"
+      ],
+      "acceptance": "Check a grant scoped to host, owner, name, visibility and create action. Persist the operation key before dispatch. Bind the returned immutable repository ID. Test a name collision and a lost response after remote success.",
+      "rollback": "Reconcile read-only. If creation cannot be attributed, request confirmation before binding the existing repository. Never automatically delete it.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 84
+      },
+      "status": "planned"
+    },
+    {
+      "id": "D09",
+      "title": "D09 · Prepare checkout and development branch — `CheckoutProvisioner.swift`",
+      "depends_on": [
+        "A04",
+        "D01",
+        "D03",
+        "D04",
+        "D08"
+      ],
+      "acceptance": "Verify the bound repository, destination, base and designated branch. Create an isolated checkout or worktree. Test dirty checkouts, a branch in use and an empty remote requiring an authorized initial commit. Record path, branch and HEAD state.",
+      "rollback": "Preserve occupied paths and concurrent edits. Remove only receipt-owned, verified-clean resources when safe. Push requires its own applicable grant.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 85
+      },
+      "status": "planned",
+      "note": "Conditional prerequisites are conservatively ordered; D08/D07 can record verified not-applicable for reuse scenarios under the approved contract."
+    },
+    {
+      "id": "D10",
+      "title": "D10 · Bind the project workspace — `WorkspaceProvisioner.swift`, `dvir_workspace_profiles.lua`",
+      "depends_on": [
+        "A09",
+        "C06",
+        "D04",
+        "D09"
+      ],
+      "acceptance": "Associate the project and checkout with one layout authority. Use confirmed display roles, UUIDs and current geometry. With a missing display or uncertain Space identity, retain the logical workspace. Hotplug leaves the current desktop and manual layout intact.",
+      "rollback": "Defer placement during interaction. Restore only coordinator-owned placements that still match their recorded post-action state.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 86
+      },
+      "status": "planned"
+    },
+    {
+      "id": "D11",
+      "title": "D11 · Verify browser handoff — `BrowserHandoffCoordinator.swift`",
+      "depends_on": [
+        "A07",
+        "D05",
+        "D06",
+        "D07"
+      ],
+      "acceptance": "For an explicit Open Project request, correlate request, project and intended conversation with AutoPilot’s observed final destination. Test redirects, closed tabs and stale catalogs. Record verified navigation only after exact agreement.",
+      "rollback": "Expire ambiguous requests and offer owner-mediated opening. Track navigation and executor connection separately.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 87
+      },
+      "status": "planned",
+      "note": "Conditional prerequisites are conservatively ordered; D08/D07 can record verified not-applicable for reuse scenarios under the approved contract."
+    },
+    {
+      "id": "D12",
+      "title": "D12 · Reconcile provisioning and Continue — `ProvisioningReconciler.swift`",
+      "depends_on": [
+        "A03",
+        "A04",
+        "A05",
+        "A06",
+        "A07",
+        "A08",
+        "D01",
+        "D02",
+        "D03",
+        "D04",
+        "D05",
+        "D06",
+        "D07",
+        "D08",
+        "D09",
+        "D10",
+        "D11"
+      ],
+      "acceptance": "Inject a crash after each external effect and before its receipt. Two concurrent Continue turns in one confirmed conversation resolve the same project and approved revision, with one task claim. Record project, revision, task, run and effect IDs plus acceptance evidence before ending the turn.",
+      "rollback": "Reconcile interrupted effects before retry. Cancellation stops new dispatch. Surface the exact missing binding, grant, dependency or receipt when no task is eligible.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 88
+      },
+      "status": "planned"
+    },
+    {
+      "id": "E01",
+      "title": "E01 — Native shell and ledger projection — `App/WorkspacesApp.swift`, `Store/ProjectProjection.swift`",
+      "depends_on": [
+        "A01",
+        "A03",
+        "A06"
+      ],
+      "acceptance": "On Apple Silicon macOS 15, open a SwiftUI shell backed by a consistent SQLite read snapshot. Close the app mid-run and reopen it. Project, plan revision, task, run and receipts agree across views.",
+      "rollback": "An incompatible schema or interrupted read shows an unavailable state with the last successful read time. Leave the ledger untouched.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 99
+      },
+      "status": "planned"
+    },
+    {
+      "id": "E02",
+      "title": "E02 — Overview and Projects — `Views/OverviewView.swift`, `Views/ProjectsView.swift`",
+      "depends_on": [
+        "E01",
+        "A02",
+        "A05"
+      ],
+      "acceptance": "New Project accepts an idea/name and submits a discovery request. Open Project selects an exact confirmed binding. Two identically titled chats cannot select each other’s project. Overview shows the objective, next eligible task or exact blocker.",
+      "rollback": "Ambiguous bindings go to Exceptions for a decision. Preserve the current project and desktop.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 100
+      },
+      "status": "planned"
+    },
+    {
+      "id": "E03",
+      "title": "E03 — Plans, Activity/GitHub and owner controls — `Views/PlansView.swift`, `Views/ActivityView.swift`, `Store/ControllerRequests.swift`",
+      "depends_on": [
+        "E02",
+        "A03",
+        "A04",
+        "A05",
+        "A06",
+        "A07",
+        "C07",
+        "C12",
+        "D12"
+      ],
+      "acceptance": "Show revisions, approvals, dependencies and receipt-linked commits/PRs. Exercise Continue from the UI and “תמשיך” from the bound chat concurrently. Both resolve to the same approved work with one claim. Pause shows *requested* until acknowledged.",
+      "rollback": "With only a user-mediated chat handoff available, offer Open Project Chat and show *awaiting owner turn*. Reconcile an unanswered request by ID.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 101
+      },
+      "status": "planned"
+    },
+    {
+      "id": "E04",
+      "title": "E04 — Menu bar and management Desktop 1 — `App/MenuBar.swift`, `Display/ManagementDesktop.swift`",
+      "depends_on": [
+        "E01",
+        "A09"
+      ],
+      "acceptance": "Menu bar opens the overview on owner request. During setup, verify placement on the chosen display’s first ordinary desktop where supported. On macOS 15, provide manual placement and native assignment instructions when available. Record owner-confirmed placement separately from observable placement.",
+      "rollback": "If placement becomes uncertain, keep the window accessible from the menu bar. Background refresh never switches Spaces.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 102
+      },
+      "status": "planned"
+    },
+    {
+      "id": "E05",
+      "title": "E05 — Display roles and topology — `Display/ScreenTopology.swift`, `Views/DisplaySettings.swift`",
+      "depends_on": [
+        "E04",
+        "A09"
+      ],
+      "acceptance": "Bind upper overview/previews and lower chat/editor/terminal/tests to owner-confirmed screen UUIDs. Use current visible frames, including negative origins. Test one external, stacked externals and optional built-in with enumeration order reversed.",
+      "rollback": "On hotplug, wake, resolution change or unknown UUID, refresh geometry. Offer a single-display arrangement. Attachment alone launches or moves nothing.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 103
+      },
+      "status": "planned"
+    },
+    {
+      "id": "E06",
+      "title": "E06 — One layout authority — `Layout/LayoutCoordinator.swift`",
+      "depends_on": [
+        "E05",
+        "A09"
+      ],
+      "acceptance": "With Hammerspoon active, native layout stays in observe mode. After an explicit authority transfer, arrange eligible project windows only. Defer during dragging, resizing or uncertain interaction. A manual move survives refresh.",
+      "rollback": "On authority conflict, Accessibility denial or ambiguous window identity, suspend moves and retain manual control.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 104
+      },
+      "status": "planned"
+    },
+    {
+      "id": "E07",
+      "title": "E07 — Checkpoints and non-disruptive restore — `Layout/LayoutCheckpoint.swift`, `Layout/RestoreSession.swift`",
+      "depends_on": [
+        "E06",
+        "A09"
+      ],
+      "acceptance": "Automatically checkpoint settled layouts. Preview an explicit restore against current windows and screens. Interrupt it halfway, then reconcile observed frames and offer remaining moves.",
+      "rollback": "Skip missing windows, uncertain Spaces and unsupported placements. Undo only confirmed moves whose current frames still match the restore receipt.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 105
+      },
+      "status": "planned"
+    },
+    {
+      "id": "E08",
+      "title": "E08 — Agents/Runs and Devices/Resources — `Views/RunsView.swift`, `Views/ResourcesView.swift`",
+      "depends_on": [
+        "E01",
+        "A04",
+        "A05",
+        "A06",
+        "C07",
+        "C11",
+        "D12"
+      ],
+      "acceptance": "Render requested, queued, running with fresh heartbeat, blocked, review required, failed and completed with evidence. Show device capacity, quota source/freshness and billing admission independently.",
+      "rollback": "Expired heartbeats show last contact and unknown liveness. Disconnected providers show unknown capacity. Never dispatch or substitute a provider from this view.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 106
+      },
+      "status": "planned"
+    },
+    {
+      "id": "E09",
+      "title": "E09 — Results and artifact previews — `Views/ResultsView.swift`, `Preview/ArtifactPreview.swift`",
+      "depends_on": [
+        "E01",
+        "A08",
+        "C12",
+        "D12"
+      ],
+      "acceptance": "Trace each result to project, revision, task, run and test receipt. Verify a local artifact against its recorded digest before preview. Show remote verification time and distinguish a link awaiting verification.",
+      "rollback": "Changed or missing artifacts lose verified preview status. Unsupported formats retain metadata. Remote content opens only on owner action.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 107
+      },
+      "status": "planned"
+    },
+    {
+      "id": "E10",
+      "title": "E10 — Accessible rename — `Views/ProjectNameEditor.swift`",
+      "depends_on": [
+        "E02",
+        "E04",
+        "A01"
+      ],
+      "acceptance": "Double-click, keyboard Rename and VoiceOver reach the same editor. Return saves, Escape cancels. Project identity, repository and chat bindings survive rename. Show the saved name in the app and menu bar.",
+      "rollback": "On concurrent rename, preserve the draft for review. Use app labels when safe Mission Control labeling is unavailable.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 108
+      },
+      "status": "planned"
+    },
+    {
+      "id": "E11",
+      "title": "E11 — Reversible migration — `Migration/CutoverCoordinator.swift`",
+      "depends_on": [
+        "E06",
+        "E07",
+        "E08",
+        "E09",
+        "E10",
+        "A09"
+      ],
+      "acceptance": "In an isolated development checkout, rehearse shadow mode, checkpoint comparison, explicit authority transfer and reversal. Verify hotkeys, manual layout and existing profiles after reversal.",
+      "rollback": "Disable native layout before restoring prior authority. Preserve checkpoints and ledger history. Leave the concurrently edited AutoPilot checkout and its running configuration untouched.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 109
+      },
+      "status": "planned"
+    },
+    {
+      "id": "E12",
+      "title": "E12 — UI and macOS 15 acceptance — `Tests/WorkspacesUITests/`, `Tests/DisplayFixtures/`",
+      "depends_on": [
+        "E03",
+        "E04",
+        "E05",
+        "E06",
+        "E07",
+        "E08",
+        "E09",
+        "E10",
+        "E11",
+        "B12",
+        "D12"
+      ],
+      "acceptance": "Exercise duplicate titles, stale catalogs, browser redirects, concurrent branches, denied permissions, restart during restore, hotplug and sleep. Measure idle CPU against an agreed budget. Record fixture, compiled UI and live hardware results separately.",
+      "rollback": "Keep live cutover gated on the relevant checks. If a second ultrawide is unavailable, record stacked-display hardware acceptance as pending.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 110
+      },
+      "status": "planned"
+    },
+    {
+      "id": "F01",
+      "title": "`Security/LocalAuth.swift` — Authenticate local callers through the broker. Bind each enrolled client to a revocable identity using an OS-protected credential.",
+      "depends_on": [
+        "A04"
+      ],
+      "acceptance": "An enrolled client authenticates. An unenrolled process under the same user, a client presenting only a copied identifier, and a revoked client all fail before dispatch.",
+      "rollback": "Close the session, record a redacted denial and allow explicit re-enrollment.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 121
+      },
+      "status": "planned"
+    },
+    {
+      "id": "F02",
+      "title": "`Security/GrantPolicy.swift` — Enforce grants at the effect boundary. Bind project, plan revision, task, action, target, executor/device and expiry.",
+      "depends_on": [
+        "A04",
+        "A05",
+        "F01"
+      ],
+      "acceptance": "A permitted development-branch push passes. Changing the repo, branch, plan or device fails. Revocation before dispatch blocks the effect. Planning approval alone grants no execution rights.",
+      "rollback": "Hold the task for scoped authorization. Reconcile any effect already dispatched when revocation arrived.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 122
+      },
+      "status": "planned"
+    },
+    {
+      "id": "F03",
+      "title": "`Integration/TransportPolicy.swift` — Gate local IPC and opt-in AutoPilot native messaging. Check socket ownership and permissions, authorized extension identity and exact browser origin.",
+      "depends_on": [
+        "A04",
+        "A07",
+        "F01",
+        "F02"
+      ],
+      "acceptance": "Reject a substituted socket, wrong extension and cross-origin redirect. With AutoPilot disabled, browser dispatch is unavailable. Confirm no network listener is opened.",
+      "rollback": "Close the channel, show disconnected and leave the browser under manual control.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 123
+      },
+      "status": "planned"
+    },
+    {
+      "id": "F04",
+      "title": "`Audit/ReceiptSchema.swift` — Allowlist receipt fields before persistence or display. Keep correlation IDs, decision, target reference and outcome.",
+      "depends_on": [
+        "A06",
+        "A08",
+        "F03"
+      ],
+      "acceptance": "Seed synthetic secrets in arguments, URLs, headers, stderr and adapter errors. Scan ledger, logs, UI and exports for leakage. A denial remains traceable by run and effect ID.",
+      "rollback": "Suppress unsafe payloads. Block dispatch if its required audit intent cannot be recorded.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 124
+      },
+      "status": "planned"
+    },
+    {
+      "id": "F05",
+      "title": "`Tests/ExactBindingTests` — Gate Continue on the confirmed conversation binding and approved revision.",
+      "depends_on": [
+        "A01",
+        "A02",
+        "A03",
+        "A07",
+        "F02"
+      ],
+      "acceptance": "Two same-title chats bound to different projects resolve independently. An unbound chat, conflicting binding, stale revision or redirected browser target produces zero effects.",
+      "rollback": "Preserve both records and request only the missing binding or revision decision.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 125
+      },
+      "status": "planned"
+    },
+    {
+      "id": "F06",
+      "title": "`Recovery/EffectReconciler.swift` — Recover interrupted effects using the durable operation key and target evidence.",
+      "depends_on": [
+        "A04",
+        "A06",
+        "A08",
+        "F02",
+        "F04"
+      ],
+      "acceptance": "Kill the controller before dispatch, after external success and before receipt commit. Restart proves absence before retry, or records the existing result. An inconclusive lookup remains blocked.",
+      "rollback": "Preserve intent and observed evidence. Require review when the effect cannot be uniquely identified.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 126
+      },
+      "status": "planned"
+    },
+    {
+      "id": "F07",
+      "title": "`Tests/ClaimRecoveryTests` — Gate stale-claim takeover on reconciliation and fence superseded workers.",
+      "depends_on": [
+        "A05",
+        "A06",
+        "F06"
+      ],
+      "acceptance": "Concurrent Continue requests yield one claim. Missing heartbeat ends verified-running status. After takeover, the old worker cannot dispatch or finalize. An unresolved in-flight effect prevents redispatch.",
+      "rollback": "Suspend the claim and retain its run history until reconciliation permits a successor.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 127
+      },
+      "status": "planned"
+    },
+    {
+      "id": "F08",
+      "title": "`Integration/GitWriteGuard` — Verify checkout identity, expected HEAD and designated branch before Git writes. Isolate agent work from occupied checkouts.",
+      "depends_on": [
+        "A02",
+        "A04",
+        "F02",
+        "F06",
+        "F07"
+      ],
+      "acceptance": "With concurrent edits, a branch already checked out elsewhere and a moved remote tip, preserve the user's index and files. Refuse stale pushes, protected targets and main merges.",
+      "rollback": "Stop Git writes and retain the isolated worktree and commit for review.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 128
+      },
+      "status": "planned"
+    },
+    {
+      "id": "F09",
+      "title": "`Integration/GatewayAdmission` — Require independent billing, provider quota and device-capacity admission through the existing gateway.",
+      "depends_on": [
+        "A04",
+        "A05",
+        "A06",
+        "F02",
+        "F04"
+      ],
+      "acceptance": "Fresh included quota with denied billing blocks dispatch. Stale quota with allowed billing also blocks. Exhaustion triggers neither paid fallback nor provider substitution.",
+      "rollback": "Queue or block with the exact admission reason and observation time.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 129
+      },
+      "status": "planned"
+    },
+    {
+      "id": "F10",
+      "title": "`Tests/FaultInjection` — Exercise cancellation, process death, disk-full writes, adapter disconnects and delayed receipts at effect boundaries.",
+      "depends_on": [
+        "F03",
+        "F04",
+        "F05",
+        "F06",
+        "F07",
+        "F08",
+        "F09"
+      ],
+      "acceptance": "Repeat each synthetic fault across restart. Assert at most one external effect, attributable audit history and no completed status without acceptance evidence.",
+      "rollback": "Fail the release gate and preserve the fixture, fault point and redacted trace.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 130
+      },
+      "status": "planned"
+    },
+    {
+      "id": "F11",
+      "title": "`Tests/CompatibilityMatrix` — Qualify each adapter on Apple Silicon macOS 15. Record documentation, inspected source, synthetic, compiled and live evidence separately.",
+      "depends_on": [
+        "A07",
+        "A09",
+        "B12",
+        "C12",
+        "D12",
+        "E12",
+        "F10"
+      ],
+      "acceptance": "Check permission denial, single-display fallback, stacked displays, hotplug, sleep and changed Space IDs. Verify manual layout survives and only one tiler acts. Track unavailable hardware and uncommissioned integrations as unverified.",
+      "rollback": "Gate the affected capability off. Preserve the existing workspace and expose its verification status.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 131
+      },
+      "status": "planned"
+    },
+    {
+      "id": "F12",
+      "title": "`Release/CutoverChecklist.md` — Rehearse opt-in cutover and reversal on an isolated profile and development branch.",
+      "depends_on": [
+        "A09",
+        "B12",
+        "C12",
+        "D12",
+        "E12",
+        "F10",
+        "F11"
+      ],
+      "acceptance": "Restore a tested ledger backup, reconcile post-backup effects before resuming, revoke new grants and return tiling authority to Hammerspoon. Verify key mappings and the active AutoPilot checkout remain intact.",
+      "rollback": "Pause dispatch, preserve newer receipts and restore the prior authority. Release requires a recorded rollback rehearsal and explicit acceptance of the enabled capabilities.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 132
+      },
+      "status": "planned"
+    },
+    {
+      "id": "G01",
+      "title": "`delivery/traceability.yml` — pin plan revisions, dependencies, acceptance criteria, and evidence owners.",
+      "depends_on": [],
+      "acceptance": "All 69 upstream IDs resolve exactly once. Graph has no cycles or dangling edges. Each criterion maps to a bounded check.",
+      "rollback": "Flag missing or conflicting records. Retain the last approved graph.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 166
+      },
+      "status": "planned",
+      "note": "Requires approved task RECORDS, not completed implementation tasks. Validate all 69 A–F definitions, then full graph; no dispatch authority implied."
+    },
+    {
+      "id": "G02",
+      "title": "`delivery/sources.lock`, `NOTICE` — record candidate disposition, repository identity, revision, SPDX expression, transitive dependencies, compatibility, permissions, and attribution obligations.",
+      "depends_on": [
+        "G01",
+        "B12"
+      ],
+      "acceptance": "Every shipped component matches an inspected revision and its required notices. Open license questions have an explicit disposition.",
+      "rollback": "Exclude the affected component and requalify its fallback, or hold release.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 167
+      },
+      "status": "planned"
+    },
+    {
+      "id": "G03",
+      "title": "`acceptance/receipts/` — define receipts with project, plan revision, task, run, effect key, executor/device, timestamps, observation, and evidence reference.",
+      "depends_on": [
+        "G01",
+        "A06",
+        "F04"
+      ],
+      "acceptance": "Verifier distinguishes documentation, inspected source, synthetic tests, compiled tests, and live observations. Missing evidence or stale heartbeat cannot substantiate completion or current execution.",
+      "rollback": "Preserve raw receipts, flag the disputed state, and reconcile.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 168
+      },
+      "status": "planned"
+    },
+    {
+      "id": "G04",
+      "title": "`acceptance/continue/` — exercise “תמשיך” and “Continue” from two bound conversations.",
+      "depends_on": [
+        "G02",
+        "G03",
+        "A05",
+        "C08",
+        "C10",
+        "F05",
+        "F07",
+        "F08",
+        "F09"
+      ],
+      "acceptance": "Resolve exact project and revision, inspect blockers, atomically claim one eligible task, enforce branch and billing grants, run checks, and persist disposition before turn end. Concurrent turns and crash-after-push yield one verified effect.",
+      "rollback": "Pause claims on ambiguity. Inspect ledger and remote branch before retry.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 169
+      },
+      "status": "planned"
+    },
+    {
+      "id": "G05",
+      "title": "`acceptance/adapters/` — trace authorized dispatch through gateway, optional browser handoff, GitHub, and result verification.",
+      "depends_on": [
+        "G02",
+        "G03",
+        "C12",
+        "D12",
+        "F03",
+        "F06"
+      ],
+      "acceptance": "Denied permission, stale catalog, redirect, expired heartbeat, and capacity refusal produce accurate states. Verify commit/PR identity and artifact digest or preview access. A new chat turn and an independently connected executor have distinct receipts.",
+      "rollback": "Mark adapter disconnected or outcome unknown. Preserve handoff for reconciliation.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 170
+      },
+      "status": "planned"
+    },
+    {
+      "id": "G06",
+      "title": "`acceptance/displays/` — qualify management desktop placement and manual interaction.",
+      "depends_on": [
+        "G02",
+        "G03",
+        "E12",
+        "F11"
+      ],
+      "acceptance": "Cover one external, stacked externals, optional built-in, negative coordinates, Space identity changes, duplicate titles, sleep, hotplug, and resolution changes. Verify UUID/geometry matching, one tiler, and deferral during interaction.",
+      "rollback": "Suspend arrangement on ambiguous identity. Preserve manual layout and key mappings.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 171
+      },
+      "status": "planned"
+    },
+    {
+      "id": "G07",
+      "title": "`acceptance/matrix.yml` — qualify upstream criteria on Apple Silicon macOS 15.",
+      "depends_on": [
+        "G04",
+        "G05",
+        "G06",
+        "F12"
+      ],
+      "acceptance": "Record evidence class and outcome per criterion, including cancellation, OS restart, concurrent branches, integration isolation, and measured idle/load CPU against an agreed budget. Unavailable hardware stays pending.",
+      "rollback": "Reopen affected tasks and retain passing evidence tied to its build.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 172
+      },
+      "status": "planned"
+    },
+    {
+      "id": "G08",
+      "title": "`release/stages.yml` — stage isolated build, read-only projection, then scoped pilot actions.",
+      "depends_on": [
+        "G07"
+      ],
+      "acceptance": "Each promotion pins build, schema, grants, and evidence. Rehearse migration on a ledger copy and verify restore. Use a separate checkout and development branch.",
+      "rollback": "Hold promotion or restore the prior build and compatible ledger checkpoint.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 173
+      },
+      "status": "planned"
+    },
+    {
+      "id": "G09",
+      "title": "`ops/runbook.md` — document pause, drain, backup, restore, stale claims, permission loss, and uncertain external effects.",
+      "depends_on": [
+        "G07"
+      ],
+      "acceptance": "Walk through crash-after-effect and quota refusal. Operator can identify the authoritative receipt and resume point without exposing credentials.",
+      "rollback": "Keep dispatch paused until observed effects reconcile.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 174
+      },
+      "status": "planned"
+    },
+    {
+      "id": "G10",
+      "title": "`release/pilot.md` — pilot one opted-in project and rehearse Hammerspoon cutover and rollback.",
+      "depends_on": [
+        "G08",
+        "G09"
+      ],
+      "acceptance": "Observe read-only parity first. Transfer tiling authority once, verify management placement, then restore prior authority and manual work. Preserve the concurrently edited AutoPilot checkout.",
+      "rollback": "Drain grants, disable native actions, restore prior authority, and reconcile pilot effects.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 175
+      },
+      "status": "planned"
+    },
+    {
+      "id": "G11",
+      "title": "`release/acceptance.md` — record the release decision against the pinned revision.",
+      "depends_on": [
+        "G10",
+        "H07"
+      ],
+      "acceptance": "Checklist covers all upstream IDs, real pilot receipts, verified results, attribution, resource budget, rollback, and explicit pending configurations. Record owner approval and its exact scope.",
+      "rollback": "Hold the affected release scope and identify the first unmet criterion and owning task.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 176
+      },
+      "status": "planned"
+    },
+    {
+      "id": "H01",
+      "title": "H01 — New/Open Project and registry",
+      "depends_on": [
+        "A01",
+        "A02",
+        "A03",
+        "D12",
+        "E02"
+      ],
+      "acceptance": "Enter an idea or name. Close and reopen the app. Open Project resolves the same durable ID, checkout and confirmed bindings. A second project with the same title stays distinct. Unsupported ChatGPT project creation pauses at a bounded owner handoff and resumes after exact binding.",
+      "rollback": "Preserve the local project and all candidates. Apply H-D01 before dispatch.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 201
+      },
+      "status": "planned"
+    },
+    {
+      "id": "H02",
+      "title": "H02 — Plans, gateway and admission",
+      "depends_on": [
+        "H01",
+        "A03",
+        "A04",
+        "A05",
+        "A06",
+        "C01",
+        "C09",
+        "F09"
+      ],
+      "acceptance": "Trace an objective through bounded architecture requests, preserved responses, independent review and a dependency-ordered backlog. Continue selects only an eligible task on the approved revision with a matching grant. Test subscription eligibility, quota freshness, billing admission and device capacity independently. Exhausted allowance queues or blocks the affected work without a charge or provider switch.",
+      "rollback": "Record the failed gate. Retain completed planning work and the approved revision.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 202
+      },
+      "status": "planned",
+      "note": "Validate current High-only planner routing; verified included quota exhaustion may hand off to Opus under separate billing admission. No paid fallback."
+    },
+    {
+      "id": "H03",
+      "title": "H03 — Continue, pause and browser handoff",
+      "depends_on": [
+        "H02",
+        "A04",
+        "A05",
+        "A06",
+        "A07",
+        "C10",
+        "D12",
+        "F07"
+      ],
+      "acceptance": "Send **תמשיך** and **Continue** concurrently in one confirmed conversation, then Continue in another project. Verify one active claim per project, correct device and executor, and one receipt per logical effect. A redirect or stale catalog stops handoff. Pause prevents new claims and shows the actual disposition of in-flight work.",
+      "rollback": "Suspend the affected dispatch, preserve its operation key and reconcile receipts before retry.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 203
+      },
+      "status": "planned"
+    },
+    {
+      "id": "H04",
+      "title": "H04 — Agents/Runs and activity",
+      "depends_on": [
+        "H03",
+        "A06",
+        "A07",
+        "A08",
+        "E08"
+      ],
+      "acceptance": "Close the chat after dispatch. The app remains inspectable. A connected executor shows running only with a verified, fresh heartbeat. A task needing another ChatGPT turn waits visibly. Exercise requested, queued, blocked, review required, failed and completed states. Disconnect an adapter and verify the UI exposes unknown status and the last observation time.",
+      "rollback": "Withhold unsupported status transitions. Resume from a verified receipt or a new authorized turn.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 204
+      },
+      "status": "planned"
+    },
+    {
+      "id": "H05",
+      "title": "H05 — GitHub, results and reconciliation",
+      "depends_on": [
+        "H03",
+        "A04",
+        "A08",
+        "C08",
+        "C12",
+        "F08"
+      ],
+      "acceptance": "Interrupt after an authorized development-branch push but before local acknowledgment. Restart and Continue. Match the remote commit to the intended effect without a duplicate push or PR. Completion links the tested revision, acceptance output and verifiable artifact or preview. A failing test or inaccessible required artifact prevents completion.",
+      "rollback": "Retain partial evidence and surface the exact blocker. Preserve concurrent edits and main.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 205
+      },
+      "status": "planned"
+    },
+    {
+      "id": "H06",
+      "title": "H06 — Native Spaces and layout",
+      "depends_on": [
+        "A09",
+        "E12",
+        "F11"
+      ],
+      "acceptance": "With two stacked externals, verify overview on the upper display, current work on the lower, and the app assigned to the first ordinary management desktop. Exercise negative coordinates, built-in screen on/off, manual dragging, sleep, hotplug, resolution changes, changed Space identity and one-external fallback. A single tiler yields during interaction. Attaching a display causes no desktop switch or unrelated launch.",
+      "rollback": "Suspend placement on ambiguous screens. Preserve manual layout and key mappings. If the second external is unavailable, leave dual-display live acceptance pending.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 206
+      },
+      "status": "planned"
+    },
+    {
+      "id": "H07",
+      "title": "H07 — Cutover and owner sign-off",
+      "depends_on": [
+        "H01",
+        "H02",
+        "H03",
+        "H04",
+        "H05",
+        "H06",
+        "G10"
+      ],
+      "acceptance": "Rehearse restart, denied permissions and rollback with the existing Hammerspoon setup. Restore its layout authority without reloading the active AutoPilot checkout. From the reopened overview, the owner can identify the next eligible task or exact blocker and follow the last completed task to its evidence.",
+      "rollback": "Keep the existing setup authoritative and record each unmet check before cutover.",
+      "source": {
+        "file": "ASTRA_MODULES_B_H.md",
+        "line": 207
+      },
+      "status": "planned"
+    }
+  ]
+}
