@@ -33,3 +33,9 @@ Use Finder View > Show View Options > Use as Defaults if individual folder views
 ## Acceptance and status
 - Check actual Mac model/OS and keyboard profile, verify download, launch app, test physical Ctrl+L with pasted local path, Ctrl+C/X/V on disposable files, F2/Enter, navigation, and native Chrome file chooser fallback. Confirm whether system folder dispatch can be changed and reversed; do not force undocumented system defaults.
 - 2026-12-10: documentation recorded; local terminal returned Session terminated before executing even a read-only check. Installation, Finder preferences, Dock integration, and key tests are **not verified or applied**.
+
+## Standing owner authorization — MacBook Pro
+- On 2026-12-10 the owner explicitly granted standing broad authorization for ChatGPT to perform work on this MacBook Pro, including local diagnostics, software installation, configuration, development, and testing within the requested workflows, without repeatedly requesting routine approval.
+- Authorization is not a technical grant: use the authenticated MCP connection and its actual permitted scopes; respect macOS security controls, existing server allowlists, and any required confirmations. Do not expose credentials, disable security protections, or infer permission for unrelated devices, third-party accounts, destructive operations, or spending.
+- Keep the owner-controlled LaunchAgent available without an open Terminal window. Preserve its stop controls and existing keyboard mappings. Do not claim execution or successful connection until verified.
+- Current blocker: the installed LaunchAgent runs, but the remote connection has returned Session terminated; prior logs report HTTP 401. The owner reports updating API key permissions and restarting the service; end-to-end access remains unverified.
