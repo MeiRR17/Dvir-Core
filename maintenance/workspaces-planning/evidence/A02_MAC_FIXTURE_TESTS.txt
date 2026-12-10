@@ -1,0 +1,36 @@
+A02 — isolated synthetic fixture test on target Mac. No production data or live browser binding.
+Command: python -B -m unittest -v test_registry test_bindings; verified synthetic binding smoke.
+Exit code: 0
+
+registry.py adc436bff27f6a57725a48b138271baeae70f0e2
+bindings.py c55af9c5c34aa1319d750591f56fb673d00c7554
+test_registry.py c790925f927fb7a0fdf0cff29cf6c45525f1cfe7
+test_bindings.py c94ee86c8cf6a31e34619f12cd8e99eef007f060
+test_import_failure_rolls_back (test_registry.RegistryTests.test_import_failure_rolls_back) ... ok
+test_invalid_batch_no_partial_import (test_registry.RegistryTests.test_invalid_batch_no_partial_import) ... ok
+test_local_name_preserved (test_registry.RegistryTests.test_local_name_preserved) ... ok
+test_migration_rollback (test_registry.RegistryTests.test_migration_rollback) ... ok
+test_namespaces_are_not_bindings (test_registry.RegistryTests.test_namespaces_are_not_bindings) ... ok
+test_process_death_during_migration (test_registry.RegistryTests.test_process_death_during_migration) ... ok
+test_reopen_and_idempotent_migration (test_registry.RegistryTests.test_reopen_and_idempotent_migration) ... ok
+test_repeat_import_preserves_identity (test_registry.RegistryTests.test_repeat_import_preserves_identity) ... ok
+test_unknown_schema_preserved (test_registry.RegistryTests.test_unknown_schema_preserved) ... ok
+test_concurrent_conflict_only_one_winner (test_bindings.BindingTests.test_concurrent_conflict_only_one_winner) ... ok
+test_duplicate_confirmation_is_idempotent (test_bindings.BindingTests.test_duplicate_confirmation_is_idempotent) ... ok
+test_invalid_confirmation_denied (test_bindings.BindingTests.test_invalid_confirmation_denied) ... ok
+test_rename_preserves_binding_and_history (test_bindings.BindingTests.test_rename_preserves_binding_and_history) ... ok
+test_repo_conflict_preserves_original (test_bindings.BindingTests.test_repo_conflict_preserves_original) ... ok
+test_same_title_conversations_resolve_exactly (test_bindings.BindingTests.test_same_title_conversations_resolve_exactly) ... ok
+test_scope_must_match (test_bindings.BindingTests.test_scope_must_match) ... ok
+test_two_worktrees_remain_distinct_records (test_bindings.BindingTests.test_two_worktrees_remain_distinct_records) ... ok
+test_v1_upgrade_preserves_ids_and_rolls_back (test_bindings.BindingTests.test_v1_upgrade_preserves_ids_and_rolls_back) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 0.058s
+
+OK
+SAME_TITLE_DISTINCT True
+CONFLICT_BLOCKED True
+RENAMED_BINDING_PRESERVED True
+SCHEMA 2 PLATFORM Darwin arm64 15.7.7 SQLITE 3.54.1
+A02_FIXTURE_ACCEPTANCE_VERIFIED
