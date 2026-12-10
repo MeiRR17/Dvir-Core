@@ -4,6 +4,7 @@ local storeKey="dvir.projectSpaces.snapshots.v1"
 local namesKey="dvir.projectSpaces.names.v1"
 local saltKey="dvir.projectSpaces.snapshotSalt.v1"
 local recoveryKey="dvir.projectSpaces.recovery.v1"
+local autoKey="dvir.projectSpaces.autosnapshots.v1"
 local function salt()
     local s=hs.settings.get(saltKey)
     if not s then s=hs.host.uuid();hs.settings.set(saltKey,s) end
@@ -62,7 +63,7 @@ end
 local function allowed(m,s,id)
     return hs.accessibilityState() and not require("dvir_mission_labels").isOpen() and m.active(s,id)
 end
-function M.save(m,s,id)
+function M.save(m,s,id,automatic)
     if not allowed(m,s,id) then return "Blocked: desktop not active" end
     local ws=m.members(s,id)
     if #ws==0 or #ws>64 then return "No eligible windows or too many windows" end
@@ -89,6 +90,12 @@ function M.save(m,s,id)
         if v==id then break end
     end
     local record={windows=saved,at=os.time(),boot=bootID,apps=apps,name=name or ("Desktop "..ordinal),displayName=s:name()}
+    if automatic then
+        local autos=hs.settings.get(autoKey) or {}
+        autos[key(s,id)]=record
+        hs.settings.set(autoKey,autos)
+        return "Auto-saved "..#saved.." windows"
+    end
     snapshots[key(s,id)]=record
     hs.settings.set(storeKey,snapshots)
     local recovery=hs.settings.get(recoveryKey) or {}
@@ -98,6 +105,11 @@ function M.save(m,s,id)
     hs.settings.set(recoveryKey,recovery)
     m.preserve(s,id)
     return "Saved layout of "..#saved.." windows"
+end
+function M.restoreAutomatic(m,s,id)
+    local record=(hs.settings.get(autoKey) or {})[key(s,id)]
+    if not record then return "No automatic snapshot" end
+    return M.restore(m,s,id,record)
 end
 function M.restore(m,s,id,explicitRecord)
     if not allowed(m,s,id) then return "Blocked: desktop not active" end
@@ -227,6 +239,8 @@ end
 function M.status()
     local out={}
     for k,v in pairs(hs.settings.get(storeKey) or {}) do out[k]={count=#v.windows,at=v.at} end
-    return {snapshots=out,choices=#M.choices(),recoveryProfiles=#M.recoveryChoices()}
+    local auto={}
+    for k,v in pairs(hs.settings.get(autoKey) or {}) do auto[k]={count=#v.windows,at=v.at} end
+    return {snapshots=out,autoSnapshots=auto,choices=#M.choices(),recoveryProfiles=#M.recoveryChoices()}
 end
 return M
