@@ -9,6 +9,7 @@ import projects
 import sqlite3
 from contextlib import closing
 from evidence import validate_record
+from evidence_gallery import read_screenshot
 
 def evidence_snapshot(database):
     """Bounded metadata-only read. Never create a ledger from the dashboard."""
@@ -21,7 +22,7 @@ def evidence_snapshot(database):
         records=[]
         for (payload,) in rows:
             d=validate_record(json.loads(payload))
-            records.append({k:d[k] for k in ("run_id","step_id","evidence_id","observed_at_utc","source","status","acceptance_criterion")} | {"commit_sha":d.get("commit_sha"),"artifact_registered":"artifact" in d})
+            records.append({k:d[k] for k in ("run_id","step_id","evidence_id","observed_at_utc","source","status","acceptance_criterion")} | {"commit_sha":d.get("commit_sha"),"artifact_registered":"artifact" in d,"screenshot_registered":d.get("artifact",{}).get("media_type")=="image/png"})
         return {"state":"available","records":records}
     except (sqlite3.Error,OSError,ValueError,TypeError,KeyError):
         return {"state":"unavailable","records":[]}
@@ -38,10 +39,17 @@ def snapshot():
     return {"evidence":evidence_snapshot(r.ROOT/"evidence.sqlite"),"tasks":tasks,"plans":plans,"projects":projects.project_inventory()["projects"],"billing_attestation":{"claude":r.billing("claude"),"codex":r.billing("codex")},"models":r.MODEL,"checked_at":time.time()}
 PAGE="""<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dvir Agent Gateway</title>
 <style>body{background:#f5f6f8;color:#172333;font:15px system-ui;margin:0}main{max-width:1100px;margin:auto;padding:28px}h1{margin:0}h2{font-size:19px}small{color:#566579}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.card,section{background:white;border:1px solid #dce1e8;border-radius:12px;padding:16px;margin:12px 0}.value{font-size:28px;font-weight:650}table{border-collapse:collapse;width:100%;text-align:right;font-size:13px}td,th{padding:10px;border-bottom:1px solid #e6e9ef;word-break:break-word}button{border:1px solid #b4c0cf;border-radius:6px;background:white;padding:7px 12px;cursor:pointer}.scroll{overflow:auto}.ok{color:#15744c}.warn{color:#a46215}</style>
-<main><h1>Dvir Agent Gateway</h1><small>מערכת ניהול מקומית • ללא חשיפה לרשת • נתוני מצב בלבד</small><p id="updated"></p><div class="cards" id="cards"></div><section><h2>משימות סוכנים</h2><div class="scroll"><table id="tasks"></table></div></section><section><h2>תוכניות ביצוע</h2><table id="plans"></table></section><section><h2>ראיות ביצוע</h2><small id="evidence-state"></small><div class="scroll"><table id="evidence"></table></div></section><section><h2>הרשאות פרויקטים</h2><div class="scroll"><table id="projects"></table></div></section></main>
+<main><h1>Dvir Agent Gateway</h1><small>מערכת ניהול מקומית • ללא חשיפה לרשת • נתוני מצב בלבד</small><p id="updated"></p><div class="cards" id="cards"></div><section><h2>משימות סוכנים</h2><div class="scroll"><table id="tasks"></table></div></section><section><h2>תוכניות ביצוע</h2><table id="plans"></table></section><section><h2>ראיות ביצוע</h2><small id="evidence-state"></small><div class="scroll"><table id="evidence"></table></div><h3>תמונות שמורות</h3><p id="image-state"></p><img id="evidence-image" hidden alt="צילום מסך שמור" style="max-width:100%;height:auto"></section><section><h2>הרשאות פרויקטים</h2><div class="scroll"><table id="projects"></table></div></section></main>
 <script>
 const token="__TOKEN__";const esc=x=>String(x??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function table(id,headers,rows){document.getElementById(id).innerHTML="<tr>"+headers.map(x=>"<th>"+esc(x)+"</th>").join("")+"</tr>"+rows.map(r=>"<tr>"+r.map(x=>"<td>"+esc(x)+"</td>").join("")+"</tr>").join("");}
+let imageURL=null,imageRequest=0;
+async function showImage(e){
+const request=++imageRequest;const state=document.getElementById("image-state"),img=document.getElementById("evidence-image");
+img.hidden=true;if(imageURL){URL.revokeObjectURL(imageURL);imageURL=null;}
+state.textContent="טוען תמונה...";
+try{const res=await fetch("/evidence-image?"+new URLSearchParams({run:e.run_id,id:e.evidence_id}),{headers:{"X-CSRF":token},cache:"no-store"});if(!res.ok)throw Error("unavailable");const blob=await res.blob();if(request!==imageRequest)return;imageURL=URL.createObjectURL(blob);img.src=imageURL;img.hidden=false;state.textContent="צילום היסטורי • "+e.run_id+" / "+e.step_id+" • "+e.observed_at_utc;}catch(err){if(request===imageRequest)state.textContent="התמונה חסרה, אינה מורשית או נכשלה באימות.";}
+}
 async function refresh(){try{const d=await (await fetch("/snapshot",{cache:"no-store"})).json();
 document.getElementById("updated").textContent="עודכן: "+new Date(d.checked_at*1000).toLocaleString();
 const active=d.tasks.filter(t=>["queued","running"].includes(t.status));
@@ -53,6 +61,7 @@ table("plans",["פרויקט","מצב","צעדים שהושלמו"],d.plans.map(
 const ev=d.evidence;
 document.getElementById("evidence-state").textContent=ev.state==="available"?"עד 100 רשומות אחרונות • תיעוד היסטורי, ללא אימות מחדש":ev.state==="not_initialized"?"טרם נוצר מסד ראיות":"מסד הראיות אינו זמין";
 table("evidence",["הרצה","שלב","בדיקה","מקור","מצב","זמן UTC","Commit","תוצר רשום"],ev.records.map(e=>[e.run_id,e.step_id,e.acceptance_criterion,e.source,e.status,e.observed_at_utc,e.commit_sha,e.artifact_registered?"כן (לא אומת מחדש)":"לא"]));
+ev.records.forEach((e,i)=>{if(e.screenshot_registered){const b=document.createElement("button");b.textContent="הצג תמונה";b.onclick=()=>showImage(e);document.getElementById("evidence").rows[i+1].cells[7].append(" ",b);}});
 table("projects",["פרויקט","הרשאת Gateway"],d.projects.map(p=>[p.name,p.gateway_access]));
 }catch(e){document.getElementById("updated").textContent="לא ניתן לקרוא את השרת המקומי";}}
 refresh();setInterval(refresh,4000);
@@ -61,11 +70,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self,*args):pass
     def valid_host(self):return self.headers.get("Host")==f"127.0.0.1:{self.server.server_port}"
     def send(self,code,body,typ):
-        self.send_response(code);self.send_header("Content-Type",typ);self.send_header("Cache-Control","no-store");self.send_header("X-Content-Type-Options","nosniff");self.send_header("Content-Security-Policy","default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");self.end_headers();self.wfile.write(body)
+        self.send_response(code);self.send_header("Content-Type",typ);self.send_header("Cache-Control","no-store");self.send_header("X-Content-Type-Options","nosniff");self.send_header("Content-Security-Policy","default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'");self.end_headers();self.wfile.write(body)
     def do_GET(self):
         if not self.valid_host():return self.send(403,b"Forbidden","text/plain")
         if self.path=="/":return self.send(200,PAGE.replace("__TOKEN__",TOKEN).encode(),"text/html; charset=utf-8")
         if self.path=="/snapshot":return self.send(200,json.dumps(snapshot()).encode(),"application/json")
+        parsed=urllib.parse.urlsplit(self.path)
+        if parsed.path=="/evidence-image":
+            if not secrets.compare_digest(self.headers.get("X-CSRF",""),TOKEN):return self.send(403,b"Forbidden","text/plain")
+            try:
+                q=urllib.parse.parse_qs(parsed.query,strict_parsing=True,max_num_fields=2)
+                if set(q)!={"run","id"} or any(len(v)!=1 for v in q.values()):raise ValueError("invalid query")
+                data=read_screenshot(r.ROOT/"evidence.sqlite",r.ROOT/"evidence-artifacts",q["run"][0],q["id"][0])
+                return self.send(200,data,"image/png")
+            except (ValueError,OSError,sqlite3.Error,TypeError,KeyError):return self.send(404,b"Image unavailable","text/plain")
         return self.send(404,b"Not found","text/plain")
     def do_POST(self):
         if not self.valid_host() or self.headers.get("Origin")!=f"http://127.0.0.1:{self.server.server_port}" or not secrets.compare_digest(self.headers.get("X-CSRF",""),TOKEN):return self.send(403,b"Forbidden","text/plain")
