@@ -215,9 +215,11 @@ def codex_turn_context(session_id,cwd):
         return {"status":"configured_context_only","provider":provider,"turn":latest,"reroute_event":rerouted}
     except (OSError,ValueError,TypeError):return {"status":"unknown"}
 
-def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=None, _task_id=None):
+_PRIVATE_CONTEXT_CAPABILITY=object()
+
+def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=None, _task_id=None, _private_capability=None):
     if provider not in MODEL or effort not in EFFORT[provider]:raise ValueError("unsupported provider or effort; no fallback")
-    if scope not in ("public","synthetic") or not reason.strip() or not 0<len(prompt)<=24000:raise ValueError("explicit reason and approved public/synthetic text required")
+    if (scope not in ("public","synthetic") and not (scope=="private_approved" and _private_capability is _PRIVATE_CONTEXT_CAPABILITY)) or not reason.strip() or not 0<len(prompt)<=24000:raise ValueError("explicit reason and approved context required")
     if any(os.environ.get(k) for k in BAD_ENV):raise ValueError("credential/provider override present")
     if _task_id and cancellation_requested(_task_id):return {"status":"cancelled"}
     # One concurrent turn per provider, across MCP and CLI invocations.
