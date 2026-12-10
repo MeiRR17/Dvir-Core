@@ -7,7 +7,7 @@ base="$HOME/.config/dvir-core/backups"
 url="https://gitlab.com/freeware2/macexplorer/-/releases/permalink/latest/downloads"
 [[ "$(uname -s)" == Darwin ]] || { echo "Requires macOS"; exit 1; }
 [[ "$EUID" != 0 ]] || { echo "Run as the signed-in user, not root"; exit 1; }
-case "$mode" in --check|--install|--finder|--launch) ;; *) echo "Usage: bash macos-explorer.sh [--check|--install|--finder|--launch]"; exit 2;; esac
+case "$mode" in --check|--install|--adopt|--finder|--launch) ;; *) echo "Usage: bash macos-explorer.sh [--check|--install|--adopt|--finder|--launch]"; exit 2;; esac
 echo "macOS $(sw_vers -productVersion) / $(uname -m)"
 if [[ -d /Applications/MacExplorer.app ]]; then app=/Applications/MacExplorer.app; fi
 case "$mode" in
@@ -19,12 +19,18 @@ case "$mode" in
   printf 'AppleShowAllExtensions: '; defaults read NSGlobalDomain AppleShowAllExtensions 2>/dev/null || echo "(unset)"
   [[ ! -f "$HOME/.config/karabiner/karabiner.json" ]] || echo "Karabiner config exists; left unchanged."
   ;;
---install)
+--install|--adopt)
   major="$(sw_vers -productVersion | cut -d. -f1)"
   [[ "$major" -ge 15 ]] || { echo "MacExplorer requires macOS 15+"; exit 1; }
   [[ ! -e "$app" ]] || { echo "Already installed; no overwrite: $app"; exit 0; }
   tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-  curl --fail --location --proto '=https' --proto-redir '=https' --retry 2 -o "$tmp/MacExplorer.zip" "$url/MacExplorer.zip"
+  if [[ "$mode" == --adopt ]]; then
+    archive="${2:-$HOME/Downloads/MacExplorer.zip}"
+    [[ -f "$archive" ]] || { echo "Archive not found: $archive"; exit 1; }
+    cp "$archive" "$tmp/MacExplorer.zip"
+  else
+    curl --fail --location --proto '=https' --proto-redir '=https' --retry 2 -o "$tmp/MacExplorer.zip" "$url/MacExplorer.zip"
+  fi
   curl --fail --location --proto '=https' --proto-redir '=https' --retry 2 -o "$tmp/sha256" "$url/MacExplorer.zip.sha256"
   expected="$(awk 'NR==1 {print $1}' "$tmp/sha256" | tr '[:upper:]' '[:lower:]')"
   [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "Unexpected checksum format"; exit 1; }
