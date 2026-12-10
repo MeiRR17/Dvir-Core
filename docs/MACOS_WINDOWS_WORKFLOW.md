@@ -91,3 +91,7 @@ The background service can execute local shell commands and read the frontmost a
 
 Actual post-reboot / post-login verification is pending; do not claim it passed until a fresh MCP command succeeds after an owner-initiated reboot. No secret has been included in this documentation.
 
+## Terminal-independent connection and GUI permission acceptance — 2026-12-10
+
+The owner quit Terminal. A fresh MCP command returned MCP_AFTER_TERMINAL_QUIT_OK, Terminal process not-running, LaunchAgent running PID 73053, parent PID 1 and no controlling TTY. The owner then explicitly enabled Accessibility for tunnel-client in macOS System Settings. A fresh remote check returned AXIsProcessTrusted() = true and a read-only System Events query returned Finder menu names with exit code 0. This supersedes the prior Accessibility permission gap. Basic GUI access is verified; comprehensive GUI operation tests and actual reboot/login acceptance remain pending. Do not claim a reboot was tested. No secrets recorded.
+
