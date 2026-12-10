@@ -57,8 +57,27 @@ function M.setHome(display,id)
     hs.settings.set(homeKey,{display=display,id=id})
     return true
 end
+function M.catalog()
+    local file=io.open(os.getenv("HOME").."/.local/share/dvir-workspaces/catalog.json","rb")
+    if not file then return {},false end
+    local data=file:read(262145);file:close()
+    if not data or #data>262144 then return {},false end
+    local ok,doc=pcall(hs.json.decode,data)
+    if not ok or type(doc)~="table" or doc.version~=1 or type(doc.observedAt)~="number" or
+       doc.observedAt>os.time()+30 or os.time()-doc.observedAt>600 or type(doc.projects)~="table" or #doc.projects>250 then return {},false end
+    local out,seen={},{}
+    for _,r in ipairs(doc.projects) do
+        if type(r)~="table" or type(r.id)~="string" or seen[r.id] or M.projectURL(r.url)~=r.url or
+           r.url~="https://chatgpt.com/g/"..r.id.."/project" or type(r.label)~="string" or #r.label>400 or
+           type(r.repository)~="string" or (r.repository~="" and not M.repoURL(r.repository)) then return {},false end
+        seen[r.id]=true
+        out[#out+1]={id=r.id,url=r.url,label=r.label,repository=r.repository,openTabs=r.openTabs}
+    end
+    return out,true
+end
 function M.state()
     local status=manager().status()
+    local catalog,connected=M.catalog()
     local links=hs.settings.get(linksKey) or {}
     local repos=hs.settings.get(repoKey) or {}
     local center=hs.settings.get(homeKey) or {}
@@ -74,7 +93,7 @@ function M.state()
             count=census and census.count or nil,apps=census and census.apps or {},observed=census and census.observedAt or nil,
             automatic=auto,link=links[key] or "",repo=repos[key] or "",controlCenter=center.id==c.spaceID and center.display==c.display,saved=status.profiles.snapshots[key]~=nil}
     end
-    return {rows=rows,running=status.running,access=status.accessibility,recovery=status.profiles.recoveryProfiles or 0}
+    return {rows=rows,running=status.running,access=status.accessibility,recovery=status.profiles.recoveryProfiles or 0,catalog=catalog,catalogConnected=connected}
 end
 local function push(message)
     if not M.view then return end
@@ -117,6 +136,19 @@ function M.perform(body)
         local url=M.repoURL((hs.settings.get(repoKey) or {})[key])
         if not url then return "Link a repository first" end
         return hs.urlevent.openURL(url) and "Repository requested in default browser" or "Could not open repository"
+    elseif action=="selectDetected" then
+        local catalog,connected=M.catalog()
+        if not connected then return "AutoPilot catalog is not fresh" end
+        local match
+        for _,r in ipairs(catalog) do if r.id==body.value then match=r end end
+        if not match then return "Project not found in catalog" end
+        local links=hs.settings.get(linksKey) or {}
+        local repos=hs.settings.get(repoKey) or {}
+        for existing,url in pairs(links) do if existing~=key and url==match.url then return "Project already linked to another desktop" end end
+        links[key]=match.url
+        if not repos[key] and match.repository~="" then repos[key]=M.repoURL(match.repository) end
+        hs.settings.set(linksKey,links);hs.settings.set(repoKey,repos)
+        return "Detected project linked locally"
     elseif action=="openProject" then
         local url=M.projectURL((hs.settings.get(linksKey) or {})[key])
         if not url then return "Link a ChatGPT project first" end
@@ -142,7 +174,7 @@ local HTML=[==[<!doctype html><html><head><meta charset="utf-8"><meta name="view
 </style></head><body>
 <header><div class="top"><div><h1>Dvir Workspaces</h1><p>Projects, desktops and ChatGPT in one place</p></div><button id="refresh">Refresh</button></div></header>
 <div id="status" class="status" role="status"></div><div class="metrics" id="metrics"></div><div id="cards" class="cards"></div>
-<div class="footer">Project links and layouts are stored on this Mac. Opening a project does not create or send a chat. AutoPilot integration requires separate verification.</div>
+<div class="footer">Project links and layouts stay on this Mac. AutoPilot catalog lists observed folders only; connecting it requires the reviewed extension and native host. Opening a project does not send a message.</div>
 <script>
 const send=(action,row={},value)=>{const msg={action};if(row.id!==undefined){msg.display=row.display;msg.id=row.id}if(value!==undefined)msg.value=value;webkit.messageHandlers.workspace.postMessage(msg)};
 const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
@@ -151,13 +183,15 @@ document.getElementById('refresh').onclick=()=>send('refresh');
 window.render=({state,message})=>{
  document.getElementById('status').textContent=message||(!state.access?'Accessibility permission required':'Connected to local workspace manager');
  const metrics=document.getElementById('metrics');metrics.replaceChildren();
- for(const [label,value] of [['Desktops',state.rows.length],['Named projects',state.rows.filter(x=>x.name).length],['Saved workspaces',state.recovery]]){const d=el('div','metric');d.append(el('span','muted',label),el('strong','',value));metrics.append(d)}
+ for(const [label,value] of [['Desktops',state.rows.length],['Named projects',state.rows.filter(x=>x.name).length],['AutoPilot catalog',state.catalogConnected?(state.catalog||[]).length:'Offline']]){const d=el('div','metric');d.append(el('span','muted',label),el('strong','',value));metrics.append(d)}
  const cards=document.getElementById('cards');cards.replaceChildren();
  for(const row of state.rows){
  const c=el('section','card'+(row.active?' active':''));const head=el('div','head');const heading=el('h2','',row.label);heading.title='Double-click to rename';heading.tabIndex=0;heading.style.cursor='text';const edit=()=>{if(head.querySelector('input'))return;const inp=el('input');inp.value=row.name||row.label;inp.maxLength=100;inp.style.cssText='width:100%;min-width:0;background:#11161c;color:white;border:1px solid #7398c7;border-radius:6px;padding:6px';heading.replaceWith(inp);inp.focus();inp.select();let done=false;const finish=(save)=>{if(done)return;done=true;if(save)send('rename',row,inp.value);else inp.replaceWith(heading)};inp.onkeydown=e=>{if(e.key==='Enter')finish(true);if(e.key==='Escape')finish(false)};inp.onblur=()=>finish(true)};heading.ondblclick=edit;heading.onkeydown=e=>{if(e.key==='Enter')edit()};head.append(heading,el('span','pill',row.controlCenter?'CONTROL CENTER':row.active?'ACTIVE':'DESKTOP'));c.append(head,el('p','small',row.subtitle));
  c.append(el('p','small',(row.count===undefined?'Not observed':row.count+' windows · '+Object.keys(row.apps||{}).join(', '))+(row.active?'':' · last seen')));
  c.append(el('p','small','Double-click title to rename'));
  const link=el('input');link.value=row.link;link.placeholder='https://chatgpt.com/g/g-p-…/project';link.setAttribute('aria-label','ChatGPT project link');const l=el('div','field');l.append(link,button('Link',()=>send('link',row,link.value)));c.append(l);
+ const choices=Array.isArray(state.catalog)?state.catalog:[];
+ if(choices.length){const pick=el('select');pick.style.cssText='width:100%;background:#11161c;color:white;border:1px solid #303844;border-radius:7px;padding:8px';const initial=el('option','','Select detected ChatGPT project');initial.value='';pick.append(initial);for(const item of choices){const o=el('option','',(item.label||item.id)+(item.repository?' · '+item.repository:''));o.value=item.id;if(item.url===row.link)o.selected=true;pick.append(o)}pick.onchange=()=>{if(pick.value)send('selectDetected',row,pick.value)};const p=el('div','field');p.append(pick);c.append(p)}
  const repo=el('input');repo.value=row.repo;repo.placeholder='GitHub owner/repository';repo.setAttribute('aria-label','GitHub repository');const g=el('div','field');g.append(repo,button('Link',()=>send('repo',row,repo.value)));c.append(g);
  const toggle=el('input');toggle.type='checkbox';toggle.checked=row.automatic;toggle.disabled=!row.active;toggle.onchange=()=>send('auto',row,toggle.checked);const lab=el('label');lab.append(toggle,el('span','muted','Automatic arrangement'));c.append(lab);
  const actions=el('div','actions');actions.append(button('Switch',()=>send('switch',row),true,row.active),button('Arrange',()=>send('arrange',row),false,!row.active),button('Save layout',()=>send('save',row),false,!row.active),button('Restore',()=>send('restore',row),false,!row.active||!row.saved),button('Open ChatGPT project',()=>send('openProject',row),false,!row.active||!row.link),button('GitHub',()=>send('openRepo',row),false,!row.repo));c.append(actions);cards.append(c)
