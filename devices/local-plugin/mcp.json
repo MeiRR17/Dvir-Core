@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "dvir-device": {
+      "type": "stdio",
+      "command": "python3",
+      "args": [
+        "${PLUGIN_ROOT}/device_node.py",
+        "serve"
+      ],
+      "cwd": "${PLUGIN_ROOT}"
+    }
+  }
+}
