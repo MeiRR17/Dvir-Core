@@ -1,3 +1,4 @@
+import {assess} from './inventory.mjs';
 import {rankOpportunities} from './opportunities.mjs';
 import {compareOffers} from './offers.mjs';
 import {compareMarkets} from './market-comparison.mjs';
@@ -25,6 +26,8 @@ async function runResearch({inventory,opportunities,jobs,providers=[],asOf,limit
     const policy=job.policy;
     if(request.capability!==need.capability||!sameTime(request.asOf,asOf)||!sameTime(policy.cost?.asOf,asOf)||!sameTime(policy.trust?.asOf,asOf)){results.push({capability:need.capability,status:"invalid_job"});continue;}
     try{compareOffers(inventory,request,[]);compareMarkets(inventory,request,[],policy);}catch{results.push({capability:need.capability,status:"invalid_job"});continue;}
+    const gate=assess(inventory,{capability:need.capability,prerequisites,incrementalBenefitConfirmed:true});
+    if(gate.decision!=="eligible_for_research"){results.push({capability:need.capability,status:"blocked",gate});continue;}
     const entries=[],reports=[];
     if(job.entries!==undefined){
       if(!Array.isArray(job.entries)||job.entries.length>500){results.push({capability:need.capability,status:"invalid_evidence"});continue;}
