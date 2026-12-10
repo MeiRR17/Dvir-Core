@@ -8,7 +8,7 @@ local autoKey = "dvir.projectSpaces.auto.v2"
 local autos = hs.settings.get(autoKey) or {}
 local previous, last = {}, {}
 local autoDisplays = {}
-local menu, pending, watcher, screenWatcher, filter
+local menu, pending, watcher, screenWatcher, filter, menuHotkey
 local released, enabled = false, false
 local lastResult = "not run"
 local function permitted() return released and hs.accessibilityState() end
@@ -118,7 +118,11 @@ local function autoFor(screen,id)
 end
 local function title()
     local screen,id=selected()
-    if menu then menu:setTitle("Dvir Spaces");menu:setTooltip(id and ("Project: "..(names[tostring(id)] or ("Desktop "..id))) or "Project desktop controls") end
+    if menu then
+        local name=id and names[tostring(id)]
+        menu:setTitle(name and ("Dvir: "..name) or "Dvir Spaces")
+        menu:setTooltip(id and ("Project: "..(name or ("Desktop "..id))) or "Project desktop controls")
+    end
 end
 local function refresh()
     local a=spaces.activeSpaces() or {}
@@ -142,13 +146,14 @@ local function schedule()
 end
 function M.status()
     return {running=watcher~=nil,accessibility=hs.accessibilityState(),legacyReleased=released,
-            autoTile=enabled,names=names,autoDesktops=autos,autoDisplays=autoDisplays,lastResult=lastResult,menu=menu~=nil}
+            autoTile=enabled,names=names,autoDesktops=autos,autoDisplays=autoDisplays,lastResult=lastResult,menu=menu~=nil,menuFrame=menu and tostring(menu:frame()),menuHotkey=menuHotkey~=nil}
 end
 function M.stop()
     if pending then pending:stop();pending=nil end
     if watcher then watcher:stop();watcher=nil end
     if screenWatcher then screenWatcher:stop();screenWatcher=nil end
     if filter then filter:unsubscribeAll();filter=nil end
+    if menuHotkey then menuHotkey:delete();menuHotkey=nil end
     if menu then menu:delete();menu=nil end
     last={};previous={};enabled=false
 end
@@ -185,6 +190,11 @@ function M.start(opts)
             {title="Stop Project Spaces",fn=M.stop}
         }
     end) end
+    -- Four modifiers are invariant to Command/Control remaps; physical ANSI D keycode.
+    local mods={"ctrl","cmd","alt","shift"}
+    if menu and opts.menuHotkey==true and hs.hotkey.assignable(mods,2) then
+        menuHotkey=hs.hotkey.bind(mods,2,function() menu:popupMenu(hs.mouse.absolutePosition()) end)
+    end
     watcher=spaces.watcher.new(schedule):start()
     screenWatcher=hs.screen.watcher.new(schedule):start()
     local wf=hs.window.filter
