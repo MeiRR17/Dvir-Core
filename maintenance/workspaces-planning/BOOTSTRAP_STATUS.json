@@ -12,7 +12,7 @@
   "counts": {
     "implementation": 80,
     "acceptance": 7,
-    "completed_fixture_scope": 1,
+    "completed_fixture_scope": 2,
     "live_accepted": 0
   },
   "tasks": {
@@ -50,9 +50,34 @@
         "Connection and private directory authorization owned by future broker",
         "Schema shape checking is minimal; full migration/version/backup contract still needs qualification"
       ]
+    },
+    "A02": {
+      "status": "completed_fixture_scope",
+      "evidence_class": "synthetic tests on real Apple Silicon macOS 15.7.7",
+      "implementation": {
+        "registry_commit": "1a2f8209c25fba8af33168d20c693d1d6ad9201e",
+        "bindings_commit": "a5b071b03cbd20a86270ebec1742244c9fe09b9c",
+        "registry_blob": "adc436bff27f6a57725a48b138271baeae70f0e2",
+        "bindings_blob": "c55af9c5c34aa1319d750591f56fb673d00c7554"
+      },
+      "tests": {
+        "receipt_path": "maintenance/workspaces-planning/evidence/A02_MAC_FIXTURE_TESTS.txt",
+        "receipt_commit": "8807bbce91dd71d1a3f26fcc5aa929d92b81af56",
+        "test_commit": "e4f3e2971518800ab5c8fd806d5cb866c45d3508",
+        "passed": 18,
+        "failed": 0,
+        "exit_code": 0,
+        "new_tests": 9,
+        "regression_tests": 9
+      },
+      "limitations": [
+        "No real account or checkout bindings imported; remote discovery and native messaging are separate tasks.",
+        "Caller-supplied confirmed identity and evidence reference require trusted controller authorization; no runtime grant broker yet.",
+        "No user-facing UI change or live installation, no actual screenshot of a new feature."
+      ]
     }
   },
-  "next_advisory": "A02",
+  "next_advisory": "A03",
   "pending": [
     "Approve and activate immutable manifest when broker exists",
     "Commission registered skills in ChatGPT",
@@ -64,5 +89,12 @@
     "Read this record and referenced code before a Continue; statuses are not live broker receipts.",
     "Do not mutate the immutable source graph to record progress.",
     "Use bounded authorized development only; no production migration, no main merge, no concurrent checkout writes."
-  ]
+  ],
+  "workflow_plugin": {
+    "version": "0.2.0",
+    "release": "pluginrel_6b1b314318248191b518fe7aff5c0f8e",
+    "evidence_reporting": "required",
+    "source_readback_verified": true,
+    "host_auto_invocation_verified": false
+  }
 }
