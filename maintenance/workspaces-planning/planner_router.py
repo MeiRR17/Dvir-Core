@@ -34,3 +34,32 @@ def consult(runtime,prompt,reason,scope="public"):
     if runtime.MODEL.get(route["provider"])!=route["model"]:
         return {"status":"blocked","reason":"PINNED_MODEL_MISMATCH"}
     return {"route":route,"result":runtime.agent_prompt(route["provider"],prompt,reason,scope,"high")}
+
+
+def main():
+    """Local controller entrypoint; JSON request on stdin, JSON result on stdout."""
+    import argparse
+    import json
+    import pathlib
+    import sys
+    parser=argparse.ArgumentParser()
+    parser.add_argument("command",choices=("status","consult"))
+    cmd=parser.parse_args().command
+    gateway=pathlib.Path.home()/"Documents/Projects/Dvir-Core/gateway"
+    if not (gateway/"runtime.py").is_file():
+        raise RuntimeError("existing gateway unavailable")
+    sys.path.insert(0,str(gateway))
+    import runtime as r
+    r.setup()
+    if cmd=="status":
+        q=r.agent_usage("codex")
+        result={"quota":q,"route":select(q,codex_billing=r.billing("codex"),claude_billing=r.billing("claude"))}
+    else:
+        req=json.load(sys.stdin)
+        if not isinstance(req,dict) or set(req)!={"prompt","reason","scope"} or not isinstance(req["prompt"],str) or not 0<len(req["prompt"])<=24000 or not isinstance(req["reason"],str) or not req["reason"].strip() or req["scope"] not in ("public","synthetic"):
+            raise ValueError("invalid bounded public/synthetic consultation")
+        result=consult(r,**req)
+    print(json.dumps(result,ensure_ascii=False))
+
+if __name__=="__main__":
+    main()
