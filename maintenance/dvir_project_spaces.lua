@@ -1,0 +1,182 @@
+-- Project-aware layout for Hammerspoon 1.x; one manager, no minimize/hide/focus/moveSpace.
+-- The user names a Space in the menu bar; native Mission Control is unchanged.
+local M = {}
+local spaces = require("hs.spaces")
+local key = "dvir.projectSpaces.names.v1"
+local names = hs.settings.get(key) or {}
+local autoKey = "dvir.projectSpaces.auto.v2"
+local autos = hs.settings.get(autoKey) or {}
+local previous, last = {}, {}
+local menu, pending, watcher, screenWatcher, filter
+local released, enabled = false, false
+local lastResult = "not run"
+local function permitted() return released and hs.accessibilityState() end
+local function active(screen,id)
+    local a = spaces.activeSpaces()
+    return a and a[screen:getUUID()] == id and spaces.spaceType(id) == "user"
+end
+local function selected()
+    if not spaces.screensHaveSeparateSpaces() then return nil end
+    local screen = hs.mouse.getCurrentScreen()
+    if not screen then return nil end
+    local a = spaces.activeSpaces()
+    local id = a and a[screen:getUUID()]
+    if id and spaces.spaceType(id) == "user" then return screen,id end
+end
+local function eligible(w,screen,id)
+    local app = w:application()
+    if not app or app:isHidden() or not w:id() or not w:isStandard() or
+       not w:isVisible() or w:isMinimized() or w:isFullScreen() then return false end
+    -- Exclude the window manager's own windows and system settings.
+    local bid = app:bundleID()
+    if bid == "org.hammerspoon.Hammerspoon" or bid == "com.apple.systempreferences" then return false end
+    local ids = spaces.windowSpaces(w)
+    local s = w:screen()
+    return ids and #ids == 1 and ids[1] == id and s and s:getUUID() == screen:getUUID()
+end
+local function members(screen,id)
+    local result={}
+    for _,w in ipairs(hs.window.visibleWindows()) do
+        if eligible(w,screen,id) then result[#result+1]=w end
+    end
+    table.sort(result,function(a,b) return a:id()<b:id() end)
+    return result
+end
+local function sig(ws)
+    local result={}
+    for _,w in ipairs(ws) do result[#result+1]=tostring(w:id()) end
+    return table.concat(result,",")
+end
+local function layout(f,n)
+    if n<1 or n>8 then return nil end
+    local result={}
+    local rows=n<=3 and 1 or 2
+    local gap=8
+    for r=0,rows-1 do
+        local c=rows==1 and n or (r==0 and math.ceil(n/2) or math.floor(n/2))
+        local width=(f.w-gap*(c+1))/c
+        local height=(f.h-gap*(rows+1))/rows
+        if width<480 or height<300 then return nil end
+        for j=0,c-1 do
+            result[#result+1]=hs.geometry.rect(f.x+gap+j*(width+gap),f.y+gap+r*(height+gap),width,height)
+        end
+    end
+    return result
+end
+local function near(a,b)
+    return math.abs(a.x-b.x)<=12 and math.abs(a.y-b.y)<=12 and math.abs(a.w-b.w)<=12 and math.abs(a.h-b.h)<=12
+end
+function M.arrange(screen,id,force)
+    if not permitted() or not active(screen,id) then return "blocked: permission or active Space" end
+    local ws=members(screen,id)
+    local k=screen:getUUID()..":"..tostring(id)
+    local signature=sig(ws)
+    if not force and last[k]==signature then return "unchanged" end
+    local targets=layout(screen:frame(),#ws)
+    if not targets then last[k]=signature;return "skipped: no windows, >8 windows, or small display" end
+    local before,touched={},{}
+    for i,w in ipairs(ws) do before[i]=w:frame() end
+    local function rollback()
+        for _,i in ipairs(touched) do
+            if permitted() and active(screen,id) and eligible(ws[i],screen,id) then
+                pcall(function() ws[i]:setFrame(before[i],0) end)
+            end
+        end
+    end
+    for i,w in ipairs(ws) do
+        if not permitted() or not active(screen,id) or not eligible(w,screen,id) then
+            rollback();return "blocked: membership changed"
+        end
+        if not near(w:frame(),targets[i]) then
+            touched[#touched+1]=i
+            if not pcall(function() w:setFrame(targets[i],0) end) then
+                rollback();return "failed: frame update"
+            end
+        end
+    end
+    for i,w in ipairs(ws) do
+        if not permitted() or not active(screen,id) or not eligible(w,screen,id) or not near(w:frame(),targets[i]) then
+            rollback();return "failed: frame verification"
+        end
+    end
+    last[k]=signature
+    return "arranged "..#ws.." windows on "..(names[tostring(id)] or tostring(id))
+end
+local function title()
+    local id=spaces.focusedSpace()
+    if menu then menu:setTitle(id and names[tostring(id)] or "Project Spaces") end
+end
+local function refresh()
+    local a=spaces.activeSpaces() or {}
+    if permitted() and enabled and spaces.screensHaveSeparateSpaces() then
+        for _,s in ipairs(hs.screen.allScreens()) do
+            local id=a[s:getUUID()]
+            -- Only a named, explicitly auto-enabled desktop. No foreground switch.
+            if id and names[tostring(id)] and autos[tostring(id)]==true and spaces.spaceType(id)=="user" then
+                local ok,result=pcall(M.arrange,s,id,false)
+                lastResult=ok and result or "failed: layout exception"
+            end
+        end
+    end
+    title()
+end
+local function schedule()
+    if pending then pending:stop() end
+    pending=hs.timer.doAfter(1.0,refresh)
+end
+function M.status()
+    return {running=watcher~=nil,accessibility=hs.accessibilityState(),legacyReleased=released,
+            autoTile=enabled,names=names,autoDesktops=autos,lastResult=lastResult,menu=menu~=nil}
+end
+function M.stop()
+    if pending then pending:stop();pending=nil end
+    if watcher then watcher:stop();watcher=nil end
+    if screenWatcher then screenWatcher:stop();screenWatcher=nil end
+    if filter then filter:unsubscribeAll();filter=nil end
+    if menu then menu:delete();menu=nil end
+    last={};enabled=false
+end
+function M.start(opts)
+    if watcher then return M end
+    opts=opts or {}
+    released=opts.legacyReleased==true
+    enabled=opts.autoTile==true
+    menu=hs.menubar.new()
+    if menu then menu:setMenu(function()
+        local s,id=selected()
+        if not s then return {{title="No ordinary active desktop",disabled=true}} end
+        local sid=tostring(id)
+        return {
+            {title="Project: "..(names[sid] or "(unnamed)"),disabled=true},
+            {title="Rename current project desktop...",fn=function()
+                local button,value=hs.dialog.textPrompt("Rename project desktop","Menu bar project name; not native Mission Control title.",names[sid] or "","Save","Cancel")
+                if button=="Save" and active(s,id) and type(value)=="string" and #value<=100 then
+                    names[sid]=value~="" and value or nil
+                    if not names[sid] then autos[sid]=nil end
+                    hs.settings.set(key,names);hs.settings.set(autoKey,autos);title()
+                end
+            end},
+            {title="Accessibility: "..(hs.accessibilityState() and "granted" or "required"),disabled=true},
+            {title="Arrange this desktop now",disabled=not permitted(),fn=function() lastResult=M.arrange(s,id,true);hs.alert.show(lastResult) end},
+            {title="Auto-arrange this named desktop",checked=enabled and autos[sid]==true,disabled=not permitted() or not names[sid],fn=function()
+                if permitted() and active(s,id) and names[sid] then
+                    if not enabled then enabled=true end
+                    autos[sid]=not autos[sid];hs.settings.set(autoKey,autos);last[s:getUUID()..":"..sid]=nil;schedule()
+                end
+            end},
+            {title="Last result: "..lastResult,disabled=true},
+            {title="Stop Project Spaces",fn=M.stop}
+        }
+    end) end
+    watcher=spaces.watcher.new(schedule):start()
+    screenWatcher=hs.screen.watcher.new(schedule):start()
+    local wf=hs.window.filter
+    filter=wf.new()
+    filter:subscribe({wf.windowCreated,wf.windowDestroyed,wf.windowInCurrentSpace,wf.windowNotInCurrentSpace,wf.windowMinimized,wf.windowUnminimized,wf.windowFocused},schedule)
+    title()
+    schedule()
+    return M
+end
+M.layout=layout
+M.eligible=eligible
+return M
