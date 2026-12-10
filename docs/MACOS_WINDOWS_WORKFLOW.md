@@ -83,3 +83,11 @@ A second foreground connection was verified end-to-end after the earlier handoff
 
 Use the revised handoff helper, which invokes repair-login-credential.py in an owner-controlled Terminal. The full input is first authenticated against the original tunnel metadata endpoint. The helper supplies the value to security's local stdin (not process arguments), checks exact readback and repeats authentication. Only after all three checks pass does the handoff stop the foreground connection. On background verification failure the helper restores foreground mode with the prevalidated credential if the background service can be stopped. Do not use the old bare -w prompt or put a secret into a command line, repository, log or chat. Authentication and actual remote MCP use after handoff and login still require verification; neither is claimed here.
 
+## Background service acceptance — 2026-12-10
+
+The corrected credential repair and owner-operated handoff passed all four checks: input authentication, exact Keychain roundtrip, saved credential authentication and background metadata authentication. The LaunchAgent was running (PID 73053 at verification), enabled, with RunAtLoad and KeepAlive true. A fresh remote MCP command returned REMOTE_MCP_OK, macOS 15.7.7, and successful completion. The tunnel-client process had parent PID 1 and no controlling TTY; it no longer depends on the foreground Terminal session.
+
+The background service can execute local shell commands and read the frontmost application name. Accessibility is a separate unresolved permission: AXIsProcessTrusted() returned false in a background child, and a read-only System Events menu query returned osascript is not allowed assistive access (-1719). The Terminal's existing Accessibility authorization does not automatically extend to this launch context. Do not bypass TCC, grant broad permissions automatically, or claim GUI control is verified. Use explicit owner-approved macOS permissions or an already authorized GUI integration as appropriate.
+
+Actual post-reboot / post-login verification is pending; do not claim it passed until a fresh MCP command succeeds after an owner-initiated reboot. No secret has been included in this documentation.
+
