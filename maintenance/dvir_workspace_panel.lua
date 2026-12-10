@@ -163,7 +163,7 @@ function M.state()
         if auto==nil then auto=status.autoDisplays[c.display]==true end
         rows[#rows+1]={id=c.spaceID,display=c.display,label=c.text,subtitle=c.subText,name=name or "",active=active[c.display]==c.spaceID,
             count=census and census.count or nil,apps=census and census.apps or {},observed=census and census.observedAt or nil,
-            automatic=auto,link=links[key] or "",repo=repos[key] or "",controlCenter=center.id==c.spaceID and center.display==c.display,saved=status.profiles.snapshots[key]~=nil}
+            automatic=auto,link=links[key] or "",repo=repos[key] or "",controlCenter=center.id==c.spaceID and center.display==c.display,saved=status.profiles.snapshots[key]~=nil,checkpoint=(status.profiles.autoSnapshots or {})[key]}
     end
     if connected then
         local changed=false
@@ -180,7 +180,36 @@ function M.state()
         end
         if changed then hs.settings.set(linksKey,links);hs.settings.set(repoKey,repos) end
     end
-    return {rows=rows,running=status.running,access=status.accessibility,recovery=status.profiles.recoveryProfiles or 0,catalog=catalog,catalogConnected=connected,localRepositoryCount=#M.localRepositories()}
+    return {rows=rows,running=status.running,access=status.accessibility,recovery=status.profiles.recoveryProfiles or 0,catalog=catalog,catalogConnected=connected,localRepositoryCount=#M.localRepositories(),repositories=M.localRepositories()}
+end
+local checkpointState={}
+function M.checkpoint()
+    local m=manager()
+    if not m.status().running or not hs.accessibilityState() or require("dvir_mission_labels").isOpen() then checkpointState={};return end
+    local active=hs.spaces.activeSpaces() or {}
+    local observed={}
+    for _,screen in ipairs(hs.screen.allScreens()) do
+        local id=active[screen:getUUID()]
+        if id and m.active(screen,id) then
+            local key=k(screen:getUUID(),id)
+            observed[key]=true
+            local ws=m.members(screen,id)
+            local pieces={}
+            for _,w in ipairs(ws) do
+                local r=w:frame()
+                pieces[#pieces+1]=tostring(w:id())..":"..tostring(r)
+            end
+            local signature=table.concat(pieces,"|")..":"..tostring(screen:frame())
+            local old=checkpointState[key]
+            if not old or old.signature~=signature then
+                checkpointState[key]={signature=signature,seenAt=os.time()}
+            elseif not old.attempted and os.time()-old.seenAt>=10 and #ws>0 then
+                old.attempted=true
+                old.result=profiles().save(m,screen,id,true)
+            end
+        end
+    end
+    for key in pairs(checkpointState) do if not observed[key] then checkpointState[key]=nil end end
 end
 local function push(message)
     if not M.view then return end
@@ -241,9 +270,10 @@ function M.perform(body)
         if not url then return "Link a ChatGPT project first" end
         if not manager().active(s,id) then return "Switch to this desktop first" end
         return hs.urlevent.openURL(url) and "Project page requested in default browser" or "Could not open project"
-    elseif action=="switch" then
+    elseif action=="switch" or action=="openWorkspace" then
         if M.view then M.view:hide() end
-        return profiles().switch({display=body.display,spaceID=id}) and "Switch requested" or "Cannot switch"
+        if manager().active(s,id) then return "Workspace active" end
+        return profiles().switch({display=body.display,spaceID=id}) and "Opening workspace" or "Cannot switch"
     end
     if not manager().active(s,id) then return "Switch to this desktop first" end
     if action=="arrange" then return manager().arrange(s,id,true)
@@ -256,33 +286,36 @@ end
 local HTML=[==[<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <style>
-:root{color-scheme:dark;--bg:#101318;--panel:#1a1f27;--line:#303844;--muted:#9caab9;--fg:#f2f5f9;--accent:#b4d6ff}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px -apple-system,BlinkMacSystemFont,sans-serif}header{padding:26px 28px 18px;border-bottom:1px solid var(--line);background:#151a21}h1{margin:0 0 7px;font-size:26px;letter-spacing:-.6px}p{margin:0;color:var(--muted)}.top{display:flex;justify-content:space-between;gap:16px;align-items:center}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 28px}.metric{padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}.metric strong{display:block;font-size:25px;margin-top:7px}.muted{color:var(--muted);font-size:12px}.cards{padding:0 28px 28px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.card{padding:17px;border:1px solid var(--line);border-radius:14px;background:var(--panel);min-width:0}.active{border-color:#7398c7}.head{display:flex;justify-content:space-between;gap:8px;align-items:center}.head h2{font-size:18px;margin:0;overflow:hidden;text-overflow:ellipsis}.pill{font-size:11px;color:var(--accent);white-space:nowrap}.field{margin-top:13px;display:flex;gap:6px}.field input{flex:1;min-width:0;padding:9px;border:1px solid var(--line);background:#11161c;color:var(--fg);border-radius:7px;font-size:13px}button{cursor:pointer;background:#293545;color:#edf5ff;border:1px solid #3b4c60;padding:8px 11px;border-radius:7px;font:12px -apple-system,sans-serif}button:hover{background:#354862}button:disabled{opacity:.35;cursor:default}.actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}.primary{background:#c5dafa;color:#14243b;border-color:transparent;font-weight:600}.status{padding:10px 28px;min-height:36px;color:var(--accent);font-size:13px}.footer{padding:0 28px 20px;color:var(--muted);font-size:12px}.small{margin:8px 0;font-size:12px;color:var(--muted)}label{display:flex;gap:8px;margin-top:12px;align-items:center}@media(max-width:650px){.cards{grid-template-columns:1fr}.metrics{gap:6px}}
+:root{color-scheme:dark;--bg:#111418;--panel:#1b2028;--border:#303944;--fg:#edf1f6;--muted:#a0adbd;--blue:#b9d6fc;--green:#83c7a2}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px -apple-system,BlinkMacSystemFont,sans-serif}header{padding:28px 30px 22px;border-bottom:1px solid var(--border);background:#161b22;display:flex;justify-content:space-between;align-items:center;gap:20px}h1{font-size:27px;letter-spacing:-.7px;margin:0 0 7px}h2{font-size:18px;margin:0 0 8px}p{margin:0;color:var(--muted)}button{font:inherit;border:1px solid #384657;background:#283342;color:var(--fg);border-radius:9px;padding:9px 14px;cursor:pointer}button:hover{background:#35475e}.primary{background:#c1d8f9;color:#15253c;border:0;font-weight:600}.main{padding:24px 30px}.sectionhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.count{font-size:12px;color:var(--muted)}.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.card{min-width:0;border:1px solid var(--border);background:var(--panel);border-radius:14px;padding:20px}.active{border-color:#779aca}.head{display:flex;justify-content:space-between;align-items:center;gap:10px}.head h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:text}.tag{font-size:11px;color:var(--blue);white-space:nowrap}.meta{font-size:12px;color:var(--muted);margin-top:8px}.details{display:flex;gap:12px;flex-wrap:wrap;margin:17px 0;color:var(--muted);font-size:12px}.indicator{display:inline-block;height:7px;width:7px;border-radius:50%;background:var(--green);margin-right:6px}.actions{display:flex;justify-content:space-between;align-items:center;gap:8px}.quiet{color:var(--muted);font-size:12px}.banner{margin-bottom:18px;padding:12px 15px;border:1px solid var(--border);border-radius:10px;background:#1a2028;display:flex;gap:12px;justify-content:space-between;align-items:center}.banner strong{font-size:13px}.banner p{font-size:12px;margin-top:4px}.status{padding:10px 30px;color:var(--blue);font-size:12px;min-height:32px}.edit{min-width:0;width:100%;background:#12161d;color:white;border:1px solid #7199ce;border-radius:6px;padding:6px;font:inherit}.catalog{margin-top:24px}.catalog summary{cursor:pointer;color:var(--muted)}.repos{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.repo{font-size:12px;background:#222a35;padding:6px 9px;border-radius:6px}.pick{max-width:100%;width:100%;background:#11161c;color:white;border:1px solid var(--border);padding:8px;border-radius:7px;margin:8px 0}footer{padding:0 30px 22px;color:var(--muted);font-size:12px}@media(max-width:650px){.cards{grid-template-columns:1fr}header,.main{padding-left:18px;padding-right:18px}}
 </style></head><body>
-<header><div class="top"><div><h1>Dvir Workspaces</h1><p>Projects, desktops and ChatGPT in one place</p></div><button id="refresh">Refresh</button></div></header>
-<div id="status" class="status" role="status"></div><div class="metrics" id="metrics"></div><div id="cards" class="cards"></div>
-<div class="footer">Project links and layouts stay on this Mac. AutoPilot catalog lists observed folders only; connecting it requires the reviewed extension and native host. Opening a project does not send a message.</div>
+<header><div><h1>Dvir Workspaces</h1><p>Your projects. One place to work.</p></div><button id="refresh">Refresh</button></header>
+<div id="status" class="status" role="status"></div>
+<main class="main"><div class="banner" id="connection"></div><div class="sectionhead"><h2>Workspaces</h2><span id="count" class="count"></span></div><div id="cards" class="cards"></div><details class="catalog"><summary id="repositorySummary"></summary><div id="repositories" class="repos"></div></details></main>
+<footer>Layouts are arranged automatically where enabled. Stable window positions are saved locally; recovery tools remain in the advanced menu.</footer>
 <script>
 const send=(action,row={},value)=>{const msg={action};if(row.id!==undefined){msg.display=row.display;msg.id=row.id}if(value!==undefined)msg.value=value;webkit.messageHandlers.workspace.postMessage(msg)};
 const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
-const button=(text,fn,primary=false,disabled=false)=>{const b=el('button',primary?'primary':'',text);b.disabled=disabled;b.onclick=fn;return b};
+const button=(text,fn,cls='')=>{const b=el('button',cls,text);b.onclick=fn;return b};
 document.getElementById('refresh').onclick=()=>send('refresh');
 window.render=({state,message})=>{
- document.getElementById('status').textContent=message||(!state.access?'Accessibility permission required':'Connected to local workspace manager');
- const metrics=document.getElementById('metrics');metrics.replaceChildren();
- for(const [label,value] of [['Desktops',state.rows.length],['Named projects',state.rows.filter(x=>x.name).length],['Local repositories',state.localRepositoryCount],['AutoPilot catalog',state.catalogConnected?(state.catalog||[]).length:'Offline']]){const d=el('div','metric');d.append(el('span','muted',label),el('strong','',value));metrics.append(d)}
+ document.getElementById('status').textContent=message||'';
+ const connection=document.getElementById('connection');connection.replaceChildren();
+ const summary=el('div');summary.append(el('strong','',state.catalogConnected?'AutoPilot connected':'AutoPilot connection pending'),el('p','',state.catalogConnected?'Project identities sync automatically':'Local workspaces remain available. ChatGPT project sync is not yet active.'));
+ connection.append(summary,el('span','quiet',state.access?'Local manager online':'Accessibility required'));
+ document.getElementById('count').textContent=state.rows.length+' desktops · '+state.rows.filter(r=>r.name).length+' named';
  const cards=document.getElementById('cards');cards.replaceChildren();
  for(const row of state.rows){
- const c=el('section','card'+(row.active?' active':''));const head=el('div','head');const heading=el('h2','',row.label);heading.title='Double-click to rename';heading.tabIndex=0;heading.style.cursor='text';const edit=()=>{if(head.querySelector('input'))return;const inp=el('input');inp.value=row.name||row.label;inp.maxLength=100;inp.style.cssText='width:100%;min-width:0;background:#11161c;color:white;border:1px solid #7398c7;border-radius:6px;padding:6px';heading.replaceWith(inp);inp.focus();inp.select();let done=false;const finish=(save)=>{if(done)return;done=true;if(save)send('rename',row,inp.value);else inp.replaceWith(heading)};inp.onkeydown=e=>{if(e.key==='Enter')finish(true);if(e.key==='Escape')finish(false)};inp.onblur=()=>finish(true)};heading.ondblclick=edit;heading.onkeydown=e=>{if(e.key==='Enter')edit()};head.append(heading,el('span','pill',row.controlCenter?'CONTROL CENTER':row.active?'ACTIVE':'DESKTOP'));c.append(head,el('p','small',row.subtitle));
- c.append(el('p','small',(row.count===undefined?'Not observed':row.count+' windows · '+Object.keys(row.apps||{}).join(', '))+(row.active?'':' · last seen')));
- c.append(el('p','small','Double-click title to rename'));
- c.append(el('p','small',row.controlCenter?'Management workspace':row.verified?'ChatGPT project · linked from catalog':row.link?'ChatGPT project · saved link, awaiting verification':'ChatGPT project · awaiting discovery'));
- const choices=Array.isArray(state.catalog)?state.catalog:[];
- if(choices.length&&!row.controlCenter&&!row.verified){const pick=el('select');pick.style.cssText='width:100%;background:#11161c;color:white;border:1px solid #303844;border-radius:7px;padding:8px';const initial=el('option','','Select detected ChatGPT project');initial.value='';pick.append(initial);for(const item of choices){const o=el('option','',(item.label||item.id)+(item.repository?' · '+item.repository:''));o.value=item.id;if(item.url===row.link)o.selected=true;pick.append(o)}pick.onchange=()=>{if(pick.value)send('selectDetected',row,pick.value)};const p=el('div','field');p.append(pick);c.append(p)}
- c.append(el('p','small',row.repo?'GitHub · '+row.repo.replace('https://github.com/',''):'GitHub · awaiting repository mapping'));
- const toggle=el('input');toggle.type='checkbox';toggle.checked=row.automatic;toggle.disabled=!row.active;toggle.onchange=()=>send('auto',row,toggle.checked);const lab=el('label');lab.append(toggle,el('span','muted','Automatic arrangement'));c.append(lab);
- const actions=el('div','actions');actions.append(button('Switch',()=>send('switch',row),true,row.active),button('Arrange',()=>send('arrange',row),false,!row.active),button('Save layout',()=>send('save',row),false,!row.active),button('Restore',()=>send('restore',row),false,!row.active||!row.saved),button('Open ChatGPT project',()=>send('openProject',row),false,!row.active||!row.link),button('GitHub',()=>send('openRepo',row),false,!row.repo));c.append(actions);cards.append(c)
+  const c=el('section','card'+(row.active?' active':''));const head=el('div','head');
+  const heading=el('h2','',row.controlCenter&&!row.name?'Control Center':row.label);heading.title='Double-click to rename';heading.tabIndex=0;
+  const edit=()=>{if(head.querySelector('input'))return;const inp=el('input','edit');inp.value=row.name||heading.textContent;inp.maxLength=100;heading.replaceWith(inp);inp.focus();inp.select();let done=false;const finish=save=>{if(done)return;done=true;if(save)send('rename',row,inp.value);else inp.replaceWith(heading)};inp.onkeydown=e=>{if(e.key==='Enter')finish(true);if(e.key==='Escape')finish(false)};inp.onblur=()=>finish(true)};
+  heading.ondblclick=edit;heading.onkeydown=e=>{if(e.key==='Enter')edit()};head.append(heading,el('span','tag',row.controlCenter?'MANAGEMENT':row.active?'ACTIVE':'WORKSPACE'));c.append(head,el('p','meta',row.subtitle));
+  const details=el('div','details');details.append(el('span','',row.count===undefined?'Windows not yet observed':row.count+' windows'),el('span','',row.automatic?'Auto layout':'Manual layout'),el('span','',row.checkpoint?'Saved automatically':row.saved?'Recovery saved':'Auto-save pending'));c.append(details);
+  c.append(el('p','meta',row.controlCenter?'Central workspace management':row.repo?row.repo.replace('https://github.com/','')+(row.verified?' · ChatGPT linked':''):'Project discovery pending'));
+  if(!row.controlCenter&&!row.verified&&Array.isArray(state.catalog)&&state.catalog.length){const pick=el('select','pick');const initial=el('option','','Resolve project association');initial.value='';pick.append(initial);for(const item of state.catalog){const o=el('option','',(item.label||item.id)+(item.repository?' · '+item.repository:''));o.value=item.id;if(item.url===row.link)o.selected=true;pick.append(o)}pick.onchange=()=>{if(pick.value)send('selectDetected',row,pick.value)};c.append(pick)}
+  const actions=el('div','actions');actions.style.marginTop='18px';actions.append(el('span','quiet',row.active?'Current desktop':'Double-click name to edit'),button(row.controlCenter?'Open center':'Open workspace',()=>send('openWorkspace',row),'primary'));c.append(actions);cards.append(c)
  }
+ document.getElementById('repositorySummary').textContent='Local repository inventory · '+state.localRepositoryCount+' unique repositories';
+ const repos=document.getElementById('repositories');repos.replaceChildren();for(const name of state.repositories||[])repos.append(el('span','repo',name));
 };
 send('refresh');
 </script></body></html>]==]
@@ -322,9 +355,10 @@ function M.start()
         M.menu:setTooltip("Dvir Workspaces — click to manage projects")
         M.menu:setClickCallback(M.show)
         M.pinTimer=hs.timer.doEvery(2,function() local ok,result=pcall(M.pin);M.pinStatus=ok and result or "Pin error" end)
+        M.checkpointTimer=hs.timer.doEvery(10,function() local ok,err=pcall(M.checkpoint);M.checkpointError=not ok and tostring(err) or nil end)
     end
 end
 function M.status()
-    return {menu=M.menu~=nil,visible=M.view and M.view:isVisible() or false,pin=M.pinStatus,state=M.state()}
+    return {menu=M.menu~=nil,visible=M.view and M.view:isVisible() or false,pin=M.pinStatus,checkpointError=M.checkpointError,state=M.state()}
 end
 return M
