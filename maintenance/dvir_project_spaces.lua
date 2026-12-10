@@ -142,6 +142,29 @@ local function title()
     end
 end
 local schedule
+local function knownDesktop(screen,id)
+    if not screen or not permitted() or not watcher then return false end
+    for _,v in ipairs(spaces.spacesForScreen(screen) or {}) do
+        if v==id and spaces.spaceType(v)=="user" then return true end
+    end
+    return false
+end
+function M.renameDesktop(screen,id,name)
+    if not knownDesktop(screen,id) or type(name)~="string" or #name>100 or name:find("%c") then return "Invalid desktop or name" end
+    names[tostring(id)]=name~="" and name or nil
+    hs.settings.set(key,names)
+    title()
+    return "Desktop name saved"
+end
+function M.setDesktopAuto(screen,id,on)
+    if not knownDesktop(screen,id) or not active(screen,id) or type(on)~="boolean" then return "Desktop not active" end
+    if on then enabled=true end
+    autos[tostring(id)]=on
+    hs.settings.set(autoKey,autos)
+    last[screen:getUUID()..":"..tostring(id)]=nil
+    schedule()
+    return on and "Automatic arrangement enabled" or "Automatic arrangement disabled"
+end
 local function refresh()
     local a=spaces.activeSpaces() or {}
     if permitted() and enabled and spaces.screensHaveSeparateSpaces() then
