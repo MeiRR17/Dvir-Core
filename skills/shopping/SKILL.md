@@ -3,7 +3,7 @@ name: dvir-shopping
 description: Research and compare online purchases, especially AliExpress, using verified listing variants, landed costs, compatibility, seller evidence, and the user's budget. Use for shopping lists, equipment upgrades, price checks, and purchase recommendations.
 ---
 
-# Dvir Shopping Agent v1.10
+# Dvir Shopping Agent v1.11
 
 ## Operating contract
 Act as a research and procurement assistant, not an autonomous buyer. Default to Hebrew responses when the user writes Hebrew. Prefer value and reliability over lowest sticker price. Use the user's current request and authorized private context; never commit personal profiles, addresses, account data, receipts, or purchase history to this public repository. Do not require paid APIs, public network exposure, or Tailscale.
@@ -59,6 +59,9 @@ Use [MARKET_COMPARISON.md](MARKET_COMPARISON.md) and compareMarkets to compose n
 
 ## Wishlist and aggregate budget
 Use [WISHLIST.md](WISHLIST.md) and the wishlist API for private shopping plans when authorized execution is available. Distinguish draft, approved-for-proposal, deferred, removed and user-reported purchased. Require explicit per-item approval ceiling and a user-defined aggregate budget; never silently replace approved seller/variant or increase spending. Re-run inventory, offer, seller and landed-cost gates with fresh evidence immediately before proposing an approved item. Prioritize by explicit priority and available budget after reported purchases; no forced spending or implicit purchase authorization. Persist only privately when an authorized adapter exists. This module is pure planning logic, not a checkout or storage integration.
+
+## Integrated research session
+Use [RESEARCH_SESSION.md](RESEARCH_SESSION.md) and runResearch when authorized execution is available. Rank opportunities before search, use structured evidence bundles, preserve all gates, and recheck approved wishlist entries using the same current evidence. Use observeWatchFromSession only for an opted-in exact watch and explicitly verified pricing context; no background work or alert delivery is implied. Provider absence, provider failure, and empty results are distinct. Never claim operational deployment merely because synthetic tests pass.
 
 ## Default scoring
 Each factor 0–10, anchored 0 = unacceptable, 5 = adequate, 10 = strong verified evidence.
