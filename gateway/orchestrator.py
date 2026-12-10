@@ -5,6 +5,8 @@ import json, pathlib, subprocess, sys, time, uuid, os, tempfile
 import runtime as r
 import plans as p
 import projects
+from evidence_store import EvidenceStore
+from datetime import datetime, timezone
 
 REPO=pathlib.Path(__file__).resolve().parents[1]
 CHECKS={
@@ -103,11 +105,16 @@ def run_audit(effort="high",max_reviews=2,resume=None):
         print("REVIEW_DECISION",v["decision"],v["findings"][:1000],flush=True)
         if d["status"]=="reviewed":
             p.plan_approve(pid,d["plan_hash"],"Owner authorized seven acceptance checks; predefined read-only Dvir-Core regression tests only.")
+            store=EvidenceStore(r.ROOT/"evidence.sqlite")
             for step in plan["steps"]:
                 p.plan_claim(pid,step["id"],"Deterministic local test executor")
                 evidence={}
                 for label in step["acceptance_tests"]:
                     ok,msg=execute_check(label);evidence[label]=msg
+                    store.append(dict(run_id=pid, step_id=step["id"], evidence_id=uuid.uuid4().hex,
+                                      observed_at_utc=datetime.now(timezone.utc).isoformat().replace("+00:00","Z"),
+                                      source="controller", claim=msg, acceptance_criterion=label,
+                                      status="verified" if ok else ("blocked" if msg.startswith("BLOCKED:") else "failed")))
                     if not ok:
                         p.plan_finish_step(pid,step["id"],"failed",evidence)
                         return {"status":"failed","plan_id":pid,"test":label}
