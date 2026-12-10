@@ -7,6 +7,7 @@ local names = hs.settings.get(key) or {}
 local autoKey = "dvir.projectSpaces.auto.v2"
 local autos = hs.settings.get(autoKey) or {}
 local previous, last = {}, {}
+local autoDisplays = {}
 local menu, pending, watcher, screenWatcher, filter
 local released, enabled = false, false
 local lastResult = "not run"
@@ -18,6 +19,12 @@ end
 local function selected()
     if not spaces.screensHaveSeparateSpaces() then return nil end
     local screen = hs.mouse.getCurrentScreen()
+    -- Prefer the configured work display when the menu is clicked on the laptop.
+    if screen and not autoDisplays[screen:getUUID()] then
+        for _,candidate in ipairs(hs.screen.allScreens()) do
+            if autoDisplays[candidate:getUUID()] then screen=candidate;break end
+        end
+    end
     if not screen then return nil end
     local a = spaces.activeSpaces()
     local id = a and a[screen:getUUID()]
@@ -104,17 +111,24 @@ function M.arrange(screen,id,force)
     last[k]=signature
     return "arranged "..#ws.." windows on "..(names[tostring(id)] or tostring(id))
 end
+local function autoFor(screen,id)
+    local setting=autos[tostring(id)]
+    if type(setting)=="boolean" then return setting end
+    return autoDisplays[screen:getUUID()]==true
+end
 local function title()
-    local id=spaces.focusedSpace()
-    if menu then menu:setTitle(id and names[tostring(id)] or "Project Spaces") end
+    local screen,id=selected()
+    if menu then menu:setTitle("Dvir Spaces");menu:setTooltip(id and ("Project: "..(names[tostring(id)] or ("Desktop "..id))) or "Project desktop controls") end
 end
 local function refresh()
     local a=spaces.activeSpaces() or {}
     if permitted() and enabled and spaces.screensHaveSeparateSpaces() then
         for _,s in ipairs(hs.screen.allScreens()) do
             local id=a[s:getUUID()]
-            -- Only a named, explicitly auto-enabled desktop. No foreground switch.
-            if id and names[tostring(id)] and autos[tostring(id)]==true and spaces.spaceType(id)=="user" then
+            -- All user Spaces on the explicitly configured work display; per-Space override.
+            if id and autoFor(s,id) and spaces.spaceType(id)=="user" then
+                if previous[s:getUUID()]~=id then last[s:getUUID()..":"..tostring(id)]=nil end
+                previous[s:getUUID()]=id
                 local ok,result=pcall(M.arrange,s,id,false)
                 lastResult=ok and result or "failed: layout exception"
             end
@@ -128,7 +142,7 @@ local function schedule()
 end
 function M.status()
     return {running=watcher~=nil,accessibility=hs.accessibilityState(),legacyReleased=released,
-            autoTile=enabled,names=names,autoDesktops=autos,lastResult=lastResult,menu=menu~=nil}
+            autoTile=enabled,names=names,autoDesktops=autos,autoDisplays=autoDisplays,lastResult=lastResult,menu=menu~=nil}
 end
 function M.stop()
     if pending then pending:stop();pending=nil end
@@ -136,13 +150,14 @@ function M.stop()
     if screenWatcher then screenWatcher:stop();screenWatcher=nil end
     if filter then filter:unsubscribeAll();filter=nil end
     if menu then menu:delete();menu=nil end
-    last={};enabled=false
+    last={};previous={};enabled=false
 end
 function M.start(opts)
     if watcher then return M end
     opts=opts or {}
     released=opts.legacyReleased==true
     enabled=opts.autoTile==true
+    autoDisplays=opts.autoDisplays or {}
     menu=hs.menubar.new()
     if menu then menu:setMenu(function()
         local s,id=selected()
@@ -160,10 +175,10 @@ function M.start(opts)
             end},
             {title="Accessibility: "..(hs.accessibilityState() and "granted" or "required"),disabled=true},
             {title="Arrange this desktop now",disabled=not permitted(),fn=function() lastResult=M.arrange(s,id,true);hs.alert.show(lastResult) end},
-            {title="Auto-arrange this named desktop",checked=enabled and autos[sid]==true,disabled=not permitted() or not names[sid],fn=function()
-                if permitted() and active(s,id) and names[sid] then
+            {title="Auto-arrange this desktop",checked=enabled and autoFor(s,id),disabled=not permitted(),fn=function()
+                if permitted() and active(s,id) then
                     if not enabled then enabled=true end
-                    autos[sid]=not autos[sid];hs.settings.set(autoKey,autos);last[s:getUUID()..":"..sid]=nil;schedule()
+                    autos[sid]=not autoFor(s,id);hs.settings.set(autoKey,autos);last[s:getUUID()..":"..sid]=nil;schedule()
                 end
             end},
             {title="Last result: "..lastResult,disabled=true},
@@ -180,5 +195,7 @@ function M.start(opts)
     return M
 end
 M.layout=layout
+M.members=members
+M.active=active
 M.eligible=eligible
 return M
