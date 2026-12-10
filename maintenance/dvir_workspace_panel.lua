@@ -1,0 +1,148 @@
+-- Local graphical workspace manager, no web service or browser injection.
+local M={}
+local namesKey="dvir.projectSpaces.names.v1"
+local linksKey="dvir.projectSpaces.chatProjects.v1"
+local autosKey="dvir.projectSpaces.auto.v2"
+local function profiles() return require("dvir_workspace_profiles") end
+local function manager() return dvirProjectSpaces end
+function M.projectURL(value)
+    if type(value)~="string" or #value>200 then return nil end
+    local id=value:match("^https://chatgpt%.com/g/(g%-p%-[%w%-]+)/project/?$") or value:match("^https://chatgpt%.com/g/(g%-p%-[%w%-]+)/?$")
+    if not id or #id<12 or #id>124 then return nil end
+    return "https://chatgpt.com/g/"..id.."/project"
+end
+local function locate(display,id)
+    if type(display)~="string" or type(id)~="number" then return end
+    for _,s in ipairs(hs.screen.allScreens()) do
+        if s:getUUID()==display then
+            for _,v in ipairs(hs.spaces.spacesForScreen(s) or {}) do
+                if v==id and hs.spaces.spaceType(v)=="user" then return s end
+            end
+        end
+    end
+end
+local function k(display,id) return display..":"..tostring(id) end
+function M.state()
+    local status=manager().status()
+    local links=hs.settings.get(linksKey) or {}
+    local active=hs.spaces.activeSpaces() or {}
+    local rows={}
+    for _,c in ipairs(profiles().choices()) do
+        local key=k(c.display,c.spaceID)
+        local census=status.census[key]
+        local name=(hs.settings.get(namesKey) or {})[tostring(c.spaceID)]
+        local auto=status.autoDesktops[tostring(c.spaceID)]
+        if auto==nil then auto=status.autoDisplays[c.display]==true end
+        rows[#rows+1]={id=c.spaceID,display=c.display,label=c.text,subtitle=c.subText,name=name or "",active=active[c.display]==c.spaceID,
+            count=census and census.count or nil,apps=census and census.apps or {},observed=census and census.observedAt or nil,
+            automatic=auto,link=links[key] or "",saved=status.profiles.snapshots[key]~=nil}
+    end
+    return {rows=rows,running=status.running,access=status.accessibility,recovery=status.profiles.recoveryProfiles or 0}
+end
+local function push(message)
+    if not M.view then return end
+    local data=hs.json.encode({state=M.state(),message=message or ""})
+    M.view:evaluateJavaScript("window.render(JSON.parse("..hs.json.encode(data).."))")
+end
+function M.perform(body)
+    if type(body)~="table" then return "Invalid request" end
+    local action=body.action
+    if action=="refresh" then return "" end
+    local s=locate(body.display,body.id)
+    if not s then return "Desktop no longer exists; refresh" end
+    local id=body.id
+    local key=k(body.display,id)
+    if action=="rename" then
+        local name=body.value
+        if type(name)~="string" or #name>100 or name:find("%c") then return "Invalid project name" end
+        name=name:match("^%s*(.-)%s*$")
+        if not manager().renameDesktop then return "Manager unavailable" end
+        return manager().renameDesktop(s,id,name)
+    elseif action=="link" then
+        local value=body.value
+        if type(value)~="string" then return "Invalid link" end
+        local url=value=="" and "" or M.projectURL(value)
+        if not url then return "Paste an exact ChatGPT project URL (not a conversation)" end
+        local links=hs.settings.get(linksKey) or {}
+        links[key]=url~="" and url or nil
+        hs.settings.set(linksKey,links)
+        return "Project link saved locally"
+    elseif action=="openProject" then
+        local url=M.projectURL((hs.settings.get(linksKey) or {})[key])
+        if not url then return "Link a ChatGPT project first" end
+        if not manager().active(s,id) then return "Switch to this desktop first" end
+        return hs.urlevent.openURL(url) and "Project page requested in default browser" or "Could not open project"
+    elseif action=="switch" then
+        if M.view then M.view:hide() end
+        return profiles().switch({display=body.display,spaceID=id}) and "Switch requested" or "Cannot switch"
+    end
+    if not manager().active(s,id) then return "Switch to this desktop first" end
+    if action=="arrange" then return manager().arrange(s,id,true)
+    elseif action=="save" then return profiles().save(manager(),s,id)
+    elseif action=="restore" then return profiles().restore(manager(),s,id)
+    elseif action=="auto" then return manager().setDesktopAuto(s,id,body.value==true)
+    end
+    return "Unknown action"
+end
+local HTML=[==[<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<style>
+:root{color-scheme:dark;--bg:#101318;--panel:#1a1f27;--line:#303844;--muted:#9caab9;--fg:#f2f5f9;--accent:#b4d6ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px -apple-system,BlinkMacSystemFont,sans-serif}header{padding:26px 28px 18px;border-bottom:1px solid var(--line);background:#151a21}h1{margin:0 0 7px;font-size:26px;letter-spacing:-.6px}p{margin:0;color:var(--muted)}.top{display:flex;justify-content:space-between;gap:16px;align-items:center}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 28px}.metric{padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}.metric strong{display:block;font-size:25px;margin-top:7px}.muted{color:var(--muted);font-size:12px}.cards{padding:0 28px 28px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.card{padding:17px;border:1px solid var(--line);border-radius:14px;background:var(--panel);min-width:0}.active{border-color:#7398c7}.head{display:flex;justify-content:space-between;gap:8px;align-items:center}.head h2{font-size:18px;margin:0;overflow:hidden;text-overflow:ellipsis}.pill{font-size:11px;color:var(--accent);white-space:nowrap}.field{margin-top:13px;display:flex;gap:6px}.field input{flex:1;min-width:0;padding:9px;border:1px solid var(--line);background:#11161c;color:var(--fg);border-radius:7px;font-size:13px}button{cursor:pointer;background:#293545;color:#edf5ff;border:1px solid #3b4c60;padding:8px 11px;border-radius:7px;font:12px -apple-system,sans-serif}button:hover{background:#354862}button:disabled{opacity:.35;cursor:default}.actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}.primary{background:#c5dafa;color:#14243b;border-color:transparent;font-weight:600}.status{padding:10px 28px;min-height:36px;color:var(--accent);font-size:13px}.footer{padding:0 28px 20px;color:var(--muted);font-size:12px}.small{margin:8px 0;font-size:12px;color:var(--muted)}label{display:flex;gap:8px;margin-top:12px;align-items:center}@media(max-width:650px){.cards{grid-template-columns:1fr}.metrics{gap:6px}}
+</style></head><body>
+<header><div class="top"><div><h1>Dvir Workspaces</h1><p>Projects, desktops and ChatGPT in one place</p></div><button id="refresh">Refresh</button></div></header>
+<div id="status" class="status" role="status"></div><div class="metrics" id="metrics"></div><div id="cards" class="cards"></div>
+<div class="footer">Project links and layouts are stored on this Mac. Opening a project does not create or send a chat. AutoPilot integration requires separate verification.</div>
+<script>
+const send=(action,row={},value)=>webkit.messageHandlers.workspace.postMessage({action,display:row.display,id:row.id,value});
+const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
+const button=(text,fn,primary=false,disabled=false)=>{const b=el('button',primary?'primary':'',text);b.disabled=disabled;b.onclick=fn;return b};
+document.getElementById('refresh').onclick=()=>send('refresh');
+window.render=({state,message})=>{
+ document.getElementById('status').textContent=message||(!state.access?'Accessibility permission required':'Connected to local workspace manager');
+ const metrics=document.getElementById('metrics');metrics.replaceChildren();
+ for(const [label,value] of [['Desktops',state.rows.length],['Named projects',state.rows.filter(x=>x.name).length],['Saved workspaces',state.recovery]]){const d=el('div','metric');d.append(el('span','muted',label),el('strong','',value));metrics.append(d)}
+ const cards=document.getElementById('cards');cards.replaceChildren();
+ for(const row of state.rows){
+ const c=el('section','card'+(row.active?' active':''));const head=el('div','head');head.append(el('h2','',row.label),el('span','pill',row.active?'ACTIVE':'DESKTOP'));c.append(head,el('p','small',row.subtitle));
+ c.append(el('p','small',(row.count===undefined?'Not observed':row.count+' windows · '+Object.keys(row.apps||{}).join(', '))+(row.active?'':' · last seen')));
+ const name=el('input');name.value=row.name;name.placeholder='Project name';name.maxLength=100;name.setAttribute('aria-label','Project name');const a=el('div','field');a.append(name,button('Rename',()=>send('rename',row,name.value)));c.append(a);
+ const link=el('input');link.value=row.link;link.placeholder='https://chatgpt.com/g/g-p-…/project';link.setAttribute('aria-label','ChatGPT project link');const l=el('div','field');l.append(link,button('Link',()=>send('link',row,link.value)));c.append(l);
+ const toggle=el('input');toggle.type='checkbox';toggle.checked=row.automatic;toggle.disabled=!row.active;toggle.onchange=()=>send('auto',row,toggle.checked);const lab=el('label');lab.append(toggle,el('span','muted','Automatic arrangement'));c.append(lab);
+ const actions=el('div','actions');actions.append(button('Switch',()=>send('switch',row),true,row.active),button('Arrange',()=>send('arrange',row),false,!row.active),button('Save layout',()=>send('save',row),false,!row.active),button('Restore',()=>send('restore',row),false,!row.active||!row.saved),button('Open ChatGPT project',()=>send('openProject',row),false,!row.active||!row.link));c.append(actions);cards.append(c)
+ }
+};
+send('refresh');
+</script></body></html>]==]
+function M.show()
+    if M.view then M.view:show():bringToFront(true);push();return end
+    M.controller=hs.webview.usercontent.new("workspace"):setCallback(function(message)
+        local body=message.body or message
+        local ok,result=pcall(M.perform,body)
+        push(ok and result or "Action failed")
+    end)
+    local f=hs.screen.mainScreen():frame()
+    local w=math.min(1080,f.w-48);local h=math.min(780,f.h-48)
+    M.view=hs.webview.new({x=f.x+(f.w-w)/2,y=f.y+(f.h-h)/2,w=w,h=h},{privateBrowsing=true},M.controller)
+    M.view:windowStyle({"titled","closable","resizable","miniaturizable"}):windowTitle("Dvir Workspaces"):allowTextEntry(true):allowNewWindows(false)
+    M.view:policyCallback(function(action,_,details)
+        if action=="navigationAction" then
+            local u=details.request and (details.request.URL or details.request.url)
+            return u==nil or u=="about:blank"
+        end
+        return action=="navigationResponse"
+    end)
+    M.view:html(HTML):show():bringToFront(true)
+end
+function M.start()
+    if not M.menu then
+        M.menu=hs.menubar.new()
+        M.menu:setTitle("Workspaces")
+        M.menu:setTooltip("Dvir Workspaces — click to manage projects")
+        M.menu:setClickCallback(M.show)
+    end
+end
+function M.status()
+    return {menu=M.menu~=nil,visible=M.view and M.view:isVisible() or false,state=M.state()}
+end
+return M
