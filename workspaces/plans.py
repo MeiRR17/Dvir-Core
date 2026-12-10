@@ -117,6 +117,8 @@ def activate(db,project_id,digest,*,expected_base):
         doc=_read(db,project_id,digest)
         if _active(db,project_id)!=expected_base:raise ValueError("stale base revision")
         if digest==expected_base:return False
+        if db.execute("SELECT 1 FROM scheduler_runs WHERE project_id=? AND state='claimed'",(project_id,)).fetchone():
+            raise ValueError("unresolved run prevents revision activation")
         if doc["parent_digest"]!=expected_base:raise ValueError("successor base mismatch")
         if not db.execute("SELECT 1 FROM plan_approvals WHERE project_id=? AND digest=?",(project_id,digest)).fetchone():
             raise ValueError("draft is not approved")
