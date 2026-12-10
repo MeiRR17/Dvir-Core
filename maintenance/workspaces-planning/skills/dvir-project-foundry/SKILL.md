@@ -27,3 +27,6 @@ A plan is ready for dispatch only if the graph validates, target is confirmed, p
 
 ## Current Workspaces bootstrap
 Use ../../ASTRA_MODULE_A.md and ../../ASTRA_MODULES_B_H.md (paths relative to the planning root, not literal shell commands) as source proposals. 80 task IDs A01–G11 plus H01–H07 acceptance checks. Consolidate exact dependencies and inspect existing Foundry before commissioning. Do not re-run planning needlessly.
+
+## Evidence requirements in every plan
+Specify an observable result, target environment, acceptance procedure, evidence artifact, and expected visual evidence for each user-facing task. Design end-to-end live verification separately from fixture tests; use direct versioned source references and do not require public disclosure of private screenshots or data. Executor reports the actual workflow position, test output, artifact links and remaining gates after each cycle. A planning diagram is not evidence of a working application.
