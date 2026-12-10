@@ -95,3 +95,15 @@ path-field refusal and missing-token refusal with real local embeddings.
 Production corpus not used in the test. Same-user processes remain
 outside this trust boundary; no independent authorization audit,
 application-layer encryption or cross-device access is claimed.
+
+## Fixed workflow action
+Same-origin token, strict JSON schema and fixed workflow identifier.
+Nonblocking owned regular-file lock serializes the adapter; last 20 records
+are atomically retained, last ten projected with fixed metadata only.
+Dagu executes the fixed two-step check in temporary isolated configuration,
+with a 90-second wait and termination of its own process group on timeout.
+No arbitrary command parameters, external integrations, or schedule enabled.
+A prior running record is marked interrupted on next acquired lock; this
+is not proof that all old descendants exited. The timeout process-group
+handling is not a general cancellation or process ownership guarantee.
+Independent authorization and crash recovery reviews remain pending.

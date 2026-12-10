@@ -4,6 +4,7 @@ import socket
 import hardware
 import model_lifecycle
 import knowledge_actions
+import workflow_actions
 import api_contract
 import gateway_status
 import plan_overview
@@ -127,7 +128,7 @@ def snapshot():
     process_metrics=local_json(ROOT/"process-metrics.json")
     incidents=resource_incidents.derive(history)
     return api_contract.envelope({"at":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),"disk":{"total":d.total,"free":d.free,"used":d.total-d.free},
-        "local_services":local_services,"container_engine":engine,"knowledge":knowledge,"semantic_benchmark":local_json(ROOT/"semantic-benchmark.json"),"pdf_benchmark":local_json(ROOT/"pdf-benchmark.json"),"transcription_benchmark":local_json(ROOT/"transcription-benchmark.json"),"research_import_evidence":local_json(ROOT/"research-import-evidence.json"),"workflow":workflow,"gateway":gateway,"plan_overview":plan_overview.snapshot(),"assignment_preview":local_json(ROOT/"assignment-preview.json"),"agent_deck":agent_deck,"hardware":hw,"model_runtime":model_lifecycle.snapshot(),"model_lifecycle_evidence":local_json(ROOT/"model-lifecycle.json"),"projects":projects,"resource_history":history,"process_metrics":process_metrics,"resource_incidents":incidents,"scoped_mcp":local_json(ROOT/"scoped-mcp.json"),"browser_acceptance":local_json(ROOT/"browser-acceptance.json"),"code_acceptance":local_json(ROOT/"code-acceptance.json"),"roadmap":local_json(HERE/"roadmap.json"),"memory_bytes":int(memory) if memory and memory.isdigit() else None,"swap":swap,
+        "local_services":local_services,"container_engine":engine,"knowledge":knowledge,"semantic_benchmark":local_json(ROOT/"semantic-benchmark.json"),"pdf_benchmark":local_json(ROOT/"pdf-benchmark.json"),"transcription_benchmark":local_json(ROOT/"transcription-benchmark.json"),"research_import_evidence":local_json(ROOT/"research-import-evidence.json"),"workflow":workflow,"workflow_operations":workflow_actions.snapshot(),"workflow_retry_evidence":local_json(ROOT/"workflow-retry-evidence.json"),"gateway":gateway,"plan_overview":plan_overview.snapshot(),"assignment_preview":local_json(ROOT/"assignment-preview.json"),"agent_deck":agent_deck,"hardware":hw,"model_runtime":model_lifecycle.snapshot(),"model_lifecycle_evidence":local_json(ROOT/"model-lifecycle.json"),"projects":projects,"resource_history":history,"process_metrics":process_metrics,"resource_incidents":incidents,"scoped_mcp":local_json(ROOT/"scoped-mcp.json"),"browser_acceptance":local_json(ROOT/"browser-acceptance.json"),"code_acceptance":local_json(ROOT/"code-acceptance.json"),"roadmap":local_json(HERE/"roadmap.json"),"memory_bytes":int(memory) if memory and memory.isdigit() else None,"swap":swap,
         "workspace":{"registered":launch is not None,"runs":count,"last_exit":exitcode,"interval":field(r"run interval = (\d+)"),
                      "windows":len(ws.get("ids",[])) if ws else None,"connected":ws.get("connected"),"page":ws.get("page")},
         "cleanup_review":cleanup_review.build_queue(targets,dupes),"storage_protection":cleanup_review.protection(targets),"backup_rehearsal":local_json(ROOT/"backup-rehearsal.json"),"storage":{"at":scan.get("created_at") if scan else None,"targets":targets,"duplicates":dupes},"modules":modules,"registry":registry})
@@ -173,7 +174,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers();self.wfile.write(data)
     def do_POST(self):
         global CACHE
-        if self.path not in ("/api/service-action","/api/project-refresh","/api/knowledge-action"):self.send_error(404);return
+        if self.path not in ("/api/service-action","/api/project-refresh","/api/knowledge-action","/api/workflow-action"):self.send_error(404);return
         if not service_actions.permitted(self.headers,HOSTS):self.send_error(403);return
         try:
             size=int(self.headers.get("Content-Length","0"))
@@ -184,6 +185,7 @@ class Handler(BaseHTTPRequestHandler):
             self.connection.settimeout(None)
             if self.path=="/api/service-action":action,key=service_actions.parse(raw)
             elif self.path=="/api/knowledge-action":knowledge_args=knowledge_actions.parse(raw)
+            elif self.path=="/api/workflow-action":workflow_actions.parse(raw)
             elif service_actions.strict_json(raw)!={"action":"refresh"}:raise ValueError()
         except (ValueError,TypeError,RecursionError,socket.timeout):
             self.send_error(400);return
@@ -191,6 +193,8 @@ class Handler(BaseHTTPRequestHandler):
             status,result=project_inventory.refresh(HERE/"roadmap.json")
         elif self.path=="/api/knowledge-action":
             status,result=knowledge_actions.execute(knowledge_args)
+        elif self.path=="/api/workflow-action":
+            status,result=workflow_actions.execute()
         else:
             status,result=service_actions.execute(action,key,ROOT.parent/"services",HERE/"service-controller"/"control.py")
         with CACHE_LOCK:CACHE=(0,None)

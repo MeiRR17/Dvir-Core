@@ -115,3 +115,11 @@ source_type remain compatible. Search method zotero-csl:N identifies the
 one-based exported record; logseq-page indicates literal page text.
 Optional research_import_evidence is aggregate synthetic-format test data
 only; no bibliographic metadata or notes are included in GET status.
+
+Optional v1.0 workflow_operations: bounded last ten manual health runs,
+timestamps, recorded status, duration and exit code. workflow_retry_evidence
+is aggregate synthetic Dagu retry/replay commissioning only.
+POST /api/workflow-action accepts exactly {"action":"run","workflow":"dashboard-health"}
+under the existing same-origin token gate. The fixed Dagu job checks disk
+reserve and local API/workspace health. No commands or schedule parameters,
+external accounts, service mutations or automatic retries are accepted.

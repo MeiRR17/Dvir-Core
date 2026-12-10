@@ -63,6 +63,11 @@ const {chromium}=require('../../integrations/mcp/node_modules/playwright');
 
 
 
+  await nav('Automations');
+  const ops=page.locator('.panel').filter({has:page.getByRole('heading',{name:'Approved workflow operations',exact:true})});
+  await ops.getByRole('button',{name:'Run health check',exact:true}).click();
+  await ops.getByText('Workflow succeeded',{exact:true}).waitFor({timeout:100000});
+  console.log('PASS real fixed health workflow from Refine');
   await nav('System Health');
   await page.getByRole('heading',{name:'Top processes by CPU',exact:true}).waitFor();
   const cpuPanel=page.locator('.panel').filter({has:page.getByRole('heading',{name:'Top processes by CPU',exact:true})});

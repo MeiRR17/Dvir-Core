@@ -26,3 +26,13 @@ The interrupted database subsequently failed migrations, so a fresh named volume
 was created for commissioning. The initial named volume and private Compose
 backups were retained. The successful HTTP and container-health checks do not
 yet establish that real workflows or account setup have been completed.
+
+## Workflow commissioning
+Dagu is the provisional local on-demand engine. The Automations page
+runs a fixed dashboard-health job with disk reserve and API/workspace
+checks and exposes recent audit records. No scheduler or new listener.
+`python3 planning/workflow_retry_verify.py` tests one induced failure,
+one retry and an idempotent replay on disposable synthetic data.
+Activepieces has historical HTTP readiness, not a configured workflow
+account. Do not start it by stopping an active unrelated service;
+comparative real-job acceptance remains blocked on account setup.
