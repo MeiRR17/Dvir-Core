@@ -40,9 +40,14 @@ def consume(grant_id,digest,owner_approval):
     with open(path.with_suffix(".lock"),"a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
         data=json.loads(path.read_text())
+        if data.get("state")!="pending":
+            raise ValueError("grant already consumed or expired")
+        if not 0<=time.time()-data["created_at"]<=1800:
+            data.pop("payload",None);data["state"]="expired";write(path,data)
+            raise ValueError("expired grant")
         actual=hashlib.sha256(json.dumps(data["payload"],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
-        if data["state"]!="pending" or digest!=data["digest"] or digest!=actual or not 0<=time.time()-data["created_at"]<=1800:
-            raise ValueError("expired, consumed or mismatched grant")
+        if digest!=data["digest"] or digest!=actual:
+            raise ValueError("mismatched grant digest")
         data.update(state="consumed",consumed_at=time.time(),owner_approval=owner_approval)
         payload=data.pop("payload")
         write(path,data)
