@@ -52,11 +52,19 @@ function M.plan(root)
                     local name=names[tostring(ids[i])]
                     if hs.spaces.spaceType(ids[i])=="user" and (type(t)~="string" or not t:match("^Desktop %d+$")) then good=false;break end
                     if type(name)=="string" and name~="" and hs.spaces.spaceType(ids[i])=="user" and f.w>0 and f.h>0 then
-                        -- A collapsed strip can report the label above the visible screen. Do not guess.
-                        if f.y>=r.y and f.y+f.h<=r.y+r.h and f.x>=r.x and f.x+f.w<=r.x+r.w then
+                        -- Sequoia's compact strip reports buttons 32 px above its
+                        -- screen origin, even though the list itself is on-screen.
+                        -- Preserve the measured horizontal center; center in the strip
+                        -- only for this exact observed compact geometry.
+                        local strip=list:attributeValue("AXFrame")
+                        local y=f.y
+                        if y<r.y and math.abs(y-(r.y-32))<=2 and f.h==24 and strip.h>=24 and strip.h<=72 then
+                            y=strip.y+(strip.h-24)/2
+                        end
+                        if y>=r.y and y+f.h<=r.y+r.h and f.x>=r.x and f.x+f.w<=r.x+r.w then
                             local width=math.min(200,math.max(80,f.w+12))
                             local x=math.max(r.x,math.min(r.x+r.w-width,f.x+f.w/2-width/2))
-                            candidate[#candidate+1]={id=tostring(ids[i]),name=name,frame={x=x,y=f.y,w=width,h=math.max(24,f.h)}}
+                            candidate[#candidate+1]={id=tostring(ids[i]),name=name,frame={x=x,y=y,w=width,h=math.max(24,f.h)}}
                         end
                     end
                 end
