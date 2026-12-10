@@ -26,7 +26,8 @@ jobs:
           python3 -B -c 'import pathlib; [compile(p.read_bytes(),str(p),"exec") for p in pathlib.Path(".").glob("*.py")]'
   browser:
     name: Evidence browser integration (synthetic only)
-    runs-on: ubuntu-latest
+    # Match the supported OS of the pinned Playwright distribution.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
