@@ -36,3 +36,20 @@ one retry and an idempotent replay on disposable synthetic data.
 Activepieces has historical HTTP readiness, not a configured workflow
 account. Do not start it by stopping an active unrelated service;
 comparative real-job acceptance remains blocked on account setup.
+
+## Observed container diagnostics and resource policy
+Containers page projects fixed Docker inspect fields and sampled stats
+for the managed Colima context: state, health when running, restarts,
+OOM flag, exit code, memory and CPU, image ID and configured port/mount
+policy. An absent health check is not a failed health check. Image ID
+is a local image identity, not proof of registry signature verification.
+Only keyword counts from Docker tail-40 stdout/stderr are returned;
+raw log text and environment variables are not stored or exposed. The
+counts are not verified incidents. Unavailable observations stay unknown.
+Before a managed start, require 80 GiB host disk reserve, one stopped
+target and no other managed active/unknown service, fixed guest memory
+budget plus 512 MiB overhead, and memory-pressure diagnostic >=25%.
+The macOS diagnostic is not a free RAM percentage. This gate uses the
+catalog budget, not a full verification of arbitrary modified Compose
+files or non-managed Docker workloads. Stop preserves named volumes.
+No automated pruning, forced recovery or production restore is enabled.

@@ -107,3 +107,11 @@ A prior running record is marked interrupted on next acquired lock; this
 is not proof that all old descendants exited. The timeout process-group
 handling is not a general cancellation or process ownership guarantee.
 Independent authorization and crash recovery reviews remain pending.
+
+## Managed service diagnostics
+Read-only fixed Docker context and typed inspect projection. No arbitrary
+container identifiers supplied by clients. Sampled log text is processed
+locally into aggregate keyword counts only. No raw logs returned.
+Start additionally requires a stopped target, fixed guest memory
+budget and host memory diagnostic. Existing account, crash/restart,
+production backup and independent authorization reviews remain pending.

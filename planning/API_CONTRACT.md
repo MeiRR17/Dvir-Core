@@ -123,3 +123,8 @@ POST /api/workflow-action accepts exactly {"action":"run","workflow":"dashboard-
 under the existing same-origin token gate. The fixed Dagu job checks disk
 reserve and local API/workspace health. No commands or schedule parameters,
 external accounts, service mutations or automatic retries are accepted.
+
+Optional v1.0 service_diagnostics: local managed-container metadata,
+guest memory/CPU, observed memory limit sum, Docker stats and bounded
+log keyword counts. Health unavailable for stopped or unchecked containers.
+Partial inspection is explicit. No raw logs, host paths or credentials.

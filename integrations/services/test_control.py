@@ -1,5 +1,5 @@
 import unittest
-from control import build,CATALOG,LoopbackRedirect,status,start
+from control import build,CATALOG,LoopbackRedirect,status,start,resource_gate
 from unittest.mock import patch
 import urllib.request,urllib.error
 class TestServiceProfiles(unittest.TestCase):
@@ -36,3 +36,14 @@ class TestServiceProfiles(unittest.TestCase):
             disk.return_value.free=100*1024**3
             with self.assertRaises(RuntimeError):start("searxng",installed_only=True)
             compose.assert_not_called()
+
+    def test_guest_memory_gate(self):
+        with patch("control.run",return_value=str(3*1024**3)),patch("control.subprocess.run") as probe:
+            with self.assertRaises(RuntimeError):resource_gate("activepieces")
+            probe.assert_not_called()
+    def test_host_memory_gate(self):
+        with patch("control.run",return_value=str(4*1024**3)),patch("control.subprocess.run") as probe:
+            probe.return_value.stdout="System-wide memory free percentage: 20%"
+            with self.assertRaises(RuntimeError):resource_gate("paperless")
+            probe.return_value.stdout="System-wide memory free percentage: 85%"
+            resource_gate("paperless")

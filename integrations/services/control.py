@@ -128,6 +128,16 @@ def verify(key):
         time.sleep(2)
     raise RuntimeError("HTTP readiness or host loopback binding not confirmed")
 
+def resource_gate(key):
+    # Reserve guest overhead in addition to the fixed app/broker limits.
+    gib=1024**3
+    budgets={"uptime-kuma":768*1024**2,"activepieces":3*gib,"paperless":2*gib+256*1024**2,"searxng":768*1024**2,"open-webui":2*gib}
+    total=int(run([DOCKER,"info","--format","{{.MemTotal}}"]).strip())
+    if total<budgets[key]+512*1024**2:raise RuntimeError("Guest memory budget insufficient")
+    pressure=subprocess.run(["/usr/bin/memory_pressure","-Q"],capture_output=True,text=True,timeout=5,check=True)
+    m=re.search(r"System-wide memory free percentage:\s*(\d+)%",pressure.stdout)
+    if not m or int(m[1])<25:raise RuntimeError("Host memory diagnostic below threshold")
+
 def start(key,installed_only=False):
     if shutil.disk_usage("/System/Volumes/Data").free<80*1024**3:raise RuntimeError("Insufficient host disk reserve")
     # Fail closed if engine state cannot be determined.
@@ -136,6 +146,8 @@ def start(key,installed_only=False):
         if k==key:continue
         state=status(k)["status"]
         if state not in ("not-prepared","prepared-stopped"):raise RuntimeError("Other service active or status unknown")
+    if status(key)["status"]!="prepared-stopped":raise RuntimeError("Service must be prepared and stopped")
+    resource_gate(key)
     if not (STATE/key/"compose.json").exists():raise RuntimeError("Prepare service first")
     try:
         compose(key,["up","-d","--no-build"]+(["--pull","never"] if installed_only else []),timeout=120 if installed_only else 600)

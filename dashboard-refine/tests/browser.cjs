@@ -135,6 +135,11 @@ const {chromium}=require('../../integrations/mcp/node_modules/playwright');
   await page.getByRole('link',{name:'Peekaboo',exact:true}).click();
   await page.getByText('Full integration',{exact:true}).waitFor();console.log('PASS application filtering and detail');
   await nav('Containers');
+  const diagnostics=page.locator('.panel').filter({has:page.getByRole('heading',{name:'Live container diagnostics',exact:true})});
+  await diagnostics.getByText('paperless / app',{exact:true}).waitFor();
+  await diagnostics.getByText('paperless / broker',{exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Bounded log diagnostics',exact:true}).waitFor();
+  console.log('PASS observed container diagnostics');
   const startCount=await page.getByRole('button',{name:'Start',exact:true}).count(),stopCount=await page.getByRole('button',{name:'Stop',exact:true}).count();
   assert.ok(startCount+stopCount>0);
   // Validate the actual Refine mutation request shape without stopping a user's service.
