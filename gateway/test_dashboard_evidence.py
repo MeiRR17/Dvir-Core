@@ -1,8 +1,17 @@
+import http.client
+import http.server
 import tempfile
+import threading
+from contextlib import closing
+from urllib.parse import urlencode
+from unittest import mock
 import unittest
 from pathlib import Path
 
+import dashboard
 from dashboard import evidence_snapshot
+from evidence_screenshots import archive_png
+from test_evidence_screenshots import PNG
 from evidence_store import EvidenceStore
 
 
@@ -38,6 +47,81 @@ class DashboardEvidenceTests(unittest.TestCase):
             path = Path(tmp) / "evidence.sqlite"
             path.write_text("not a database")
             self.assertEqual(evidence_snapshot(path), {"state":"unavailable","records":[]})
+
+
+class DashboardGalleryHTTPTests(unittest.TestCase):
+    """Real loopback HTTP requests; temporary synthetic evidence only."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        archive = self.root / "evidence-artifacts"
+        archive.mkdir(mode=0o700)
+        self.db = self.root / "evidence.sqlite"
+        self.record = archive_png(archive, EvidenceStore(self.db),
+                                  "run", "step", PNG, owner_approved=True)
+        self.target = archive / self.record["artifact"]["path"]
+        self.path = "/evidence-image?" + urlencode({
+            "run": "run", "id": self.record["evidence_id"]})
+        patch = mock.patch.object(dashboard.r, "ROOT", self.root)
+        patch.start()
+        self.addCleanup(patch.stop)
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), dashboard.Handler)
+        self.addCleanup(server.server_close)
+        self.port = server.server_port
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 3)
+        self.addCleanup(server.shutdown)
+
+    def request(self, path=None, token=True, host=None):
+        headers = {"Host": host or f"127.0.0.1:{self.port}"}
+        if token is True:
+            headers["X-CSRF"] = dashboard.TOKEN
+        elif isinstance(token, str):
+            headers["X-CSRF"] = token
+        with closing(http.client.HTTPConnection("127.0.0.1", self.port, timeout=3)) as conn:
+            conn.request("GET", self.path if path is None else path, headers=headers)
+            res = conn.getresponse()
+            return res.status, dict(res.getheaders()), res.read()
+
+    def test_registered_image_served_through_http(self):
+        metadata = evidence_snapshot(self.db)["records"][0]
+        self.assertTrue(metadata["screenshot_registered"])
+        self.assertEqual(metadata["evidence_id"], self.record["evidence_id"])
+        status, headers, body = self.request()
+        self.assertEqual((status, body), (200, PNG))
+        self.assertEqual(headers["Content-Type"], "image/png")
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+        self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
+
+    def test_missing_or_invalid_token_denied(self):
+        for token in (False, "wrong"):
+            with self.subTest(token=token):
+                self.assertEqual(self.request(token=token)[0], 403)
+
+    def test_nonlocal_host_denied(self):
+        self.assertEqual(self.request(host="example.invalid")[0], 403)
+
+    def test_invalid_queries_denied(self):
+        for path in (self.path + "&id=duplicate", self.path + "&extra=1",
+                     "/evidence-image?run=..&id=x", "/evidence-image?run=run",
+                     self.path.replace("run=run", "run=other")):
+            with self.subTest(path=path):
+                self.assertEqual(self.request(path=path)[0], 404)
+
+    def test_tampered_image_not_served(self):
+        self.target.write_bytes(PNG[:-1] + bytes([PNG[-1] ^ 1]))
+        status, headers, body = self.request()
+        self.assertEqual(status, 404)
+        self.assertEqual(body, b"Image unavailable")
+        self.assertEqual(headers["Content-Type"], "text/plain")
+
+    def test_missing_image_not_served(self):
+        self.target.unlink()
+        self.assertEqual(self.request()[0], 404)
 
 if __name__ == "__main__":
     unittest.main()
