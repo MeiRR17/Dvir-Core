@@ -129,7 +129,7 @@ class BrowserTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):registry.migrate(d)
             self.assertEqual(d.execute("PRAGMA user_version").fetchone()[0],6)
             self.assertIsNone(d.execute("SELECT 1 FROM sqlite_master WHERE name='browser_handoffs'").fetchone())
-            self.assertEqual(registry.migrate(d),7)
+            self.assertEqual(registry.migrate(d),registry.SCHEMA_VERSION)
         finally:d.close()
 
 if __name__=="__main__":unittest.main()
