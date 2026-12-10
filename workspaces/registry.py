@@ -8,7 +8,7 @@ from contextlib import contextmanager
 import sqlite3
 import uuid
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 @contextmanager
 def transaction(db):
@@ -62,15 +62,44 @@ def _create_v2(db):
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )""")
 
+def _create_v3(db):
+    db.execute("""CREATE TABLE plan_revisions (
+        project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE RESTRICT,
+        digest TEXT NOT NULL,
+        parent_digest TEXT,
+        document TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY(project_id,digest),
+        FOREIGN KEY(project_id,parent_digest) REFERENCES plan_revisions(project_id,digest)
+    )""")
+    db.execute("""CREATE TABLE plan_approvals (
+        project_id TEXT NOT NULL,
+        digest TEXT NOT NULL,
+        approval_ref TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY(project_id,digest),
+        FOREIGN KEY(project_id,digest) REFERENCES plan_revisions(project_id,digest)
+    )""")
+    db.execute("""CREATE TABLE active_plans (
+        project_id TEXT PRIMARY KEY NOT NULL,
+        digest TEXT NOT NULL,
+        FOREIGN KEY(project_id,digest) REFERENCES plan_approvals(project_id,digest)
+    )""")
+    for table in ("plan_revisions","plan_approvals"):
+        for verb in ("UPDATE","DELETE"):
+            db.execute(f"""CREATE TRIGGER immutable_{table}_{verb.lower()}
+                BEFORE {verb} ON {table} BEGIN SELECT RAISE(ABORT,'immutable plan record'); END""")
+
 def migrate(db):
-    """Migrate v0/v1 to v2 atomically; caller owns private DB and access."""
+    """Migrate v0/v1/v2 to v3 atomically; caller owns private DB and access."""
     configure(db)
     with transaction(db):
         version = db.execute("PRAGMA user_version").fetchone()[0]
         tables = {r[0] for r in db.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
         expected = {0:set(),1:{"projects","catalog_records"},
-                    2:{"projects","catalog_records","confirmed_bindings","binding_history"}}
+                    2:{"projects","catalog_records","confirmed_bindings","binding_history"},
+                    3:{"projects","catalog_records","confirmed_bindings","binding_history","plan_revisions","plan_approvals","active_plans"}}
         if version not in expected:
             raise RuntimeError("unsupported registry schema version")
         if tables != expected[version]:
@@ -82,6 +111,9 @@ def migrate(db):
         if version < 2:
             _create_v2(db)
             db.execute("PRAGMA user_version=2")
+        if version < 3:
+            _create_v3(db)
+            db.execute("PRAGMA user_version=3")
     return SCHEMA_VERSION
 
 def _text(value, limit):
