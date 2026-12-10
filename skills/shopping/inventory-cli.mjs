@@ -46,6 +46,7 @@ try{
   if(action==='set'&&key&&status&&!args.length){transaction(state=>({state:upsert(state,key,status,new Date().toISOString())}));console.log('Saved privately.')}
   else if(action==='feedback'&&!key){const events=JSON.parse(fs.readFileSync(0,'utf8'));const result=transaction(state=>applyFeedback(state,events));console.log(JSON.stringify({outcomes:result.outcomes}));}
   else if(action==='list'&&!key){console.log(JSON.stringify(read(),null,2))}
+  else if(action==='assess-product'&&key&&status&&['confirmed','unconfirmed'].includes(args[0])){console.log(JSON.stringify(assess(read(),{capability:key,productKey:status,prerequisites:args.slice(1),incrementalBenefitConfirmed:args[0]==='confirmed'}),null,2))}
   else if(action==='assess'&&key&&(status==='confirmed'||status==='unconfirmed')){console.log(JSON.stringify(assess(read(),{capability:key,prerequisites:args,incrementalBenefitConfirmed:status==='confirmed'}),null,2))}
-  else throw Error('Usage: node inventory-cli.mjs set KEY STATUS | feedback (JSON array on stdin) | list | assess KEY confirmed|unconfirmed [PREREQUISITE ...]');
+  else throw Error('Usage: node inventory-cli.mjs set KEY STATUS | feedback (JSON array on stdin) | list | assess KEY confirmed|unconfirmed [PREREQUISITE ...] | assess-product KEY PRODUCT_KEY confirmed|unconfirmed [PREREQUISITE ...]');
 }catch(e){console.error(e.message);process.exitCode=1}
