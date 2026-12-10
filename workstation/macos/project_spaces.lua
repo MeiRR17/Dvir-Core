@@ -7,6 +7,12 @@ local names = hs.settings.get(settingsKey) or {}
 local seen, pending, previous = {}, {}, {}
 local menu, timer, hotkey
 local enabled = false
+local legacyReleased = false
+local lastError = nil
+
+local function arrangementAllowed()
+  return hs.accessibilityState() and legacyReleased
+end
 local gap = 10
 
 local function active()
@@ -60,6 +66,7 @@ end
 
 local function refresh(force)
   local current = active()
+  if arrangementAllowed() then
   for _, screen in ipairs(hs.screen.allScreens()) do
     local uuid = screen:getUUID()
     local id = current[uuid]
@@ -80,6 +87,7 @@ local function refresh(force)
     else
       previous[uuid] = nil
     end
+  end
   end
   if menu then
     local id = spaces.focusedSpace()
@@ -109,14 +117,17 @@ end
 function M.start(opts)
   if timer then return M end
   opts = opts or {}
-  enabled = opts.autoTile == true
+  legacyReleased = opts.legacyReleased == true
+  enabled = opts.autoTile == true and arrangementAllowed()
   gap = opts.gap or 10
   menu = hs.menubar.new()
   if menu then menu:setMenu(function()
     return {
       {title="Rename current project desktop…",fn=rename},
-      {title="Arrange visible desktops now",fn=function() refresh(true) end},
-      {title="Automatic arrangement",checked=enabled,fn=function()
+      {title="Accessibility: " .. (hs.accessibilityState() and "granted" or "required"),disabled=true},
+      {title="Legacy workspace: " .. (legacyReleased and "released" or "migration pending"),disabled=true},
+      {title="Arrange visible desktops now",disabled=not arrangementAllowed(),fn=function() if arrangementAllowed() then refresh(true) end end},
+      {title="Automatic arrangement",disabled=not arrangementAllowed(),checked=enabled,fn=function()
         enabled = not enabled; seen = {}; pending = {}
       end},
       {title="Stop Project Spaces",fn=function() M.stop() end}
@@ -126,9 +137,17 @@ function M.start(opts)
   if opts.reflowHotkey then
     hotkey = hs.hotkey.bind(opts.reflowHotkey.mods,opts.reflowHotkey.key,function() refresh(true) end)
   end
-  refresh(false)
-  timer = hs.timer.doEvery(0.8,function() refresh(false) end)
+  local function safeRefresh()
+    local ok, err = pcall(refresh,false)
+    if not ok then lastError=tostring(err) else lastError=nil end
+  end
+  safeRefresh()
+  timer = hs.timer.doEvery(0.8,safeRefresh)
   return M
+end
+
+function M.status()
+  return {running=timer~=nil, accessibility=hs.accessibilityState(), autoTile=enabled, legacyReleased=legacyReleased, lastError=lastError, names=names, menu=menu~=nil}
 end
 
 function M.stop()
