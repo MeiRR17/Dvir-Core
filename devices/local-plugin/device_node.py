@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Dvir device enrollment and local MCP diagnostics. No listener or remote shell."""
 import argparse, datetime, json, os, pathlib, platform, shutil, subprocess, sys, tempfile, uuid
+import device_ops
 
 ROOT=pathlib.Path.home()/".local"/"share"/"dvir-device"
 CONFIG=ROOT/"node.json"
@@ -8,7 +9,8 @@ ROLES=("home-server","mobility","windows-worker","disaster-recovery","storage")
 TOOLS=[
  {"name":"device_status","description":"Identify the current enrolled device and its local capabilities.","inputSchema":{"type":"object","properties":{},"additionalProperties":False}},
  {"name":"device_projects","description":"List direct Git checkout names under the local Documents/Projects directory; no file contents.","inputSchema":{"type":"object","properties":{},"additionalProperties":False}},
- {"name":"device_gateway_status","description":"Check whether the local Dvir Gateway installation and original launcher exist; no inference or process restart.","inputSchema":{"type":"object","properties":{},"additionalProperties":False}}
+ {"name":"device_gateway_status","description":"Check whether the local Dvir Gateway installation and original launcher exist; no inference or process restart.","inputSchema":{"type":"object","properties":{},"additionalProperties":False}},
+ {"name":"device_checkout_diagnose","description":"Read tracked Git metadata from an explicitly targeted local device and trusted direct checkout. No arbitrary commands.","inputSchema":{"type":"object","properties":{"target_id":{"type":"string"},"project":{"type":"string"}},"required":["target_id","project"],"additionalProperties":False}}
 ]
 def now():
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
@@ -51,11 +53,18 @@ def dispatch(req):
     if method=="initialize":
         requested=req.get("params",{}).get("protocolVersion")
         supported={"2024-11-05","2025-03-26","2025-06-18","2025-11-25"}
-        return {"protocolVersion":requested if requested in supported else "2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"Dvir Device Node","version":"0.1.0"}}
+        return {"protocolVersion":requested if requested in supported else "2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"Dvir Device Node","version":"0.2.0"}}
     if method=="ping":return {}
     if method=="tools/list":return {"tools":TOOLS}
     if method=="tools/call":
         args=req.get("params",{})
+        if args.get("name")=="device_checkout_diagnose":
+            values=args.get("arguments",{})
+            if not isinstance(values,dict) or set(values)!={"target_id","project"} or not all(isinstance(v,str) for v in values.values()):
+                raise ValueError("invalid arguments")
+            identity=json.loads(CONFIG.read_text()) if CONFIG.is_file() else None
+            result=device_ops.diagnose(identity,values["target_id"],pathlib.Path.home()/"Documents"/"Projects",values["project"])
+            return {"content":[{"type":"text","text":json.dumps(result,ensure_ascii=False)}],"isError":False}
         fn={"device_status":status,"device_projects":projects,"device_gateway_status":gateway_status}.get(args.get("name"))
         if fn is None or args.get("arguments",{})!={}:raise ValueError("unknown tool or arguments")
         return {"content":[{"type":"text","text":json.dumps(fn(),ensure_ascii=False)}],"isError":False}
