@@ -3,6 +3,7 @@ local M={}
 local storeKey="dvir.projectSpaces.snapshots.v1"
 local namesKey="dvir.projectSpaces.names.v1"
 local saltKey="dvir.projectSpaces.snapshotSalt.v1"
+local recoveryKey="dvir.projectSpaces.recovery.v1"
 local function salt()
     local s=hs.settings.get(saltKey)
     if not s then s=hs.host.uuid();hs.settings.set(saltKey,s) end
@@ -66,7 +67,7 @@ function M.save(m,s,id)
     local ws=m.members(s,id)
     if #ws==0 or #ws>64 then return "No eligible windows or too many windows" end
     local f=s:frame()
-    local saved,seen={},{}
+    local saved,seen,apps={}, {}, {}
     local bootID=boot()
     for _,w in ipairs(ws) do
         local fp=fingerprint(w)
@@ -76,17 +77,31 @@ function M.save(m,s,id)
         if not fp or not identity or seen[identity] or not M.validRect(r) then return "Not saved: ambiguous window or window outside work area" end
         seen[identity]=true
         saved[#saved+1]={fingerprint=fp,runtime=rid,rect=r}
+        local bundle=w:application():bundleID()
+        if type(bundle)=="string" and bundle:match("^[%w%.%-]+$") then apps[bundle]=(apps[bundle] or 0)+1 end
     end
     if not allowed(m,s,id) then return "Blocked: desktop changed" end
     local snapshots=hs.settings.get(storeKey) or {}
-    snapshots[key(s,id)]={windows=saved,at=os.time(),boot=bootID}
+    local name=(hs.settings.get(namesKey) or {})[tostring(id)]
+    local ordinal=0
+    for _,v in ipairs(hs.spaces.spacesForScreen(s) or {}) do
+        if hs.spaces.spaceType(v)=="user" then ordinal=ordinal+1 end
+        if v==id then break end
+    end
+    local record={windows=saved,at=os.time(),boot=bootID,apps=apps,name=name or ("Desktop "..ordinal),displayName=s:name()}
+    snapshots[key(s,id)]=record
     hs.settings.set(storeKey,snapshots)
+    local recovery=hs.settings.get(recoveryKey) or {}
+    -- Keep a separately addressable recovery record: Space IDs are not durable identities.
+    local catalogID=hs.hash.SHA256(s:getUUID()..":"..(name and ("project:"..name) or ("unnamed:"..id)))
+    recovery[catalogID]=record
+    hs.settings.set(recoveryKey,recovery)
     m.preserve(s,id)
     return "Saved layout of "..#saved.." windows"
 end
-function M.restore(m,s,id)
+function M.restore(m,s,id,explicitRecord)
     if not allowed(m,s,id) then return "Blocked: desktop not active" end
-    local saved=(hs.settings.get(storeKey) or {})[key(s,id)]
+    local saved=explicitRecord or (hs.settings.get(storeKey) or {})[key(s,id)]
     if not saved then return "No saved layout for this desktop" end
     local current={}
     for _,w in ipairs(m.members(s,id)) do current[#current+1]={fingerprint=fingerprint(w),runtime=runtime(w),window=w} end
@@ -157,9 +172,61 @@ function M.choose()
     M.chooser:choices(M.choices())
     M.chooser:show()
 end
+function M.recoveryChoices()
+    local out={}
+    for id,r in pairs(hs.settings.get(recoveryKey) or {}) do
+        out[#out+1]={text=r.name,subText=r.displayName.." • "..#r.windows.." windows • "..os.date("%Y-%m-%d %H:%M",r.at),recordID=id}
+    end
+    table.sort(out,function(a,b) return a.text<b.text or (a.text==b.text and a.recordID<b.recordID) end)
+    return out
+end
+function M.missingApps(record,isRunning,isInstalled)
+    local missing,unavailable={},{}
+    for bundle,n in pairs(record.apps or {}) do
+        if type(bundle)=="string" and bundle:match("^[%w%.%-]+$") and type(n)=="number" and n>0 and not isRunning(bundle) then
+            local list=isInstalled(bundle) and missing or unavailable
+            list[#list+1]=bundle
+        end
+    end
+    table.sort(missing);table.sort(unavailable)
+    return missing,unavailable
+end
+function M.recover(m,s,id,launch)
+    if not allowed(m,s,id) then hs.alert.show("Desktop not active");return end
+    local choices=M.recoveryChoices()
+    if #choices==0 then hs.alert.show("Save a workspace first");return end
+    M.recoveryChooser=hs.chooser.new(function(choice)
+        if not choice then return end
+        hs.timer.doAfter(0.2,function()
+            local rec=(hs.settings.get(recoveryKey) or {})[choice.recordID]
+            if not rec or not allowed(m,s,id) then hs.alert.show("Desktop or snapshot changed");return end
+            if not launch then
+                local button=hs.dialog.blockAlert("Restore "..rec.name,"Restore only matching existing windows on the selected desktop? No applications will be opened.","Restore","Cancel")
+                if button=="Restore" and allowed(m,s,id) then hs.alert.show(M.restore(m,s,id,rec)) end
+                return
+            end
+            local missing,unavailable=M.missingApps(rec,function(b) return hs.application.get(b)~=nil end,function(b) return hs.application.pathForBundleID(b)~=nil end)
+            if #missing==0 then hs.alert.show("No missing installed apps ("..#unavailable.." unavailable)");return end
+            local button=hs.dialog.blockAlert("Open missing apps for "..rec.name,table.concat(missing,"\n").."\n\nApps may open their own default windows or restore previous sessions. No files or tabs are opened by this manager.","Open apps","Cancel")
+            if button~="Open apps" or not allowed(m,s,id) then return end
+            local count=0
+            for _,b in ipairs(missing) do
+                if not allowed(m,s,id) then break end
+                if not hs.application.get(b) and hs.application.pathForBundleID(b) then
+                    if hs.application.launchOrFocusByBundleID(b) then count=count+1 end
+                end
+            end
+            hs.alert.show("Requested "..count.." app launches. Return to target desktop and restore layout manually.")
+        end)
+    end)
+    M.recoveryChooser:placeholderText(launch and "Open apps from saved workspace" or "Restore layout from saved workspace")
+    M.recoveryChooser:choices(choices)
+    M.recoveryChooser:searchSubText(true)
+    M.recoveryChooser:show()
+end
 function M.status()
     local out={}
     for k,v in pairs(hs.settings.get(storeKey) or {}) do out[k]={count=#v.windows,at=v.at} end
-    return {snapshots=out,choices=#M.choices()}
+    return {snapshots=out,choices=#M.choices(),recoveryProfiles=#M.recoveryChoices()}
 end
 return M
