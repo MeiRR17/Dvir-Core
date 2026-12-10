@@ -1,0 +1,18 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "dvir-device-node",
+  "version": "0.1.0",
+  "description": "Private local device identity and diagnostic MCP; no network listener or execution permissions.",
+  "extensions": {
+    "com.openai": {
+      "requires_local_executor": true,
+      "interface": {
+        "displayName": "Dvir Device Node",
+        "shortDescription": "Local device identity and readiness",
+        "capabilities": [
+          "Read"
+        ]
+      }
+    }
+  }
+}
