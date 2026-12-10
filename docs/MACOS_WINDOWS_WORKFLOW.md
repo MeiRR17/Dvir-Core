@@ -77,3 +77,9 @@ Do not print or inspect credentials. The Homebrew process executable is under Ce
 
 Naming preference: reserve Dvir branding for core projects (e.g. DvirOS, Dvir-Core); use functional names for supporting tools. Preserve existing service identifiers for compatibility.
 
+## Credential truncation diagnosis and corrected handoff — 2026-12-10
+
+A second foreground connection was verified end-to-end after the earlier handoff failed. The saved Keychain credential independently failed the official read-only tunnel metadata lookup with HTTP 401; the stored length was exactly 128 characters. Apple documents the getpass() limit of 128 characters, consistent with the failure of the old `security add-generic-password ... -w` interactive prompt. A synthetic non-secret 240-character roundtrip through `security -q -i` on this Mac passed. No active runtime credential was extracted from another process.
+
+Use the revised handoff helper, which invokes repair-login-credential.py in an owner-controlled Terminal. The full input is first authenticated against the original tunnel metadata endpoint. The helper supplies the value to security's local stdin (not process arguments), checks exact readback and repeats authentication. Only after all three checks pass does the handoff stop the foreground connection. On background verification failure the helper restores foreground mode with the prevalidated credential if the background service can be stopped. Do not use the old bare -w prompt or put a secret into a command line, repository, log or chat. Authentication and actual remote MCP use after handoff and login still require verification; neither is claimed here.
+
