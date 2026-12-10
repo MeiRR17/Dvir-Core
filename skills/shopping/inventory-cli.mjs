@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { emptyInventory, validateInventory, upsert, assess } from './inventory.mjs';
+import { emptyInventory, validateInventory, upsert, assess, applyFeedback } from './inventory.mjs';
 
 const dir=path.join(os.homedir(),'.dvir-shopping-private');
 const file=path.join(dir,'inventory.json');
@@ -33,18 +33,19 @@ function write(state){
     fs.renameSync(tmp,file);
   }finally{try{fs.unlinkSync(tmp)}catch(e){if(e.code!=='ENOENT')throw e}}
 }
-function change(key,status){
+function transaction(transform){
   ensureDirectory();
   const lock=path.join(dir,'.write-lock');
   fs.mkdirSync(lock,{mode:0o700});
-  try{write(upsert(read(),key,status,new Date().toISOString()))}
+  try{const result=transform(read());write(result.state);return result}
   finally{fs.rmdirSync(lock)}
 }
 try{
   if(typeof process.getuid!=='function'||typeof fs.constants.O_NOFOLLOW!=='number')throw Error('This CLI requires macOS or Linux');
   const [action,key,status,...args]=process.argv.slice(2);
-  if(action==='set'&&key&&status&&!args.length){change(key,status);console.log('Saved privately.')}
+  if(action==='set'&&key&&status&&!args.length){transaction(state=>({state:upsert(state,key,status,new Date().toISOString())}));console.log('Saved privately.')}
+  else if(action==='feedback'&&!key){const events=JSON.parse(fs.readFileSync(0,'utf8'));const result=transaction(state=>applyFeedback(state,events));console.log(JSON.stringify({outcomes:result.outcomes}));}
   else if(action==='list'&&!key){console.log(JSON.stringify(read(),null,2))}
   else if(action==='assess'&&key&&(status==='confirmed'||status==='unconfirmed')){console.log(JSON.stringify(assess(read(),{capability:key,prerequisites:args,incrementalBenefitConfirmed:status==='confirmed'}),null,2))}
-  else throw Error('Usage: node inventory-cli.mjs set KEY STATUS | list | assess KEY confirmed|unconfirmed [PREREQUISITE ...]');
+  else throw Error('Usage: node inventory-cli.mjs set KEY STATUS | feedback (JSON array on stdin) | list | assess KEY confirmed|unconfirmed [PREREQUISITE ...]');
 }catch(e){console.error(e.message);process.exitCode=1}
