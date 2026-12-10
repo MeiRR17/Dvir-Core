@@ -12,7 +12,7 @@
   "counts": {
     "implementation": 80,
     "acceptance": 7,
-    "completed_fixture_scope": 3,
+    "completed_fixture_scope": 4,
     "live_accepted": 0
   },
   "tasks": {
@@ -102,9 +102,37 @@
         "No production registry migration or UI change.",
         "Local evidence directory and manifest verified for this bootstrap receipt; general screenshot ingest and native Results UI pending."
       ]
+    },
+    "A04": {
+      "status": "completed_fixture_scope",
+      "evidence_class": "synthetic tests on real Apple Silicon macOS 15.7.7",
+      "implementation": {
+        "registry_commit": "e94340db37644839f65d638fde9313a7ccaade1f",
+        "registry_blob": "5fb255ca0cd699a6df78086e70ed693d5bb265dc",
+        "broker_commit": "6947ff43c6ed330e18bcf56e570904326681cbbc",
+        "broker_blob": "6aed23c61ce78f7f9012e0f8c818a77ed3e047e3",
+        "router_blob": "61050bb4d62ab4d592157f6e2542ea0026d76898"
+      },
+      "tests": {
+        "receipt_path": "maintenance/workspaces-planning/evidence/A04_MAC_FIXTURE_TESTS.txt",
+        "receipt_commit": "eff66c2c1ba24ed3102ec209d8205825e81fb22e",
+        "test_commit": "b406e838c0132e7f41aca8f9d26f64548e9a4d2d",
+        "passed": 49,
+        "failed": 0,
+        "new_tests": 12,
+        "registry_plan_regression_tests": 28,
+        "router_regression_tests": 9,
+        "exit_code": 0
+      },
+      "limitations": [
+        "Grant issuance requires authenticated owner-side provenance; device enrollment and gateway evidence must be supplied by trusted adapters, not model input.",
+        "Scope and argument digest checks do not verify actual checkout HEAD/branch, typed action payload semantics, device liveness or runtime billing at the eventual dispatch boundary.",
+        "No dispatched execution, production database migration, live planner fallback or provider call. A05/A06 must implement transactional claims and fenced effect intents; recheck trusted observations and gateway admission at action boundary. Do not consume separately from effect intent in commissioned broker.",
+        "Existing 95% safety hold unchanged; no paid usage or main merge. No new graphical feature or screenshot; private local test artifacts verified."
+      ]
     }
   },
-  "next_advisory": "A04",
+  "next_advisory": "A05",
   "pending": [
     "Approve and activate immutable manifest when broker exists",
     "Commission registered skills in ChatGPT",
