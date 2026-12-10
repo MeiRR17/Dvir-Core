@@ -112,5 +112,13 @@ def productivity_resources()->dict:
 def productivity_tool_status(rank:StrictInt)->dict:
     """Read fixed candidate verification status for rank 1–50."""
     return productivity.dispatch("productivity_tool_status",{"rank":rank})
+@mcp.tool()
+def context_prepare(project:str,goal:str,files:dict[str,str])->dict:
+    """Prepare selected project text locally; no external model calls."""
+    return w.context_prepare(project,goal,files)
+@mcp.tool()
+def workflow_private_plan(grant_id:str,digest:str,owner_approval:str,effort:str="xhigh")->dict:
+    """Send exact approved context only after actual explicit owner consent."""
+    return w.workflow_private_plan(grant_id,digest,owner_approval,effort)
 if __name__=="__main__":
     mcp.run(transport="stdio")
