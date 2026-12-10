@@ -129,7 +129,7 @@ class RecoveryTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):registry.migrate(d)
             self.assertEqual(d.execute("PRAGMA user_version").fetchone()[0],5)
             self.assertNotIn("action",[r[1] for r in d.execute("PRAGMA table_info(scheduler_intents)")])
-            self.assertEqual(registry.migrate(d),6)
+            self.assertEqual(registry.migrate(d),registry.SCHEMA_VERSION)
         finally:d.close()
     def test_real_local_push_crash_before_receipt(self):
         # All Git operations are restricted to fresh temporary local repositories.
