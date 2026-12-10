@@ -1,0 +1,29 @@
+---
+name: dvir-project-executor
+description: Execute one bounded next task from a verified project and approved plan, triggered by Continue, תמשיך, or a specific in-scope task request. Persist evidence and resume without replanning.
+---
+
+# Dvir Project Executor — proposed execution skill
+
+Status: design draft; not installed. ChatGPT is the controller through authorized MCP/connector actions, not an unattended process merely because a chat is open.
+
+## Trigger and inputs
+Use for routine Continue / תמשיך / Continue development, or an explicit implementation request within an existing approved plan. Resolve the exact project using a confirmed conversation binding or verified project/branch context. If the request materially changes scope, route only that change through dvir-project-foundry and preserve the approved revision.
+
+## One execution cycle
+1. Inspect the authoritative ledger and designated GitHub plan/revision, task state, current branch and relevant receipts. If a required adapter is not commissioned, report the exact limitation; never claim an atomic claim or heartbeat that was not obtained.
+2. Reconcile unresolved effects before new claims. Validate revision digest, dependency completion, pause state, checkout identity, capability, device capacity and authorization. No title-only project routing. Reject stale, conflicting or unknown identities.
+3. Atomically claim one eligible task when the broker exists, deduplicate controller request, create run and effect intent, fence superseded workers. Until commissioned, use explicit bounded manual controller execution only, with no claim of multi-agent transactional safety. Avoid concurrent writes to a shared checkout.
+4. Inspect relevant source and execute the actual patch/test or research task through authorized tools. No broad shell/network/account permissions inferred from a plan. Use Astra/Claude only when significant reasoning/review is required and admitted; routine work uses ChatGPT.
+5. Run the task's declared acceptance checks. Record observed evidence (test command, exit code, inspected source, artifact reference/digest, commit SHA as applicable). Distinguish synthetic, compiled and live checks. Failure remains failed/blocked/review required; never mark done from intention or process exit alone.
+6. Commit/push permitted changes to the designated development branch, verify remote result, and reconcile uncertain external effects by exact identity. No merge to main without separate owner authorization. Never replay an ambiguous effect blindly.
+7. Persist task disposition, next eligible task, blockers and receipts before the end of the turn. Report concise actual results, evidence and next step. Workspaces projects the ledger; unavailable integrations remain visibly disconnected/unknown.
+
+## Handling explicit requests
+- In-scope requested task: validate dependencies and grants; execute if eligible, otherwise explain exact blocker and choose only independent eligible work if permitted.
+- New scope: Foundry plans and reviews a successor revision. Continue on the existing approved revision only when compatible.
+- Repeated or concurrent Continue: deduplicate where supported; observe an active claim, do not start duplicate work.
+- Pause/stop: stop new claims and reconcile in-flight effects. No unsolicited launch, paid fallback or unverified autonomous execution.
+
+## Completion gate
+Verified task evidence and durable state, not a generic status claim. A subsequent Continue resumes from the recorded state, not chat memory. Preserve private bindings and receipts locally; publish only permitted nonprivate project records. Do not ask for a URL already resolved by the registry.
