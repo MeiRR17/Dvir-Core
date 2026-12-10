@@ -110,49 +110,51 @@ def revoke(db,grant,*,now):
         return changed
 
 def authorize_once(db,grant,scope,args,*,now,enrolled_devices,gateway_evidence=None,router_select=None):
-    """Consume a matching grant, with no dispatch.
+    """Standalone fixture admission only; production must use atomic scheduler intent."""
+    _ready(db)
+    with registry.transaction(db):
+        return _authorize_in_transaction(db,grant,scope,args,now=now,enrolled_devices=enrolled_devices,
+                                         gateway_evidence=gateway_evidence,router_select=router_select)
 
-    enrolled_devices and gateway_evidence are trusted controller observations,
-    not caller/model assertions. Gateway runtime must re-admit immediately
-    before a real consultation; scheduler and fenced effect intent remain A05/A06.
-    """
-    _uuid(grant);_time(now);_ready(db)
+def _authorize_in_transaction(db,grant,scope,args,*,now,enrolled_devices,gateway_evidence=None,router_select=None):
+    """Internal trusted caller: grant and prepared intent commit or roll back together."""
+    if not db.in_transaction:raise RuntimeError("scheduler write transaction required")
+    _uuid(grant);_time(now)
     try:
         sd=scope.digest()
         arg_match=arguments_digest(args)==scope.args_digest
     except (ValueError,TypeError,OverflowError):
         sd=None;arg_match=False
-    with registry.transaction(db):
-        reason=None
-        if not sd or not arg_match:reason="INVALID_SCOPE_OR_ARGUMENTS"
+    reason=None
+    if not sd or not arg_match:reason="INVALID_SCOPE_OR_ARGUMENTS"
+    else:
+        row=db.execute("SELECT project_id,plan_digest,scope_digest,issued,expires,state FROM effect_grants WHERE grant_id=?",(grant,)).fetchone()
+        if not row:reason="UNKNOWN_GRANT"
+        elif row[5]!="active":reason="GRANT_INACTIVE"
+        elif not row[3]<=now<row[4]:reason="GRANT_EXPIRED_OR_NOT_YET_VALID"
+        elif row[:3]!=(scope.project_id,scope.plan_digest,sd):reason="SCOPE_MISMATCH"
+        elif scope.device_id not in enrolled_devices:reason="DEVICE_NOT_ENROLLED"
+        else:reason=_target_reason(db,scope)
+    if reason is None and scope.action=="planner.consult":
+        # Delegate quota/overage routing to the existing High-only router.
+        # No paid fallback, unknown evidence or timeout-based substitution.
+        if not callable(router_select) or not isinstance(gateway_evidence,dict):
+            reason="GATEWAY_EVIDENCE_UNAVAILABLE"
         else:
-            row=db.execute("SELECT project_id,plan_digest,scope_digest,issued,expires,state FROM effect_grants WHERE grant_id=?",(grant,)).fetchone()
-            if not row:reason="UNKNOWN_GRANT"
-            elif row[5]!="active":reason="GRANT_INACTIVE"
-            elif not row[3]<=now<row[4]:reason="GRANT_EXPIRED_OR_NOT_YET_VALID"
-            elif row[:3]!=(scope.project_id,scope.plan_digest,sd):reason="SCOPE_MISMATCH"
-            elif scope.device_id not in enrolled_devices:reason="DEVICE_NOT_ENROLLED"
-            else:reason=_target_reason(db,scope)
-        if reason is None and scope.action=="planner.consult":
-            # Delegate quota/overage routing to the existing High-only router.
-            # No paid fallback, unknown evidence or timeout-based substitution.
-            if not callable(router_select) or not isinstance(gateway_evidence,dict):
-                reason="GATEWAY_EVIDENCE_UNAVAILABLE"
-            else:
-                try:
-                    route=router_select(gateway_evidence.get("quota"),
-                          codex_billing=gateway_evidence.get("codex_billing"),
-                          claude_billing=gateway_evidence.get("claude_billing"),now=now)
-                    if (route.get("status")!="selected" or route.get("provider")!=scope.provider
-                        or route.get("model")!=scope.model or route.get("effort")!="high"
-                        or route.get("admission_required") is not True):
-                        reason="GATEWAY_ROUTE_DENIED"
-                except Exception:
+            try:
+                route=router_select(gateway_evidence.get("quota"),
+                      codex_billing=gateway_evidence.get("codex_billing"),
+                      claude_billing=gateway_evidence.get("claude_billing"),now=now)
+                if (route.get("status")!="selected" or route.get("provider")!=scope.provider
+                    or route.get("model")!=scope.model or route.get("effort")!="high"
+                    or route.get("admission_required") is not True):
                     reason="GATEWAY_ROUTE_DENIED"
-        if reason:
-            _event(db,grant,"deny",reason,now)
-            return {"authorized":False,"reason":reason,"execution_dispatched":False}
-        updated=db.execute("UPDATE effect_grants SET state='consumed' WHERE grant_id=? AND state='active'",(grant,)).rowcount
-        if updated!=1:raise RuntimeError("grant transaction invariant")
-        _event(db,grant,"allow","EXACT_SCOPE_CONSUMED",now)
-        return {"authorized":True,"reason":"EXACT_SCOPE_CONSUMED","execution_dispatched":False}
+            except Exception:
+                reason="GATEWAY_ROUTE_DENIED"
+    if reason:
+        _event(db,grant,"deny",reason,now)
+        return {"authorized":False,"reason":reason,"execution_dispatched":False}
+    updated=db.execute("UPDATE effect_grants SET state='consumed' WHERE grant_id=? AND state='active'",(grant,)).rowcount
+    if updated!=1:raise RuntimeError("grant transaction invariant")
+    _event(db,grant,"allow","EXACT_SCOPE_CONSUMED",now)
+    return {"authorized":True,"reason":"EXACT_SCOPE_CONSUMED","execution_dispatched":False}
