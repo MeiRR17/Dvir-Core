@@ -12,7 +12,7 @@
   "counts": {
     "implementation": 80,
     "acceptance": 7,
-    "completed_fixture_scope": 4,
+    "completed_fixture_scope": 5,
     "live_accepted": 0
   },
   "tasks": {
@@ -130,9 +130,39 @@
         "No dispatched execution, production database migration, live planner fallback or provider call. A05/A06 must implement transactional claims and fenced effect intents; recheck trusted observations and gateway admission at action boundary. Do not consume separately from effect intent in commissioned broker.",
         "Existing 95% safety hold unchanged; no paid usage or main merge. No new graphical feature or screenshot; private local test artifacts verified."
       ]
+    },
+    "A05": {
+      "status": "completed_fixture_scope",
+      "evidence_class": "synthetic tests on real Apple Silicon macOS 15.7.7",
+      "implementation": {
+        "registry_commit": "ee2731450791f7bf23aa7c5a360487c9f58e89d4",
+        "registry_blob": "3d645c5cf547a603fd16ce5efb34c5dfd0a2936e",
+        "broker_commit": "a3a7d9d4402866abf159256a703294a63297b413",
+        "broker_blob": "60b05a5429f356c9f912fa26a8236d4fe847e4c2",
+        "plans_commit": "7d81089ec309e996b6563383afa3a77306884d26",
+        "plans_blob": "00046a952ce7d8ccc18dadef363ae4629668045f",
+        "scheduler_commit": "19aa26c8ab8d5a3d796ac5df374fbe71e6c4c9bd",
+        "scheduler_blob": "bb3f9cd1b5b12cd06213422faaaf56229491f4df"
+      },
+      "tests": {
+        "receipt_path": "maintenance/workspaces-planning/evidence/A05_MAC_FIXTURE_TESTS.txt",
+        "receipt_commit": "295cbaf460eb27292722e8ba33048bde303312d6",
+        "test_commit": "aec9510b47482da864545c4a10f9d1d43bf68532",
+        "passed": 61,
+        "failed": 0,
+        "new_tests": 12,
+        "regression_tests": 49,
+        "exit_code": 0
+      },
+      "limitations": [
+        "Prepared intent only; no external action dispatched. Trusted caller supplies conversation identity, exact scope, fresh device and gateway evidence, and one-shot grant; no authenticated live adapter or stable ChatGPT transport request ID commissioned.",
+        "Replay tested with exact same request envelope; busy/blocked request recorded and requires a fresh owner request. One run per task revision; no retry or multi-effect workflow until reconciliation contract implemented.",
+        "Completion method accepts trusted synthetic evidence digest, not independently verified destination evidence. A06 must implement verified receipts, lease renewal, fenced action boundary, crash recovery, and durable effect arguments/expected destination state; no auto takeover on expiry.",
+        "No production migration or new UI. Local fixture receipt and manifest verified; no visual artifact for backend-only task."
+      ]
     }
   },
-  "next_advisory": "A05",
+  "next_advisory": "A06",
   "pending": [
     "Approve and activate immutable manifest when broker exists",
     "Commission registered skills in ChatGPT",
