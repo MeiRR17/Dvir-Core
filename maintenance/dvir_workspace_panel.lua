@@ -42,7 +42,7 @@ end
 local function push(message)
     if not M.view then return end
     local data=hs.json.encode({state=M.state(),message=message or ""})
-    M.view:evaluateJavaScript("window.render(JSON.parse("..hs.json.encode(data).."))")
+    M.view:evaluateJavaScript("window.render("..data..")")
 end
 function M.perform(body)
     if type(body)~="table" then return "Invalid request" end
@@ -94,7 +94,7 @@ local HTML=[==[<!doctype html><html><head><meta charset="utf-8"><meta name="view
 <div id="status" class="status" role="status"></div><div class="metrics" id="metrics"></div><div id="cards" class="cards"></div>
 <div class="footer">Project links and layouts are stored on this Mac. Opening a project does not create or send a chat. AutoPilot integration requires separate verification.</div>
 <script>
-const send=(action,row={},value)=>webkit.messageHandlers.workspace.postMessage({action,display:row.display,id:row.id,value});
+const send=(action,row={},value)=>{const msg={action};if(row.id!==undefined){msg.display=row.display;msg.id=row.id}if(value!==undefined)msg.value=value;webkit.messageHandlers.workspace.postMessage(msg)};
 const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
 const button=(text,fn,primary=false,disabled=false)=>{const b=el('button',primary?'primary':'',text);b.disabled=disabled;b.onclick=fn;return b};
 document.getElementById('refresh').onclick=()=>send('refresh');
@@ -115,7 +115,7 @@ window.render=({state,message})=>{
 send('refresh');
 </script></body></html>]==]
 function M.show()
-    if M.view then M.view:show():bringToFront(true);push();return end
+    if M.view then M.view:show():bringToFront(false);push();return end
     M.controller=hs.webview.usercontent.new("workspace"):setCallback(function(message)
         local body=message.body or message
         local ok,result=pcall(M.perform,body)
@@ -124,15 +124,16 @@ function M.show()
     local f=hs.screen.mainScreen():frame()
     local w=math.min(1080,f.w-48);local h=math.min(780,f.h-48)
     M.view=hs.webview.new({x=f.x+(f.w-w)/2,y=f.y+(f.h-h)/2,w=w,h=h},{privateBrowsing=true},M.controller)
-    M.view:windowStyle({"titled","closable","resizable","miniaturizable"}):windowTitle("Dvir Workspaces"):allowTextEntry(true):allowNewWindows(false)
+    M.view:windowStyle({"titled","closable","resizable","miniaturizable"}):windowTitle("Dvir Workspaces"):allowTextEntry(true):allowNewWindows(false):deleteOnClose(false)
     M.view:policyCallback(function(action,_,details)
         if action=="navigationAction" then
             local u=details.request and (details.request.URL or details.request.url)
-            return u==nil or u=="about:blank"
+            if type(u)=="table" then u=u.url end
+            return u=="about:blank"
         end
         return action=="navigationResponse"
     end)
-    M.view:html(HTML):show():bringToFront(true)
+    M.view:html(HTML):show():bringToFront(false)
 end
 function M.start()
     if not M.menu then
