@@ -24,3 +24,19 @@ jobs:
         run: |
           python3 -B -m unittest -v test_evidence test_evidence_artifacts test_evidence_store test_dashboard_evidence test_evidence_screenshots test_evidence_gallery
           python3 -B -c 'import pathlib; [compile(p.read_bytes(),str(p),"exec") for p in pathlib.Path(".").glob("*.py")]'
+  browser:
+    name: Evidence browser integration (synthetic only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install isolated browser test dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/evidence-browser"
+          "$RUNNER_TEMP/evidence-browser/bin/python" -m pip install playwright==1.55.0
+          "$RUNNER_TEMP/evidence-browser/bin/python" -m playwright install --with-deps chromium
+      - name: Chromium capture and gallery regression
+        working-directory: gateway
+        run: '"$RUNNER_TEMP/evidence-browser/bin/python" -B -m unittest -v test_dashboard_browser'
