@@ -12,7 +12,7 @@
   "counts": {
     "implementation": 80,
     "acceptance": 7,
-    "completed_fixture_scope": 7,
+    "completed_fixture_scope": 8,
     "live_accepted": 0
   },
   "tasks": {
@@ -218,9 +218,38 @@
         "Navigation receipt is not execution permission or agent heartbeat. Manual bind requires already confirmed project folder and owner-side evidence; no live binding performed.",
         "No production migration, UI change, native messaging registration, extension overwrite, or external dispatch. Local fixture evidence manifest verified; no new screenshot."
       ]
+    },
+    "A08": {
+      "status": "completed_fixture_scope",
+      "evidence_class": "isolated tests on target Apple Silicon macOS 15.7.7 plus actual read-only inspection of existing local evidence files",
+      "implementation": {
+        "registry_commit": "482cd975fa6f65ba2ba1f1479ff9f201fa44611c",
+        "registry_blob": "dfc9515576cc829756bb0a593664633b121e5756",
+        "results_commit": "ab805278459367572647abda91bf19ff055d9131",
+        "results_blob": "8a2be65daa15d19ac6e11dc623c233a37d9b7524"
+      },
+      "tests": {
+        "receipt_path": "maintenance/workspaces-planning/evidence/A08_MAC_FIXTURE_TESTS.txt",
+        "receipt_commit": "fa6bd855e61f118a3492858f3f0ee32184ae5c50",
+        "test_commit": "9dab035510dd200f1c810e9f130dbcbb9f80dd30",
+        "passed": 97,
+        "failed": 0,
+        "new_tests": 12,
+        "regression_tests": 85,
+        "exit_code": 0,
+        "actual_prior_runs_verified": 5,
+        "actual_prior_files_verified": 10,
+        "current_receipt_verified": true
+      },
+      "limitations": [
+        "New completion gate is for project.test with v2 manifest and trusted adapter attestation; existing fixture-only scheduler completion and push reconciliation remain separate paths, not a commissioned production evidence gate.",
+        "File integrity is not independent verification of test semantics; authenticated provenance, artifact ingest, preview decoding and production dispatch integration remain required. Private local directory trust and concurrent file mutation risks require qualification.",
+        "Actual existing bootstrap receipts are v1 manifests, integrity verified only; not production test completion evidence. Projection reopened fixture database, not native application.",
+        "No native UI, live screenshot, production migration or external dispatch. Read-only actual library verification performed and new private receipt saved."
+      ]
     }
   },
-  "next_advisory": "A08",
+  "next_advisory": "B01",
   "pending": [
     "Approve and activate immutable manifest when broker exists",
     "Commission registered skills in ChatGPT",
@@ -244,6 +273,10 @@
     "policy_path": "maintenance/workspaces-planning/ARTIFACT_LIBRARY.md",
     "local_bootstrap_receipt_verified": true,
     "ui_commissioned": false,
-    "screenshot_ingest_commissioned": false
-  }
+    "screenshot_ingest_commissioned": false,
+    "index_fixture_qualified": true,
+    "actual_prior_runs_verified": 5,
+    "actual_prior_files_verified": 10
+  },
+  "advisory_note": "A09 depends on B03 and B05; begin source audit work before A09. Inspect immutable graph eligibility rather than assuming numeric order."
 }
