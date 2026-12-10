@@ -9,7 +9,8 @@ local autos = hs.settings.get(autoKey) or {}
 local previous, last = {}, {}
 local census, stable = {}, {}
 local autoDisplays = {}
-local menu, pending, watcher, screenWatcher, filter, menuHotkey
+local menu, pending, watcher, screenWatcher, filter, menuHotkey, switchHotkey
+local profiles=require("dvir_workspace_profiles")
 local released, enabled = false, false
 local lastResult = "not run"
 local function inMissionControl()
@@ -122,6 +123,11 @@ function M.arrange(screen,id,force)
     last[k]=signature
     return "arranged "..#ws.." windows on "..(names[tostring(id)] or tostring(id))
 end
+function M.preserve(screen,id)
+    local k=screen:getUUID()..":"..tostring(id)
+    local signature=sig(members(screen,id))..":"..tostring(screen:frame())
+    last[k]=signature;stable[k]=signature
+end
 local function autoFor(screen,id)
     local setting=autos[tostring(id)]
     if type(setting)=="boolean" then return setting end
@@ -159,7 +165,7 @@ schedule=function()
 end
 function M.status()
     return {running=watcher~=nil,accessibility=hs.accessibilityState(),legacyReleased=released,
-            autoTile=enabled,names=names,autoDesktops=autos,autoDisplays=autoDisplays,lastResult=lastResult,census=census,menu=menu~=nil,menuFrame=menu and tostring(menu:frame()),menuHotkey=menuHotkey~=nil}
+            autoTile=enabled,names=names,autoDesktops=autos,autoDisplays=autoDisplays,lastResult=lastResult,census=census,profiles=profiles.status(),switchHotkey=switchHotkey~=nil,menu=menu~=nil,menuFrame=menu and tostring(menu:frame()),menuHotkey=menuHotkey~=nil}
 end
 function M.stop()
     if pending then pending:stop();pending=nil end
@@ -167,6 +173,7 @@ function M.stop()
     if screenWatcher then screenWatcher:stop();screenWatcher=nil end
     if filter then filter:unsubscribeAll();filter=nil end
     if menuHotkey then menuHotkey:delete();menuHotkey=nil end
+    if switchHotkey then switchHotkey:delete();switchHotkey=nil end
     if menu then menu:delete();menu=nil end
     last={};previous={};stable={};enabled=false
 end
@@ -192,6 +199,9 @@ function M.start(opts)
                 end
             end},
             {title="Accessibility: "..(hs.accessibilityState() and "granted" or "required"),disabled=true},
+            {title="Find project / desktop...",fn=function() hs.timer.doAfter(0.15,profiles.choose) end},
+            {title="Save current window layout",disabled=not permitted(),fn=function() hs.alert.show(profiles.save(M,s,id)) end},
+            {title="Restore saved window layout",disabled=not permitted(),fn=function() hs.alert.show(profiles.restore(M,s,id)) end},
             {title="Arrange this desktop now",disabled=not permitted(),fn=function() lastResult=M.arrange(s,id,true);hs.alert.show(lastResult) end},
             {title="Auto-arrange this desktop",checked=enabled and autoFor(s,id),disabled=not permitted(),fn=function()
                 if permitted() and active(s,id) then
@@ -221,6 +231,9 @@ function M.start(opts)
     local mods={"ctrl","cmd","alt","shift"}
     if menu and opts.menuHotkey==true and hs.hotkey.assignable(mods,2) then
         menuHotkey=hs.hotkey.bind(mods,2,function() menu:popupMenu(hs.mouse.absolutePosition()) end)
+    end
+    if opts.menuHotkey==true and hs.hotkey.assignable(mods,35) then
+        switchHotkey=hs.hotkey.bind(mods,35,profiles.choose)
     end
     watcher=spaces.watcher.new(schedule):start()
     screenWatcher=hs.screen.watcher.new(function()
