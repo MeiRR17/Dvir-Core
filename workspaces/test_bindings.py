@@ -87,6 +87,6 @@ class BindingTests(unittest.TestCase):
             self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name='confirmed_bindings'").fetchone())
             registry.migrate(db)
             self.assertEqual(registry.import_catalog(db,"fixture",[{"source_key":"old","display_name":"Old"}]),{"old":self.a})
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],2)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],registry.SCHEMA_VERSION)
 
 if __name__=="__main__":unittest.main()
