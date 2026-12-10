@@ -1,0 +1,48 @@
+A03 — actual isolated fixture tests on target Mac; no production migration, activation, or live grant dispatch.
+Command: python -B -m unittest -v test_registry test_bindings test_plans; verified projected backlog import as draft only.
+Exit code: 0
+Private local evidence location and manifest omitted.
+
+registry.py 9ff7ddd8f9dfc9cf55ca68228e5a8e6be6bb671b
+bindings.py c55af9c5c34aa1319d750591f56fb673d00c7554
+plans.py 3ab048d7443abfa1ef2a0e5470bf49dc425f3714
+test_registry.py c790925f927fb7a0fdf0cff29cf6c45525f1cfe7
+test_bindings.py 0366f2adf76e3144fa459c8c7a44411fda345b73
+test_plans.py d11c19c0c97a68f1b442983054664d89ab191f5c
+BACKLOG_V1.json 625c1aad2d40346c0102bca44592c9c1a7eec568
+test_import_failure_rolls_back (test_registry.RegistryTests.test_import_failure_rolls_back) ... ok
+test_invalid_batch_no_partial_import (test_registry.RegistryTests.test_invalid_batch_no_partial_import) ... ok
+test_local_name_preserved (test_registry.RegistryTests.test_local_name_preserved) ... ok
+test_migration_rollback (test_registry.RegistryTests.test_migration_rollback) ... ok
+test_namespaces_are_not_bindings (test_registry.RegistryTests.test_namespaces_are_not_bindings) ... ok
+test_process_death_during_migration (test_registry.RegistryTests.test_process_death_during_migration) ... ok
+test_reopen_and_idempotent_migration (test_registry.RegistryTests.test_reopen_and_idempotent_migration) ... ok
+test_repeat_import_preserves_identity (test_registry.RegistryTests.test_repeat_import_preserves_identity) ... ok
+test_unknown_schema_preserved (test_registry.RegistryTests.test_unknown_schema_preserved) ... ok
+test_concurrent_conflict_only_one_winner (test_bindings.BindingTests.test_concurrent_conflict_only_one_winner) ... ok
+test_duplicate_confirmation_is_idempotent (test_bindings.BindingTests.test_duplicate_confirmation_is_idempotent) ... ok
+test_invalid_confirmation_denied (test_bindings.BindingTests.test_invalid_confirmation_denied) ... ok
+test_rename_preserves_binding_and_history (test_bindings.BindingTests.test_rename_preserves_binding_and_history) ... ok
+test_repo_conflict_preserves_original (test_bindings.BindingTests.test_repo_conflict_preserves_original) ... ok
+test_same_title_conversations_resolve_exactly (test_bindings.BindingTests.test_same_title_conversations_resolve_exactly) ... ok
+test_scope_must_match (test_bindings.BindingTests.test_scope_must_match) ... ok
+test_two_worktrees_remain_distinct_records (test_bindings.BindingTests.test_two_worktrees_remain_distinct_records) ... ok
+test_v1_upgrade_preserves_ids_and_rolls_back (test_bindings.BindingTests.test_v1_upgrade_preserves_ids_and_rolls_back) ... ok
+test_approval_and_revision_immutable (test_plans.PlanTests.test_approval_and_revision_immutable) ... ok
+test_canonical_draft_idempotent (test_plans.PlanTests.test_canonical_draft_idempotent) ... ok
+test_changed_acceptance_needs_new_approval (test_plans.PlanTests.test_changed_acceptance_needs_new_approval) ... ok
+test_cycle_missing_and_duplicate_rejected (test_plans.PlanTests.test_cycle_missing_and_duplicate_rejected) ... ok
+test_draft_cannot_activate_without_approval (test_plans.PlanTests.test_draft_cannot_activate_without_approval) ... ok
+test_other_project_cannot_approve_or_use_revision (test_plans.PlanTests.test_other_project_cannot_approve_or_use_revision) ... ok
+test_race_only_one_successor (test_plans.PlanTests.test_race_only_one_successor) ... ok
+test_reopen_exact_snapshot (test_plans.PlanTests.test_reopen_exact_snapshot) ... ok
+test_stale_successor_blocked (test_plans.PlanTests.test_stale_successor_blocked) ... ok
+test_v2_migration_rollback_and_preservation (test_plans.PlanTests.test_v2_migration_rollback_and_preservation) ... ok
+
+----------------------------------------------------------------------
+Ran 28 tests in 0.094s
+
+OK
+BACKLOG_PROJECTION_IMPORTED 87 DRAFT_ONLY True SCHEMA 3
+RUNTIME Darwin arm64 15.7.7 SQLite 3.54.1
+A03_FIXTURE_ACCEPTANCE_VERIFIED
