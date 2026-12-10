@@ -95,6 +95,14 @@ def agent_usage(provider):
 def billing(provider):
     try:
         d=json.loads((ROOT/"billing-attestation.json").read_text())
+        # Provider-specific official UI observations are independent of older owner attestations.
+        observed=(d.get("official_observations") or {}).get(provider)
+        if isinstance(observed,dict):
+            if (observed.get("source")!="official_usage_page" or observed.get("credits_disabled") is not True
+                    or observed.get("auto_reload_disabled") is not True or observed.get("balance_zero") is not True):
+                return False
+            age=time.time()-observed["observed_at"]
+            return d.get("owner_confirmed") is True and d.get(provider) is True and 0<=age<86400
         return d.get("owner_confirmed") is True and d.get(provider) is True and 0<=time.time()-d["recorded_at"]<86400
     except (OSError,ValueError,KeyError,TypeError):return False
 
@@ -230,7 +238,7 @@ def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=No
         prev=agent_status(resume_task) if resume_task else None
         if prev and (prev.get("provider")!=provider or prev.get("scope")!=scope or prev.get("status") not in ("completed","completed_model_unverified") or not prev.get("session_id")):raise ValueError("invalid resume source")
         task_id=str(uuid.UUID(_task_id)) if _task_id else str(uuid.uuid4()); cwd=ROOT/"work"/(prev["work_id"] if prev else task_id);cwd.mkdir(mode=0o700,exist_ok=True)
-        d={"task_id":task_id,"provider":provider,"requested_model":MODEL[provider],"effort":effort,"reason":reason,"scope":scope,"work_id":cwd.name,"status":"running","execution_kind":"queued_worker" if _task_id else "synchronous","started_at":time.time(),"quota_source":u.get("source"),"billing_evidence":"owner-confirmed disabled usage credits; expires after 24 hours"}
+        d={"task_id":task_id,"provider":provider,"requested_model":MODEL[provider],"effort":effort,"reason":reason,"scope":scope,"work_id":cwd.name,"status":"running","execution_kind":"queued_worker" if _task_id else "synchronous","started_at":time.time(),"quota_source":u.get("source"),"billing_evidence":"provider-specific official UI observation when present; otherwise owner-confirmed disabled usage credits; expires after 24 hours"}
         if cancellation_requested(task_id):return {"status":"cancelled"}
         save(d)
         if provider=="claude":
