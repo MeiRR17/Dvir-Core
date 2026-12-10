@@ -15,17 +15,9 @@ Audit date: 2026-12-11. Basis: immutable Astra module B candidate matrix. GitHub
 ## Holds — candidate identity or revision unresolved
 | Lead | Search evidence / blocker |
 |---|---|
-| SpaceNamer | AlexanderCollins/spacenamer; ZipLyne-Agency/SpaceNamer; sarahrashed/SpaceNamer |
-| DeskJig | HumidResearch/deskjig |
-| SpacePigeon | louivers/spacepigeon; cpiprint/spacepigeon; TuckerMargulies/spacepigeon |
 | Spacewalker | code-lukas/Spacewalker; zodoczi/Spacewalker-LNA |
-| Spaceman | anomalyco/spaceman; Jaysce/Spaceman; eliaperantoni/spaceman |
-| Rename Spaces | dado3212/spaces-renamer; Quelaan1/spaces-renamer; egwoo/rename-spaces |
-| Restore Spaces | tplobo/restore-spaces; LissaKai/RestoredSpacesLog |
-| SpaceKeeper | shuistyle/SpaceKeeper; MaheshChandraTeja/SpaceKeeper; Thoshimas/Spacekeeper |
 | EDN | edn-format/edn; go-edn/edn; yuhuan-wu/EDN |
 | Rooms | saragordic/rooms; Aerolab/rooms; thenrich/rooms |
-| Open Contexts | zshnb/open-contexts; other unrelated results |
 | Bunch | ttscoff/bunch master ref returned 422; branch unresolved |
 | yabai | koekeishiya/yabai master commit fetch failed |
 | AgentMux | agentmuxai/agentmux; markuswondrak/AgentMux; controlLogix/agentmux |
@@ -41,3 +33,19 @@ Audit date: 2026-12-11. Basis: immutable Astra module B candidate matrix. GitHub
 | Circa | NetManAIOps/CIRCA; andyfischer/circa; claytonjn/hass-circadian_lighting |
 
 All holds require purpose verification against upstream documentation, then commit and release/maintenance evidence. No similarly named project is substituted. Pinned README claims are documentation evidence, not inspected implementation or compatibility results. Next: resolve display-related candidates first for B03/B05; verify release metadata for pinned entries. No B01 completion claim.
+
+## Display and recovery follow-up — 2026-12-11
+Pinned README blobs matched the initial discovery reads. Commit dates are connector metadata, not release dates. These are documentation claims, not runtime verification.
+
+| Lead | Pinned upstream README | Commit date | Blob | Decision input |
+|---|---|---|---|---|
+| SpaceNamer | [AlexanderCollins/spacenamer](https://github.com/AlexanderCollins/spacenamer/blob/c15da1daa11a6f08922c681becbb4880f2c73630/README.md) | 2026-11-03 | `b1d63a20e473aa8c78551ca69612cbacb7d7b5f8` | macOS 13+, names tied to Space, Mission Control overlay behavior, SIP on claimed |
+| DeskJig | [HumidResearch/deskjig](https://github.com/HumidResearch/deskjig/blob/2223a38527568faaf237962c102ef86cd115ffc5/README.md) | 2026-11-16 | `9fd40f61e6ce6255bd8706a6f28f25f6a7d0b6df` | Per-monitor layout, missing displays unassigned, restore raises/unminimizes windows |
+| SpacePigeon | [louivers/spacepigeon](https://github.com/louivers/spacepigeon/blob/b6175efc29938a36279c4da47fe40a150c749dce/README.md) | 2026-10-28 | `4e6b9c6e7a904285bfd2a2c5d164028ae7a2514e` | Hammerspoon-based; moving already open apps instead of reopening requires macOS 26.4+ |
+| Spaceman | [Jaysce/Spaceman](https://github.com/Jaysce/Spaceman/blob/a7d74a2947e9e72008cd5547a0fadd85efd4d924/README.md) | 2026-02-06 | `ca34ae1a8823b32a08a8e0712c39abec8107b57c` | macOS 15+, multiple displays, names up to three characters |
+| Rename Spaces | [dado3212/spaces-renamer](https://github.com/dado3212/spaces-renamer/blob/db9761ff0c9debf93c0556fdb8ac27f5c2421803/README.md) | 2026-11-12 | `5a6d883534583293c6ad52cf66314bd6fd6b3a27` | Plugin loaded into Mission Control drawing process; reject injection mechanism |
+| Restore Spaces | [tplobo/restore-spaces](https://github.com/tplobo/restore-spaces/blob/24cfdb94126587dbb1aaac7ada944543e6164736/README.md) | 2026-11-27 | `718d00d0e8b517eaf5d0e0dab699c79c69a5ee61` | Hammerspoon 1.1.1+, cycles every Space to save state; intrusive baseline risk |
+| SpaceKeeper | [shuistyle/SpaceKeeper](https://github.com/shuistyle/SpaceKeeper/blob/7428947624e992946557069d5c31acb7d6d28af1/README.md) | 2026-11-07 | `ef64cf5a0f0c357810ee772eeb28def811edfc4d` | Double-click rename, UUID persistence claimed; macOS 26+ excludes target 15 |
+| Open Contexts | [zshnb/open-contexts](https://github.com/zshnb/open-contexts/blob/d5d5b594607d396edab9e9e47a81e46dff19a809/README.md) | 2026-11-21 | `54b725bd93062733374d60016d2300283d8cee9f` | Persistent window groups and sidebar; window switcher not native Space identity |
+
+Spacewalker: code-lukas/Spacewalker README identifies an ML annotation framework, not a macOS desktop manager; exclude that candidate only. Intended lead remains unresolved. yabai connector fetch still failed. No release or license verification yet. No adoption authorized.
