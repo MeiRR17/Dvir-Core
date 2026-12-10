@@ -8,7 +8,7 @@ from contextlib import contextmanager
 import sqlite3
 import uuid
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 @contextmanager
 def transaction(db):
@@ -110,8 +110,47 @@ def _create_v4(db):
         recorded_at REAL NOT NULL
     )""")
 
+def _create_v5(db):
+    db.execute("""CREATE TABLE scheduler_pauses (
+        project_id TEXT PRIMARY KEY REFERENCES projects(project_id) ON DELETE RESTRICT
+    )""")
+    db.execute("""CREATE TABLE scheduler_runs (
+        run_id TEXT PRIMARY KEY NOT NULL,
+        project_id TEXT NOT NULL,
+        plan_digest TEXT NOT NULL,
+        task_id TEXT NOT NULL,
+        device_id TEXT NOT NULL,
+        checkout_id TEXT NOT NULL,
+        repository_id TEXT NOT NULL,
+        branch TEXT NOT NULL,
+        generation INTEGER NOT NULL CHECK(generation>0),
+        lease_until REAL NOT NULL,
+        state TEXT NOT NULL CHECK(state IN ('claimed','completed')),
+        evidence_digest TEXT,
+        FOREIGN KEY(project_id,plan_digest) REFERENCES plan_approvals(project_id,digest),
+        UNIQUE(project_id,plan_digest,task_id)
+    )""")
+    db.execute("CREATE UNIQUE INDEX scheduler_project_claim ON scheduler_runs(project_id) WHERE state='claimed'")
+    db.execute("CREATE UNIQUE INDEX scheduler_checkout_claim ON scheduler_runs(device_id,checkout_id) WHERE state='claimed'")
+    db.execute("CREATE UNIQUE INDEX scheduler_branch_claim ON scheduler_runs(repository_id,branch) WHERE state='claimed'")
+    db.execute("""CREATE TABLE scheduler_intents (
+        run_id TEXT PRIMARY KEY REFERENCES scheduler_runs(run_id),
+        grant_id TEXT NOT NULL UNIQUE REFERENCES effect_grants(grant_id),
+        scope_digest TEXT NOT NULL,
+        operation_key TEXT NOT NULL UNIQUE,
+        state TEXT NOT NULL CHECK(state IN ('prepared','reconciled'))
+    )""")
+    db.execute("""CREATE TABLE scheduler_requests (
+        request_id TEXT PRIMARY KEY NOT NULL,
+        binding_digest TEXT NOT NULL,
+        project_id TEXT NOT NULL REFERENCES projects(project_id),
+        run_id TEXT REFERENCES scheduler_runs(run_id),
+        disposition TEXT NOT NULL,
+        created_at REAL NOT NULL
+    )""")
+
 def migrate(db):
-    """Migrate v0–v3 to v4 atomically; caller owns private DB and access."""
+    """Migrate v0–v4 to v5 atomically; caller owns private DB and access."""
     configure(db)
     with transaction(db):
         version = db.execute("PRAGMA user_version").fetchone()[0]
@@ -120,7 +159,8 @@ def migrate(db):
         expected = {0:set(),1:{"projects","catalog_records"},
                     2:{"projects","catalog_records","confirmed_bindings","binding_history"},
                     3:{"projects","catalog_records","confirmed_bindings","binding_history","plan_revisions","plan_approvals","active_plans"},
-                    4:{"projects","catalog_records","confirmed_bindings","binding_history","plan_revisions","plan_approvals","active_plans","effect_grants","admission_events"}}
+                    4:{"projects","catalog_records","confirmed_bindings","binding_history","plan_revisions","plan_approvals","active_plans","effect_grants","admission_events"},
+                    5:{"projects","catalog_records","confirmed_bindings","binding_history","plan_revisions","plan_approvals","active_plans","effect_grants","admission_events","scheduler_pauses","scheduler_runs","scheduler_intents","scheduler_requests"}}
         if version not in expected:
             raise RuntimeError("unsupported registry schema version")
         if tables != expected[version]:
@@ -138,6 +178,9 @@ def migrate(db):
         if version < 4:
             _create_v4(db)
             db.execute("PRAGMA user_version=4")
+        if version < 5:
+            _create_v5(db)
+            db.execute("PRAGMA user_version=5")
     return SCHEMA_VERSION
 
 def _text(value, limit):
