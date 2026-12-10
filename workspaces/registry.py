@@ -8,7 +8,7 @@ from contextlib import contextmanager
 import sqlite3
 import uuid
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 @contextmanager
 def transaction(db):
@@ -90,8 +90,28 @@ def _create_v3(db):
             db.execute(f"""CREATE TRIGGER immutable_{table}_{verb.lower()}
                 BEFORE {verb} ON {table} BEGIN SELECT RAISE(ABORT,'immutable plan record'); END""")
 
+def _create_v4(db):
+    db.execute("""CREATE TABLE effect_grants (
+        grant_id TEXT PRIMARY KEY NOT NULL,
+        project_id TEXT NOT NULL,
+        plan_digest TEXT NOT NULL,
+        scope_digest TEXT NOT NULL,
+        approval_digest TEXT NOT NULL,
+        issued REAL NOT NULL,
+        expires REAL NOT NULL CHECK(expires>issued),
+        state TEXT NOT NULL CHECK(state IN ('active','consumed','revoked')),
+        FOREIGN KEY(project_id,plan_digest) REFERENCES plan_approvals(project_id,digest)
+    )""")
+    db.execute("""CREATE TABLE admission_events (
+        event_id INTEGER PRIMARY KEY,
+        grant_id TEXT,
+        decision TEXT NOT NULL CHECK(decision IN ('allow','deny','revoke','issue')),
+        reason TEXT NOT NULL,
+        recorded_at REAL NOT NULL
+    )""")
+
 def migrate(db):
-    """Migrate v0/v1/v2 to v3 atomically; caller owns private DB and access."""
+    """Migrate v0–v3 to v4 atomically; caller owns private DB and access."""
     configure(db)
     with transaction(db):
         version = db.execute("PRAGMA user_version").fetchone()[0]
@@ -99,7 +119,8 @@ def migrate(db):
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
         expected = {0:set(),1:{"projects","catalog_records"},
                     2:{"projects","catalog_records","confirmed_bindings","binding_history"},
-                    3:{"projects","catalog_records","confirmed_bindings","binding_history","plan_revisions","plan_approvals","active_plans"}}
+                    3:{"projects","catalog_records","confirmed_bindings","binding_history","plan_revisions","plan_approvals","active_plans"},
+                    4:{"projects","catalog_records","confirmed_bindings","binding_history","plan_revisions","plan_approvals","active_plans","effect_grants","admission_events"}}
         if version not in expected:
             raise RuntimeError("unsupported registry schema version")
         if tables != expected[version]:
@@ -114,6 +135,9 @@ def migrate(db):
         if version < 3:
             _create_v3(db)
             db.execute("PRAGMA user_version=3")
+        if version < 4:
+            _create_v4(db)
+            db.execute("PRAGMA user_version=4")
     return SCHEMA_VERSION
 
 def _text(value, limit):
