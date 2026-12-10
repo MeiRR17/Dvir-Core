@@ -39,3 +39,41 @@ Use Finder View > Show View Options > Use as Defaults if individual folder views
 - Authorization is not a technical grant: use the authenticated MCP connection and its actual permitted scopes; respect macOS security controls, existing server allowlists, and any required confirmations. Do not expose credentials, disable security protections, or infer permission for unrelated devices, third-party accounts, destructive operations, or spending.
 - Keep the owner-controlled LaunchAgent available without an open Terminal window. Preserve its stop controls and existing keyboard mappings. Do not claim execution or successful connection until verified.
 - Current blocker: the installed LaunchAgent runs, but the remote connection has returned Session terminated; prior logs report HTTP 401. The owner reports updating API key permissions and restarting the service; end-to-end access remains unverified.
+
+## Verified workstation state — 2026-12-10
+
+This supersedes the earlier blocked status. The original tunnel recovered after a manual launch with a different valid runtime key. An actual remote command returned macOS 15.7.7 / arm64 and exit code 0. The locally installed MacExplorer 1.3.17 was adopted from Downloads, checksum checked, and Gatekeeper reported accepted / Notarized Developer ID for this particular build. Do not generalize notarization to future builds.
+
+- MacExplorer is installed at ~/Applications/MacExplorer.app, bundle ID com.freeware2.macexplorer. Signature verified. Keyboard mode is windows.
+- Dock: first persistent application; Finder remains the system-pinned item. The user requests replacement and Finder-style icon, but the standard icon API failed under the current permissions. No SIP or signed bundle changes. Native Open/Save panels remain system-owned.
+- Karabiner: Win+E opens MacExplorer; Alt+Left/Right use history, Alt+Up parent, Ctrl+Y redo, Alt+F4 close window. Existing keyboard profile and exceptions preserved. Configuration linted and read back; not all physical keys individually tested.
+- GUI history Back and Forward verified using actual menu actions. Physical mouse buttons not verified. MX Master 3S capture and its app-specific mouse rules were removed from Karabiner to isolate intermittent pointer freezing; Logitech remains responsible for the mouse. Do not re-enable capture without testing. Google Drive and Finder exhibited high CPU during diagnosis; no causal conclusion.
+- Finder fallback settings were applied and read back. Backups of Finder, Dock and Karabiner exist under the user's configuration directories. No full reboot acceptance test yet.
+
+## MCP login handoff and recovery
+
+Original tunnel ID: tunnel_6b060700ce0c8191a16f94e40d7c122b. Keep the existing plugin and server. The replacement tunnel is not needed. The old Keychain credential was rejected; the working foreground credential has not yet been transferred. No API key is stored in GitHub, the plist or this document.
+
+LaunchAgent: ~/Library/LaunchAgents/com.dvir.local-terminal.plist; runner: ~/.local/share/dvir-local-terminal/run-login-service.sh; logs: ~/Library/Logs/DvirLocalTerminal/stderr.log. RunAtLoad and KeepAlive are true; the original tunnel ID and plist validity were verified. The agent was unloaded while the foreground connection was working.
+
+Run scripts/macos-mcp-handoff.sh in a separate interactive Terminal window and enter the same known-good runtime key in the local hidden Keychain prompt. It validates the original tunnel and exactly one foreground client, saves the credential, stops the foreground process, loads the service, and checks fresh metadata. If authentication fails, restore the known-good manual invocation:
+
+```bash
+bash
+export CONTROL_PLANE_TUNNEL_ID=tunnel_6b060700ce0c8191a16f94e40d7c122b
+printf 'Paste working API key: '
+read -rs CONTROL_PLANE_API_KEY
+printf '\n'
+export CONTROL_PLANE_API_KEY
+exec /opt/homebrew/bin/tunnel-client run \
+  --mcp.command "command=$HOME/.local/share/dvir-local-terminal/start-server.sh" \
+  --mcp.oauth-discovery disabled \
+  --mcp.stdio-send-initialized-notification \
+  --mcp.max-concurrent-requests 8 \
+  --health.listen-addr 127.0.0.1:0
+```
+
+Do not print or inspect credentials. The Homebrew process executable is under Cellar/tunnel-client/.../libexec/tunnel-client; pgrep -x tunnel-client missed the running process on this machine, so use ps PID/UID/comm only. Metadata fetched is evidence of authentication, not end-to-end service readiness. Acceptance: fresh successful remote command, close the original Terminal, fresh remote command, then an owner-controlled login/reboot and another remote command. A user LaunchAgent starts after login, not before login or while the Mac is off. No Tailscale. No extra API model calls are necessary for these checks.
+
+Naming preference: reserve Dvir branding for core projects (e.g. DvirOS, Dvir-Core); use functional names for supporting tools. Preserve existing service identifiers for compatibility.
+
