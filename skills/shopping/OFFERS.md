@@ -1,0 +1,9 @@
+# Offer search and comparison (v1.5)
+
+Provider-neutral search interface and normalized offer comparison. No live AliExpress API or scraper is implemented. Use only explicitly authorized providers; the agent may map source observations from built-in search or permitted browser access. The query must not contain personal data. The callback receives public product constraints, not inventory. No paid calls or access-control bypass.
+
+API: searchOffers(inventory, request, providers), where providers are {id, search: async publicRequest => observations}. Order AliExpress first when requested. Blocked needs prevent calls; failed providers are independently reported. No providers means unavailable. compareOffers can accept manually gathered observations. All money is integer minor units in declared currency; shipping is for entire quantity. Exact variant identity must be verified by the collector. priceKind: starting, exact_variant, checkout, unknown. Checkout means actually observed for the requested variant, quantity and destination. Unknown amounts are null. The link validator is conservative HTTPS syntax only, not proof of safety or source availability.
+
+Only in-stock, compatible, current offers with matching variant, quantity, currency and destination, and known item subtotal plus shipping are comparable. Latest observations replace duplicates; conflicts at the same timestamp are conditional. Different sellers stay separate. Known total excludes taxes, fees and discounts; seller trust and landed cost are subsequent stages. Comparable is NOT a purchase recommendation. No currency conversion or purchase action. Provider callbacks must implement their own timeout, authentication and access policies.
+
+Run node --test inventory.test.mjs feedback.test.mjs opportunities.test.mjs offers.test.mjs. Fixtures are synthetic.
