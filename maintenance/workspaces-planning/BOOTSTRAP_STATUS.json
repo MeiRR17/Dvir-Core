@@ -12,7 +12,7 @@
   "counts": {
     "implementation": 80,
     "acceptance": 7,
-    "completed_fixture_scope": 6,
+    "completed_fixture_scope": 7,
     "live_accepted": 0
   },
   "tasks": {
@@ -189,9 +189,38 @@
         "One prepared effect per task; ambiguous or unchanged target remains blocked with no automatic retry/takeover. Legacy v5 intents are marked unknown and cannot use action-specific recovery without explicit migration/reconciliation. Generic project.test completion remains fixture-only.",
         "No production migration or UI change; local fixture evidence manifest verified, no new screenshot."
       ]
+    },
+    "A07": {
+      "status": "completed_fixture_scope",
+      "evidence_class": "actual isolated legacy catalog file integration and synthetic navigation/claim tests on Apple Silicon macOS 15.7.7",
+      "implementation": {
+        "registry_commit": "7778d81b3e5623c2cc310f3ad3c225b2b06b7278",
+        "registry_blob": "fef7f9670c98c3a7b27958994ce03274cddb81c4",
+        "handoff_commit": "0b466799e5cd83aa976ff378f850dc429ef20c27",
+        "handoff_blob": "d487855ccd3d385b1c60e0152e1662679afd1dcc",
+        "catalog_host_blob": "6be016338ddf15ebb35995488aa0bfa57d9882fc"
+      },
+      "tests": {
+        "receipt_path": "maintenance/workspaces-planning/evidence/A07_MAC_FIXTURE_TESTS.txt",
+        "receipt_commit": "5161063a36940c61467e08bf7b92cb321b65db16",
+        "test_commit": "2b1e76a1fc7a8ee90f4666f1e95d09d55dbbe3cd",
+        "passed": 85,
+        "failed": 0,
+        "new_tests": 12,
+        "regression_tests": 73,
+        "exit_code": 0,
+        "legacy_catalog_file_compatibility": true,
+        "manual_binding_followed_by_scheduler_claim": true
+      },
+      "limitations": [
+        "Legacy catalog lacks authenticated origin and account scope; trusted adapters must establish those independently. Pure contract accepts trusted caller metadata, not live authenticated Chrome transport. D05/D11 remain required.",
+        "Only explicit project-scoped URLs accepted; generic conversation URLs or query/fragment variants fail closed until independently verified supported route. No full account project discovery or creation.",
+        "Navigation receipt is not execution permission or agent heartbeat. Manual bind requires already confirmed project folder and owner-side evidence; no live binding performed.",
+        "No production migration, UI change, native messaging registration, extension overwrite, or external dispatch. Local fixture evidence manifest verified; no new screenshot."
+      ]
     }
   },
-  "next_advisory": "A07",
+  "next_advisory": "A08",
   "pending": [
     "Approve and activate immutable manifest when broker exists",
     "Commission registered skills in ChatGPT",
