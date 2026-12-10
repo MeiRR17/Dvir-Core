@@ -8,7 +8,7 @@ from contextlib import contextmanager
 import sqlite3
 import uuid
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 @contextmanager
 def transaction(db):
@@ -43,24 +43,45 @@ def _create_v1(db):
         PRIMARY KEY(namespace,source_key)
     )""")
 
+def _create_v2(db):
+    db.execute("""CREATE TABLE confirmed_bindings (
+        kind TEXT NOT NULL CHECK(kind IN ('repository','chat_project','chat_conversation','checkout')),
+        authority TEXT NOT NULL,
+        external_id TEXT NOT NULL,
+        project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE RESTRICT,
+        evidence_ref TEXT NOT NULL,
+        PRIMARY KEY(kind,authority,external_id)
+    )""")
+    db.execute("""CREATE TABLE binding_history (
+        event_id INTEGER PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE RESTRICT,
+        action TEXT NOT NULL CHECK(action IN ('confirm','rename')),
+        kind TEXT, authority TEXT, external_id TEXT,
+        old_name TEXT, new_name TEXT,
+        evidence_ref TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )""")
+
 def migrate(db):
-    """Upgrade a dedicated empty registry, atomically. Reject unknown schemas."""
+    """Migrate v0/v1 to v2 atomically; caller owns private DB and access."""
     configure(db)
     with transaction(db):
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version == SCHEMA_VERSION:
-            expected = {"projects", "catalog_records"}
-            tables = {r[0] for r in db.execute(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
-            if tables != expected:
-                raise RuntimeError("unexpected registry schema")
-            return version
-        if version != 0:
+        tables = {r[0] for r in db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+        expected = {0:set(),1:{"projects","catalog_records"},
+                    2:{"projects","catalog_records","confirmed_bindings","binding_history"}}
+        if version not in expected:
             raise RuntimeError("unsupported registry schema version")
-        if db.execute("SELECT 1 FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' LIMIT 1").fetchone():
-            raise RuntimeError("refusing to migrate an unrecognized database")
-        _create_v1(db)
-        db.execute("PRAGMA user_version=1")
+        if tables != expected[version]:
+            raise RuntimeError("unexpected registry schema")
+        if version == 0:
+            if db.execute("SELECT 1 FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' LIMIT 1").fetchone():
+                raise RuntimeError("refusing to migrate an unrecognized database")
+            _create_v1(db)
+        if version < 2:
+            _create_v2(db)
+            db.execute("PRAGMA user_version=2")
     return SCHEMA_VERSION
 
 def _text(value, limit):
