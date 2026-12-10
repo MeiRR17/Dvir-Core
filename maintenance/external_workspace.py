@@ -81,28 +81,9 @@ def apply(s,ws,d,page):
     s.update(page=page,hidden=list(hidden),connected=True)
     return {"count":len(active),"pages":pages,"page":page+1,"verified":True,"protected":len(ws)-len(ids),"windows":[actual[i] for i in active]}
 def tick(s,ds):
-    d=external(ds)
-    if not d:
-        if s["connected"] is True:
-            ws=windows(); by={a["id"]:a for a in ws}
-            for i in s["ids"]:
-                if i in by and not by[i]["minimized"]:
-                    minimize(i,True); s["hidden"].append(i); save(s)
-            s["connected"]=False
-            return {"event":"disconnected","hidden":len(s["hidden"])}
-        return {"event":"unchanged"}
-    ws=windows()
-    if s["connected"] is False:
-        # Geometry may have been moved by macOS. Restore by remembered IDs.
-        s["ids"]=[i for i in s["ids"] if any(a["id"]==i for a in ws)]
-        if s["ids"]:
-            return {"event":"reconnected",**apply(s,ws,d,min(s["page"],(len(s["ids"])-1)//8))}
-    old=s["ids"]
-    s["ids"]=membership(s,ws,d)
-    if s["connected"] is True and s["ids"] != old and s["ids"]:
-        return {"event":"membership-changed",**apply(s,ws,d,min(s["page"],(len(s["ids"])-1)//8))}
-    s["connected"]=True
-    return {"event":"observed","count":len(s["ids"])}
+    # Legacy watcher intentionally passive: geometry cannot identify macOS Spaces.
+    # Never minimize, restore, resize or move windows during a background tick.
+    return {"event":"legacy-passive","external_display_present":external(ds) is not None}
 def main():
     p=argparse.ArgumentParser();p.add_argument("action",choices=["tile","page","tick","status"]);p.add_argument("--page",type=int,default=1);a=p.parse_args()
     ROOT.mkdir(mode=0o700,parents=True,exist_ok=True)
@@ -112,10 +93,7 @@ def main():
         if a.action=="status": result={"state":s,"displays":ds}
         elif a.action=="tick": result=tick(s,ds);save(s)
         else:
-            if not d: raise RuntimeError("No external display")
-            ws=windows()
-            s["ids"]=membership(s,ws,d)
-            result=apply(s,ws,d,a.page-1);save(s)
+            raise RuntimeError("Legacy global tiling disabled; use Space-aware Dvir Spaces menu")
         if a.action!="tick" or result.get("event") in ("disconnected","reconnected","membership-changed"): audit("external:"+a.action,None,True)
         print(json.dumps(result,indent=2))
 if __name__=="__main__": main()
