@@ -63,6 +63,9 @@ Use [WISHLIST.md](WISHLIST.md) and the wishlist API for private shopping plans w
 ## Integrated research session
 Use [RESEARCH_SESSION.md](RESEARCH_SESSION.md) and runResearch when authorized execution is available. Rank opportunities before search, use structured evidence bundles, preserve all gates, and recheck approved wishlist entries using the same current evidence. Use observeWatchFromSession only for an opted-in exact watch and explicitly verified pricing context; no background work or alert delivery is implied. Provider absence, provider failure, and empty results are distinct. Never claim operational deployment merely because synthetic tests pass.
 
+## Host search evidence staging
+When host search is available, use the read-only [capture bridge](CAPTURED_PROVIDER.md) and listing-discovery.mjs to keep indexed or merchant-page display prices separate from verified purchase evidence. Stage only public structured observations, label their source kind and actual retrieval time, retain conflicting prices, and never assume stock, shipping, compatibility or checkout terms. Unmatched variants remain discovery-only; exact variant mapping still does not establish eligibility. Pass stageListings(...).capture to createCapturedProvider and runResearch only after the need-first gate. Verify the direct merchant page and exact order separately before submitting fully substantiated evidence. No automatic retailer API or live runtime wiring is claimed.
+
 ## Default scoring
 Each factor 0–10, anchored 0 = unacceptable, 5 = adequate, 10 = strong verified evidence.
 - Compatibility and requirements: 30%
