@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "project": "Dvir Workspaces",
+  "mode": "bounded_manual_bootstrap",
+  "broker_commissioned": false,
+  "plan_ref": {
+    "path": "maintenance/workspaces-planning/BACKLOG_V1.json",
+    "git_blob": "625c1aad2d40346c0102bca44592c9c1a7eec568",
+    "commit": "7de5d12c3828ebed6ea42c6ebb5f626f43a6931b",
+    "status": "structurally_validated_draft"
+  },
+  "counts": {
+    "implementation": 80,
+    "acceptance": 7,
+    "completed_fixture_scope": 1,
+    "live_accepted": 0
+  },
+  "tasks": {
+    "A01": {
+      "status": "completed_fixture_scope",
+      "evidence_class": "synthetic tests on real Apple Silicon macOS",
+      "implementation": {
+        "path": "workspaces/registry.py",
+        "git_blob": "e2aa3a2a1500527535a05fa4f110be1ec7959e10",
+        "commit": "d4f4e4c71f082b033c1c737fbe7ef3f44b7755a8"
+      },
+      "tests": {
+        "path": "workspaces/test_registry.py",
+        "git_blob": "59fa0793e79110b0e762668660d4ecc2f957680c",
+        "commit": "92286fd6e84ae0710a802664db002e5cf1d6a743",
+        "command": "python -B -m unittest -v test_registry",
+        "passed": 9,
+        "failed": 0,
+        "exit_code": 0,
+        "verified": [
+          "repeat import identity and counts",
+          "reopen",
+          "local display name preservation",
+          "namespace isolation",
+          "invalid input atomicity",
+          "migration exception rollback",
+          "process death before commit",
+          "unknown schema preservation",
+          "import transaction rollback"
+        ]
+      },
+      "limitations": [
+        "No production catalog imported",
+        "No production database migration",
+        "Connection and private directory authorization owned by future broker",
+        "Schema shape checking is minimal; full migration/version/backup contract still needs qualification"
+      ]
+    }
+  },
+  "next_advisory": "A02",
+  "pending": [
+    "Approve and activate immutable manifest when broker exists",
+    "Commission registered skills in ChatGPT",
+    "Live AutoPilot and workspace integration",
+    "Live planner fallback",
+    "Review graph semantic dependencies and owner policy before automated dispatch"
+  ],
+  "rules": [
+    "Read this record and referenced code before a Continue; statuses are not live broker receipts.",
+    "Do not mutate the immutable source graph to record progress.",
+    "Use bounded authorized development only; no production migration, no main merge, no concurrent checkout writes."
+  ]
+}
