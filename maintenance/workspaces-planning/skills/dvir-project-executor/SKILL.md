@@ -30,3 +30,6 @@ Validate Foundry's versioned DispatchManifest and pinned digest against the auth
 
 ## Completion gate
 Verified task evidence and durable state, not a generic status claim. A subsequent Continue resumes from the recorded state, not chat memory. Preserve private bindings and receipts locally; publish only permitted nonprivate project records. Do not ask for a URL already resolved by the registry.
+
+## Dvir Workspaces bootstrap resume
+For this project specifically, read `maintenance/workspaces-planning/BACKLOG_V1.json` and `maintenance/workspaces-planning/BOOTSTRAP_STATUS.json` from the designated development branch before every Continue. Verify the pinned source graph and task evidence. Until the broker is commissioned, that status record is an explicitly bounded manual bootstrap record, not an atomic claim or a live ledger. Keep source graph immutable and update progress separately. Do not use these project-specific paths for unrelated projects. The latest owner policy (Astra High first; Opus High only on confirmed included-quota exhaustion; ChatGPT validates and executes) supersedes historical planning proposals about reviewer roles.
