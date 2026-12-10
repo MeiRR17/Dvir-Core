@@ -3,6 +3,8 @@ local M={}
 local namesKey="dvir.projectSpaces.names.v1"
 local linksKey="dvir.projectSpaces.chatProjects.v1"
 local autosKey="dvir.projectSpaces.auto.v2"
+local homeKey="dvir.projectSpaces.controlCenter.v1"
+local repoKey="dvir.projectSpaces.githubRepos.v1"
 local function profiles() return require("dvir_workspace_profiles") end
 local function manager() return dvirProjectSpaces end
 function M.projectURL(value)
@@ -22,9 +24,44 @@ local function locate(display,id)
     end
 end
 local function k(display,id) return display..":"..tostring(id) end
+function M.repoURL(value)
+    if type(value)~="string" or #value>200 then return nil end
+    local a,b=value:match("^https://github%.com/([%w%-]+)/([%w_.%-]+)/?$")
+    if not a then a,b=value:match("^([%w%-]+)/([%w_.%-]+)$") end
+    if not a or b=="." or b==".." then return nil end
+    return "https://github.com/"..a.."/"..b
+end
+local function home()
+    local h=hs.settings.get(homeKey)
+    if type(h)~="table" then return nil end
+    local s=locate(h.display,h.id)
+    if s then return s,h.id end
+end
+function M.pin()
+    if not M.view or not M.view:isVisible() or not hs.accessibilityState() then return "not visible" end
+    if require("dvir_mission_labels").isOpen() then return "Mission Control open" end
+    local s,id=home()
+    if not s then return "Management desktop unavailable" end
+    local w=M.view:hswindow()
+    if not w or not w:id() then return "Window unavailable" end
+    local ids=hs.spaces.windowSpaces(w)
+    if type(ids)~="table" or #ids~=1 then return "Ambiguous panel membership" end
+    if ids[1]==id then return "Pinned" end
+    local ok,err=hs.spaces.moveWindowToSpace(w:id(),id)
+    if not ok then return "Pin failed: "..tostring(err) end
+    local after=hs.spaces.windowSpaces(w)
+    return after and #after==1 and after[1]==id and "Returned to Control Center" or "Move awaiting verification"
+end
+function M.setHome(display,id)
+    if not locate(display,id) then return false end
+    hs.settings.set(homeKey,{display=display,id=id})
+    return true
+end
 function M.state()
     local status=manager().status()
     local links=hs.settings.get(linksKey) or {}
+    local repos=hs.settings.get(repoKey) or {}
+    local center=hs.settings.get(homeKey) or {}
     local active=hs.spaces.activeSpaces() or {}
     local rows={}
     for _,c in ipairs(profiles().choices()) do
@@ -35,7 +72,7 @@ function M.state()
         if auto==nil then auto=status.autoDisplays[c.display]==true end
         rows[#rows+1]={id=c.spaceID,display=c.display,label=c.text,subtitle=c.subText,name=name or "",active=active[c.display]==c.spaceID,
             count=census and census.count or nil,apps=census and census.apps or {},observed=census and census.observedAt or nil,
-            automatic=auto,link=links[key] or "",saved=status.profiles.snapshots[key]~=nil}
+            automatic=auto,link=links[key] or "",repo=repos[key] or "",controlCenter=center.id==c.spaceID and center.display==c.display,saved=status.profiles.snapshots[key]~=nil}
     end
     return {rows=rows,running=status.running,access=status.accessibility,recovery=status.profiles.recoveryProfiles or 0}
 end
@@ -67,6 +104,19 @@ function M.perform(body)
         links[key]=url~="" and url or nil
         hs.settings.set(linksKey,links)
         return "Project link saved locally"
+    elseif action=="repo" then
+        local value=body.value
+        if type(value)~="string" then return "Invalid repository" end
+        local url=value=="" and "" or M.repoURL(value)
+        if not url then return "Enter a GitHub owner/repository or repository URL" end
+        local repos=hs.settings.get(repoKey) or {}
+        repos[key]=url~="" and url or nil
+        hs.settings.set(repoKey,repos)
+        return "Repository link saved locally"
+    elseif action=="openRepo" then
+        local url=M.repoURL((hs.settings.get(repoKey) or {})[key])
+        if not url then return "Link a repository first" end
+        return hs.urlevent.openURL(url) and "Repository requested in default browser" or "Could not open repository"
     elseif action=="openProject" then
         local url=M.projectURL((hs.settings.get(linksKey) or {})[key])
         if not url then return "Link a ChatGPT project first" end
@@ -104,18 +154,26 @@ window.render=({state,message})=>{
  for(const [label,value] of [['Desktops',state.rows.length],['Named projects',state.rows.filter(x=>x.name).length],['Saved workspaces',state.recovery]]){const d=el('div','metric');d.append(el('span','muted',label),el('strong','',value));metrics.append(d)}
  const cards=document.getElementById('cards');cards.replaceChildren();
  for(const row of state.rows){
- const c=el('section','card'+(row.active?' active':''));const head=el('div','head');head.append(el('h2','',row.label),el('span','pill',row.active?'ACTIVE':'DESKTOP'));c.append(head,el('p','small',row.subtitle));
+ const c=el('section','card'+(row.active?' active':''));const head=el('div','head');const heading=el('h2','',row.label);heading.title='Double-click to rename';heading.tabIndex=0;heading.style.cursor='text';const edit=()=>{if(head.querySelector('input'))return;const inp=el('input');inp.value=row.name||row.label;inp.maxLength=100;inp.style.cssText='width:100%;min-width:0;background:#11161c;color:white;border:1px solid #7398c7;border-radius:6px;padding:6px';heading.replaceWith(inp);inp.focus();inp.select();let done=false;const finish=(save)=>{if(done)return;done=true;if(save)send('rename',row,inp.value);else inp.replaceWith(heading)};inp.onkeydown=e=>{if(e.key==='Enter')finish(true);if(e.key==='Escape')finish(false)};inp.onblur=()=>finish(true)};heading.ondblclick=edit;heading.onkeydown=e=>{if(e.key==='Enter')edit()};head.append(heading,el('span','pill',row.controlCenter?'CONTROL CENTER':row.active?'ACTIVE':'DESKTOP'));c.append(head,el('p','small',row.subtitle));
  c.append(el('p','small',(row.count===undefined?'Not observed':row.count+' windows · '+Object.keys(row.apps||{}).join(', '))+(row.active?'':' · last seen')));
- const name=el('input');name.value=row.name;name.placeholder='Project name';name.maxLength=100;name.setAttribute('aria-label','Project name');const a=el('div','field');a.append(name,button('Rename',()=>send('rename',row,name.value)));c.append(a);
+ c.append(el('p','small','Double-click title to rename'));
  const link=el('input');link.value=row.link;link.placeholder='https://chatgpt.com/g/g-p-…/project';link.setAttribute('aria-label','ChatGPT project link');const l=el('div','field');l.append(link,button('Link',()=>send('link',row,link.value)));c.append(l);
+ const repo=el('input');repo.value=row.repo;repo.placeholder='GitHub owner/repository';repo.setAttribute('aria-label','GitHub repository');const g=el('div','field');g.append(repo,button('Link',()=>send('repo',row,repo.value)));c.append(g);
  const toggle=el('input');toggle.type='checkbox';toggle.checked=row.automatic;toggle.disabled=!row.active;toggle.onchange=()=>send('auto',row,toggle.checked);const lab=el('label');lab.append(toggle,el('span','muted','Automatic arrangement'));c.append(lab);
- const actions=el('div','actions');actions.append(button('Switch',()=>send('switch',row),true,row.active),button('Arrange',()=>send('arrange',row),false,!row.active),button('Save layout',()=>send('save',row),false,!row.active),button('Restore',()=>send('restore',row),false,!row.active||!row.saved),button('Open ChatGPT project',()=>send('openProject',row),false,!row.active||!row.link));c.append(actions);cards.append(c)
+ const actions=el('div','actions');actions.append(button('Switch',()=>send('switch',row),true,row.active),button('Arrange',()=>send('arrange',row),false,!row.active),button('Save layout',()=>send('save',row),false,!row.active),button('Restore',()=>send('restore',row),false,!row.active||!row.saved),button('Open ChatGPT project',()=>send('openProject',row),false,!row.active||!row.link),button('GitHub',()=>send('openRepo',row),false,!row.repo));c.append(actions);cards.append(c)
  }
 };
 send('refresh');
 </script></body></html>]==]
 function M.show()
-    if M.view then M.view:show():bringToFront(false);push();return end
+    local s,id=home()
+    if s and hs.spaces.activeSpaces()[s:getUUID()]~=id then
+        if require("dvir_mission_labels").isOpen() or not hs.spaces.gotoSpace(id) then return end
+        if M.pendingShow then M.pendingShow:stop() end
+        M.pendingShow=hs.timer.doAfter(0.8,function() if hs.spaces.activeSpaces()[s:getUUID()]==id then M.show() end end)
+        return
+    end
+    if M.view then M.view:show():bringToFront(false);M.pin();push();return end
     M.controller=hs.webview.usercontent.new("workspace"):setCallback(function(message)
         local body=message.body or message
         local ok,result=pcall(M.perform,body)
@@ -134,6 +192,7 @@ function M.show()
         return action=="navigationResponse"
     end)
     M.view:html(HTML):show():bringToFront(false)
+    M.pin()
 end
 function M.start()
     if not M.menu then
@@ -141,9 +200,10 @@ function M.start()
         M.menu:setTitle("Workspaces")
         M.menu:setTooltip("Dvir Workspaces — click to manage projects")
         M.menu:setClickCallback(M.show)
+        M.pinTimer=hs.timer.doEvery(2,function() local ok,result=pcall(M.pin);M.pinStatus=ok and result or "Pin error" end)
     end
 end
 function M.status()
-    return {menu=M.menu~=nil,visible=M.view and M.view:isVisible() or false,state=M.state()}
+    return {menu=M.menu~=nil,visible=M.view and M.view:isVisible() or false,pin=M.pinStatus,state=M.state()}
 end
 return M
