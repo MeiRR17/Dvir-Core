@@ -93,7 +93,7 @@ def claim(db,request_id,account,conversation,scope,grant,args,*,now,lease_second
                       VALUES (?,?,?,?,?,?,?,?,?,?,'claimed')""",
                    (run,scope.project_id,scope.plan_digest,scope.task_id,scope.device_id,scope.checkout_id,scope.repository_id,scope.branch,generation,now+lease_seconds))
         operation=_hash([scope.project_id,scope.plan_digest,scope.task_id,sd])
-        db.execute("INSERT INTO scheduler_intents VALUES (?,?,?,?,'prepared')",(run,grant,sd,operation))
+        db.execute("INSERT INTO scheduler_intents(run_id,grant_id,scope_digest,operation_key,state,action) VALUES (?,?,?,?,'prepared',?)",(run,grant,sd,operation,scope.action))
         return record("CLAIMED",run)
 
 def record_verified_completion(db,run_id,generation,*,evidence_digest,now):
@@ -108,6 +108,8 @@ def record_verified_completion(db,run_id,generation,*,evidence_digest,now):
     with registry.transaction(db):
         row=db.execute("SELECT generation,state,lease_until,evidence_digest FROM scheduler_runs WHERE run_id=?",(run_id,)).fetchone()
         if not row or row[0]!=generation:raise ValueError("unknown or stale run")
+        intent=db.execute("SELECT action FROM scheduler_intents WHERE run_id=?",(run_id,)).fetchone()
+        if not intent or intent[0]!="project.test":raise ValueError("requires action-specific reconciliation")
         if row[1]=="completed":
             if row[3]!=evidence_digest:raise ValueError("conflicting completion receipt")
             return False
