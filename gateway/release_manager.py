@@ -134,7 +134,7 @@ def stage(root,repo,commit):
                     if member.isdir():dest.mkdir(mode=0o700,parents=True,exist_ok=True);continue
                     if not member.isfile() or member.size>MAX_BYTES:raise ValueError("Unsafe archive member")
                     dest.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
-                    with archive.extractfile(member) as source,os.fdopen(os.open(dest,os.O_WRONLY|os.O_EXCL|os.O_NOFOLLOW,0o600),"wb") as out:
+                    with archive.extractfile(member) as source,os.fdopen(os.open(dest,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600),"wb") as out:
                         shutil.copyfileobj(source,out)
             before=tree_hash(target/"gateway")
             with tempfile.TemporaryDirectory(prefix="dvir-release-home-") as home:
