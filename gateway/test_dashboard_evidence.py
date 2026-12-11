@@ -887,6 +887,58 @@ class DashboardEvidenceTests(unittest.TestCase):
         self.assertIn("1 references shown",page)
         self.assertIn("No fresh CI verification",page)
 
+    def test_delivery_validator_rejects_tampering_and_unindexed_members(self):
+        import io,json,hashlib,zipfile,warnings
+        from delivery_validator import inspect_archive,canonical
+        payload=b"synthetic bytes"
+        ref={"run_id":"r","evidence_id":"e","plan_id":"p","step_id":"s","artifact_registered":True}
+        manifest={"schema_version":1,"kind":"project_delivery_manifest","project":"Dvir-Core",
+                  "delivery_authorized":False,"delivery_ready":False,"execution_authorized":False,
+                  "files_included":False,"ci_reverified":False,"evidence_references":[ref]}
+        manifest["manifest_sha256"]=hashlib.sha256(canonical(manifest)).hexdigest()
+        index={"schema_version":1,"project":"Dvir-Core","manifest_sha256":manifest["manifest_sha256"],
+               "delivery_authorized":False,"execution_authorized":False,"semantic_validation":False,
+               "ci_reverified":False,"included_files":1,"included_bytes":len(payload),
+               "entries":[dict(ref,state="bytes_verified",archive_path="artifacts/0001.bin",
+                               byte_length=len(payload),sha256=hashlib.sha256(payload).hexdigest(),png_signature=False)]}
+        members={"manifest.json":json.dumps(manifest).encode(),"artifact-index.json":json.dumps(index).encode(),
+                 "index.html":b"synthetic viewer","artifacts/0001.bin":payload}
+        def make(values,duplicate=False,compression=zipfile.ZIP_STORED):
+            buf=io.BytesIO()
+            with zipfile.ZipFile(buf,"w",compression=compression) as z:
+                for k,v in values.items():z.writestr(k,v)
+                if duplicate:
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore")
+                        z.writestr("index.html",b"duplicate")
+            return buf.getvalue()
+        raw=make(members)
+        digest=hashlib.sha256(raw).hexdigest()
+        good=inspect_archive(io.BytesIO(raw),digest)
+        self.assertEqual(good["state"],"consistent_with_recorded_digests")
+        self.assertTrue(good["trusted_digest_matched"])
+        self.assertFalse(good["authenticity_verified"])
+        self.assertFalse(good["viewer_code_authenticated"])
+        self.assertEqual(good["included_files_checked"],1)
+        self.assertFalse(inspect_archive(io.BytesIO(raw))["trusted_digest_matched"])
+        self.assertEqual(inspect_archive(io.BytesIO(raw),"0"*64)["errors"],["external_digest_mismatch"])
+        cases=[
+            (make(dict(members,**{"artifacts/0001.bin":b"x"*len(payload)})),"artifact_digest_mismatch"),
+            (make(dict(members,**{"../outside":b"x"})),"unexpected_member"),
+            (make(dict(members,**{"artifacts/0002.bin":b"x"})),"unindexed_member"),
+            (make(members,duplicate=True),"member_count_or_duplicate"),
+            (make(members,compression=zipfile.ZIP_DEFLATED),"unsupported_encoding"),
+            (make({k:v for k,v in members.items() if k!="artifacts/0001.bin"}),"invalid_or_missing_artifact"),
+            (make(dict(members,**{"manifest.json":json.dumps(dict(manifest,project="Other")).encode()})),"project_mismatch")]
+        for raw_bad,code in cases:
+            result=inspect_archive(io.BytesIO(raw_bad))
+            self.assertEqual(result["state"],"invalid")
+            self.assertIn(code,result["errors"])
+        changed=dict(members,**{"index.html":b"changed viewer"})
+        self.assertEqual(inspect_archive(io.BytesIO(make(changed)),digest)["state"],"invalid")
+        # Internal digests alone cannot authenticate the viewer or sender.
+        self.assertFalse(inspect_archive(io.BytesIO(make(changed)))["viewer_code_authenticated"])
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
