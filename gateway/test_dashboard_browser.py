@@ -851,6 +851,38 @@ class DashboardBrowserTests(unittest.TestCase):
         expect(self.page.locator("#resolution-check")).to_be_disabled()
         self.assertEqual(plans.plan_get(source["plan_id"])["status"],"draft")
 
+    def test_delivery_manifest_browser_scopes_references_and_opens_capture(self):
+        for project,run in (("Dvir-Core","delivery-core"),("Other","delivery-other")):
+            plan=plans.plan_create({"goal":"Synthetic delivery","steps":[
+                {"id":"delivery-a","action":"Test","dependencies":[],
+                 "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+                "fixture-planner",project)
+            archive_png(self.archive,self.store,run,"delivery-a",fixture_png(),
+                        owner_approved=True,project=project,plan_id=plan["plan_id"])
+        self.page.reload()
+        self.page.route(self.url+"/delivery-manifest",
+                        lambda route: route.continue_() if route.request.method=="POST" else route.abort())
+        self.page.locator("#delivery-project").select_option("Dvir-Core")
+        denied=self.page.evaluate("async () => (await fetch('/delivery-manifest',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:'Dvir-Core'})})).status")
+        self.assertEqual(denied,403)
+        self.page.locator("#delivery-build").click()
+        expect(self.page.locator("#delivery-state")).to_contain_text("ללא אישור מסירה")
+        field=self.page.locator("#delivery-json")
+        result=json.loads(field.input_value())
+        self.assertEqual(len(result["evidence_references"]),1)
+        self.assertFalse(result["files_included"])
+        self.assertFalse(result["delivery_authorized"])
+        self.assertNotIn("delivery-other",field.input_value())
+        refs=self.page.locator("#delivery-references")
+        expect(refs.locator("tr")).to_have_count(2)
+        refs.get_by_role("button",name="פתח צילום").click()
+        expect(self.page.locator("#evidence-image")).to_be_visible()
+        expect(self.page.locator("#image-state")).to_contain_text("delivery-core")
+        self.page.locator("#delivery-select").click()
+        self.assertTrue(field.evaluate("(e) => e.selectionStart===0 && e.selectionEnd===e.value.length"))
+        self.page.locator("#delivery-project").select_option("Other")
+        expect(field).to_have_value("")
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
