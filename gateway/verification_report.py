@@ -8,6 +8,18 @@ from evidence_artifacts import recheck_registered_artifact
 from commit_verification import verify_registered_commit
 from ci_verification import verify_registered_ci
 
+def acceptance_observation(spec, rows, available):
+    """Classify each exact criterion once; missing coverage is not test failure."""
+    if not available:
+        return {"state":"unavailable","required":len(spec["acceptance_tests"]),"counts":None}
+    counts={"verified_record":0,"failed_record":0,"mixed_records":0,"no_decisive_record":0}
+    for criterion in spec["acceptance_tests"]:
+        statuses={e["status"] for e in rows if e["acceptance_criterion"]==criterion}
+        key=("mixed_records" if {"verified","failed"}<=statuses else "verified_record" if "verified" in statuses
+             else "failed_record" if "failed" in statuses else "no_decisive_record")
+        counts[key]+=1
+    return {"state":"ledger_observed","required":len(spec["acceptance_tests"]),"counts":counts}
+
 def build_report(root, evidence, run_id, evidence_id, *, include_github=False):
     for value in (run_id,evidence_id):
         if not isinstance(value,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}",value):
@@ -38,15 +50,9 @@ def build_report(root, evidence, run_id, evidence_id, *, include_github=False):
             relevant=[e for e in evidence["records"] if e["link_state"]=="matched"
                       and e["project"]==row["project"] and e["plan_id"]==row["plan_id"]
                       and e["step_id"]==row["step_id"] and e["source"]=="controller"]
-            counts={"verified_record":0,"failed_record":0,"mixed_records":0,"no_decisive_record":0}
-            for criterion in spec["acceptance_tests"]:
-                statuses={e["status"] for e in relevant if e["acceptance_criterion"]==criterion}
-                key=("mixed_records" if {"verified","failed"}<=statuses else "verified_record" if "verified" in statuses
-                     else "failed_record" if "failed" in statuses else "no_decisive_record")
-                counts[key]+=1
-            checks["acceptance"]={"state":"ledger_observed","required":len(spec["acceptance_tests"]),
-                                  "counts":counts,"step_status":plan["steps"][spec["id"]]["status"],
-                                  "plan_hash":plan["plan_hash"]}
+            checks["acceptance"]=dict(acceptance_observation(spec,relevant,True),
+                                      step_status=plan["steps"][spec["id"]]["status"],
+                                      plan_hash=plan["plan_hash"])
         except (OSError,ValueError,KeyError,TypeError,AttributeError,StopIteration):
             checks["acceptance"]={"state":"unavailable"}
     if row["source"]!="controller":
