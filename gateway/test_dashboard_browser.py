@@ -676,6 +676,37 @@ class DashboardBrowserTests(unittest.TestCase):
             expect(field).to_have_value("")
             expect(self.page.locator("#unified-select")).to_be_disabled()
 
+    def test_project_verification_filters_completed_gaps_and_opens_exact_evidence(self):
+        for project,run in (("Dvir-Core","verify-core"),("Other","verify-other")):
+            plan=plans.plan_create({"goal":"Synthetic project verification","steps":[
+                {"id":"verify-a","action":"Test","dependencies":[],
+                 "acceptance_tests":["test-a","test-b"],"expected_files":["fixture.txt"],"rollback":"None"}]},
+                "fixture-planner",project)
+            pid=plan["plan_id"]
+            if project=="Dvir-Core":
+                plans.plan_review(pid,"fixture-reviewer","accepted","Synthetic review")
+                plans.plan_approve(pid,plan["plan_hash"],"Synthetic approval")
+                plans.plan_claim(pid,"verify-a","fixture-executor")
+                plans.plan_finish_step(pid,"verify-a","done",{"test-a":"reported","test-b":"reported"})
+            self.store.append(dict(run_id=run,step_id="verify-a",evidence_id="e",
+                observed_at_utc="2026-12-11T00:00:00Z",project=project,plan_id=pid,
+                source="controller",claim="Synthetic",status="verified",acceptance_criterion="test-a"))
+        self.page.reload()
+        rows=self.page.locator("#verification-steps tr")
+        expect(rows).to_have_count(3)
+        self.page.locator("#verification-project").select_option("Other")
+        expect(rows).to_have_count(2)
+        self.page.locator("#verification-gaps").check()
+        expect(rows).to_have_count(1)
+        self.page.locator("#verification-project").select_option("")
+        expect(rows).to_have_count(2)
+        expect(rows.nth(1)).to_contain_text("Dvir-Core")
+        rows.nth(1).get_by_role("button",name="פתח ראיות").click()
+        expect(self.page.locator("#evidence-scope")).to_contain_text("verify-a")
+        expect(self.page.locator("#evidence tr")).to_have_count(2)
+        expect(self.page.locator("#evidence tr").nth(1)).to_contain_text("verify-core")
+        expect(self.page.locator("#project-verification-state")).to_contain_text("אין אישור כולל")
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
