@@ -1039,6 +1039,73 @@ class DashboardBrowserTests(unittest.TestCase):
         expect(self.page.locator("#executive-comparison-state")).to_have_text("")
         self.assertEqual(plans.plan_get(plan["plan_id"])["status"],"draft")
 
+    def test_workspace_navigation_mobile_and_synthetic_previews(self):
+        plan=plans.plan_create({"goal":"Synthetic workspace preview","steps":[
+            {"id":"preview-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        archive_png(self.archive,self.store,"workspace-preview","preview-a",fixture_png(),
+                    owner_approved=True,project="Dvir-Core",plan_id=plan["plan_id"])
+        self.page.set_viewport_size({"width":1440,"height":1000})
+        self.page.reload()
+        nav=self.page.locator("#workspace-nav")
+        expect(nav.locator('[data-view="all"]')).to_have_attribute("aria-pressed","true")
+        expect(self.page.locator("#evidence")).to_be_visible()
+        nav.locator('[data-view="overview"]').click()
+        expect(self.page.locator("#executive-panel")).to_be_visible()
+        expect(self.page.locator("#evidence")).to_be_hidden()
+        expect(nav.locator('[data-view="overview"]')).to_have_attribute("aria-pressed","true")
+        row=self.page.locator("#executive-projects tr").filter(has_text="Dvir-Core")
+        expect(row).to_have_count(1)
+        previews={"workspace-overview-synthetic.png":self.page.screenshot(full_page=True)}
+        row.get_by_role("button",name="פתח ראיות",exact=True).click()
+        expect(nav.locator('[data-view="evidence"]')).to_have_attribute("aria-pressed","true")
+        expect(self.page.locator("#executive-panel")).to_be_hidden()
+        expect(self.page.locator("#evidence")).to_be_visible()
+        expect(self.page.locator("#evidence-scope")).to_contain_text("Dvir-Core")
+        self.page.locator("#evidence tr").filter(has_text="workspace-preview").get_by_role("button",name="הצג תמונה").click()
+        expect(self.page.locator("#evidence-image")).to_be_visible()
+        previews["workspace-evidence-synthetic.png"]=self.page.screenshot(full_page=True)
+        self.page.evaluate("() => refresh()")
+        expect(nav.locator('[data-view="evidence"]')).to_have_attribute("aria-pressed","true")
+        expect(self.page.locator("#executive-panel")).to_be_hidden()
+        nav.locator('[data-view="overview"]').click()
+        row.get_by_role("button",name="פתח איכות").click()
+        expect(nav.locator('[data-view="quality"]')).to_have_attribute("aria-pressed","true")
+        expect(self.page.locator("#quality-project")).to_have_value("Dvir-Core")
+        nav.locator('[data-view="overview"]').click()
+        row.get_by_role("button",name="הקשר להמשך").click()
+        expect(nav.locator('[data-view="continuity"]')).to_have_attribute("aria-pressed","true")
+        expect(self.page.locator("#resume-panel")).to_be_visible()
+        nav.locator('[data-view="overview"]').click()
+        row.get_by_role("button",name="מסירות",exact=True).click()
+        expect(nav.locator('[data-view="delivery"]')).to_have_attribute("aria-pressed","true")
+        expect(self.page.locator("#delivery-project")).to_have_value("Dvir-Core")
+        self.page.set_viewport_size({"width":390,"height":844})
+        nav.locator('[data-view="overview"]').click()
+        self.assertTrue(self.page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth + 1"))
+        previews["workspace-mobile-synthetic.png"]=self.page.screenshot(full_page=True)
+        nav.locator('[data-view="all"]').click()
+        expect(self.page.locator("#executive-panel")).to_be_visible()
+        expect(self.page.locator("#evidence")).to_be_visible()
+        self.assertEqual(plans.plan_get(plan["plan_id"])["status"],"draft")
+        export_dir=os.environ.get("DVIR_CI_SCREENSHOT_DIR")
+        if export_dir:
+            if os.environ.get("GITHUB_ACTIONS")!="true":raise RuntimeError("CI export only")
+            output=Path(export_dir)
+            output.mkdir(mode=0o700,parents=True,exist_ok=True)
+            refs=[]
+            for filename,data in previews.items():
+                self.assertTrue(data.startswith(b"\x89PNG\r\n\x1a\n"))
+                (output/filename).write_bytes(data)
+                refs.append({"filename":filename,"sha256":hashlib.sha256(data).hexdigest(),
+                             "byte_length":len(data),"width":struct.unpack(">II",data[16:24])[0],
+                             "height":struct.unpack(">II",data[16:24])[1]})
+            (output/"workspace-previews.json").write_text(json.dumps({
+                "classification":"synthetic_ci_fixture","owner_data":False,
+                "commit_sha":os.environ["GITHUB_SHA"],"workflow_run_id":os.environ["GITHUB_RUN_ID"],
+                "images":refs},indent=2),encoding="utf-8")
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
