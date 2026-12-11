@@ -20,6 +20,22 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 validate_record(dict(self.record(), **{key:value}))
 
+    def test_explicit_plan_reference(self):
+        plan_id = "12345678-1234-4321-abcd-123456789abc"
+        record = dict(self.record(), project="Dvir-Core", plan_id=plan_id)
+        self.assertEqual(validate_record(record), record)
+        self.assertNotIn("plan_id", validate_record(self.record()))
+
+    def test_invalid_plan_references_rejected(self):
+        plan_id = "12345678-1234-4321-abcd-123456789abc"
+        for changes in ({"project":"Dvir-Core"}, {"plan_id":plan_id},
+                        {"project":"../secret","plan_id":plan_id},
+                        {"project":"Dvir-Core","plan_id":"../bad"},
+                        {"project":"Dvir-Core","plan_id":plan_id,
+                         "source":"model","status":"model_reported"}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                validate_record(dict(self.record(), **changes))
+
     def test_artifact_paths(self):
         artifact = dict(path="run/image.png", byte_length=12, sha256="a"*64, media_type="image/png")
         validate_record(dict(self.record(), artifact=artifact))
