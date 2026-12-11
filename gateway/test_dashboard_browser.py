@@ -255,6 +255,31 @@ class DashboardBrowserTests(unittest.TestCase):
         row.get_by_role("button",name="ראיות לנקודת ההמשך").click()
         expect(self.page.locator("#evidence-scope")).to_contain_text("resume-a")
 
+    def test_resume_context_refresh_and_manual_selection(self):
+        plan=plans.plan_create({"goal":"PRIVATE FIXTURE GOAL","steps":[
+            {"id":"resume-a","action":"PRIVATE ACTION","dependencies":[],
+             "acceptance_tests":["PRIVATE TEST"],"expected_files":[],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        self.page.reload()
+        row=self.page.locator("#continuity tr").filter(has_text=plan["plan_id"])
+        row.get_by_role("button",name="חבילת הקשר").click()
+        field=self.page.locator("#resume-json")
+        expect(field).to_be_visible()
+        context=json.loads(field.input_value())
+        self.assertEqual(context["state"],"review_required")
+        self.assertEqual(context["acceptance_test_count"],1)
+        self.assertFalse(context["execution_authorized"])
+        self.assertNotIn("PRIVATE",field.input_value())
+        plans.plan_review(plan["plan_id"],"fixture-reviewer","accepted","PRIVATE REVIEW")
+        plans.plan_approve(plan["plan_id"],plan["plan_hash"],"PRIVATE APPROVAL")
+        self.page.evaluate("() => refresh()")
+        expect(field).to_have_value(__import__("re").compile('"state": "ready"'))
+        self.page.locator("#resume-select").click()
+        self.assertTrue(field.evaluate("(e) => e.selectionStart === 0 && e.selectionEnd === e.value.length"))
+        self.page.locator("#resume-close").click()
+        expect(field).to_be_hidden()
+        expect(field).to_have_value("")
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
