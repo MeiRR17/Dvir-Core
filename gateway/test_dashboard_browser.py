@@ -992,6 +992,12 @@ class DashboardBrowserTests(unittest.TestCase):
         self.page.locator("#delivery-compare").click()
         expect(self.page.locator("#delivery-diff")).to_contain_text("נוסף לרשימה")
         expect(self.page.locator("#delivery-diff")).to_contain_text("אותה חתימה")
+        expect(self.page.locator("#cycle-scope")).to_contain_text("זהות התוכניות המוצגות נשמרה")
+        expect(self.page.locator("#cycle-metrics")).to_contain_text("רשומות צילומים")
+        expect(self.page.locator("#cycle-metrics tr").filter(has_text="רשומות צילומים")).to_contain_text("2")
+        self.page.locator("#delivery-older").select_option("")
+        expect(self.page.locator("#cycle-scope")).to_have_text("")
+        expect(self.page.locator("#cycle-metrics tr")).to_have_count(1)
         with self.page.expect_download() as downloaded:
             self.page.locator("#delivery-history").get_by_role("button",name="הורד גרסה").first.click()
         path=self.root/"history-download.zip"
