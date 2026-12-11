@@ -359,6 +359,63 @@ class DashboardEvidenceTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     registry.reconcile_result(root,bad,evidence)
 
+    def test_commit_verification_scope_and_ancestry(self):
+        import commit_verification as cv
+        sha="a"*40
+        row={"run_id":"r","evidence_id":"e","project":"Dvir-Core",
+             "link_state":"matched","source":"controller","commit_sha":sha}
+        evidence={"state":"available","records":[row]}
+        def compare(status,merge,base=sha):
+            return {"status":status,"base_commit":{"sha":base},"merge_base_commit":{"sha":merge}}
+        with mock.patch.object(cv,"compare_public") as api:
+            for status,merge,base,expected in (
+                ("ahead",sha,sha,"reachable"),("identical",sha,sha,"reachable"),
+                ("diverged","b"*40,sha,"not_reachable"),
+                ("behind","b"*40,sha,"not_reachable"),
+                ("ahead","b"*40,sha,"unavailable"),
+                ("ahead",sha,"b"*40,"unavailable")):
+                api.return_value=compare(status,merge,base)
+                out=cv.verify_registered_commit(evidence,"r","e")
+                self.assertEqual(out["state"],expected)
+                self.assertEqual(out["commit_reverified"],expected=="reachable")
+                self.assertFalse(out["execution_authorized"])
+                self.assertFalse(out["attribution_verified"])
+                api.assert_called_with("MeiRR17/Dvir-Core","feature/agent-gateway-subscription-only",sha)
+            api.side_effect=OSError("offline")
+            self.assertEqual(cv.verify_registered_commit(evidence,"r","e")["state"],"unavailable")
+            api.reset_mock()
+            for changes,expected in (({"project":"Other"},"not_approved"),
+                    ({"link_state":"unresolved"},"not_eligible"),
+                    ({"source":"model"},"not_eligible"),
+                    ({"commit_sha":None},"no_commit")):
+                out=cv.verify_registered_commit({"state":"available","records":[dict(row,**changes)]},"r","e")
+                self.assertEqual(out["state"],expected)
+            self.assertEqual(cv.verify_registered_commit({"state":"unavailable","records":[]},"r","e")["state"],"ledger_unavailable")
+            with self.assertRaises(ValueError):
+                cv.verify_registered_commit(evidence,"../r","e")
+            api.assert_not_called()
+
+    def test_commit_verification_transport_is_fixed_and_bounded(self):
+        import commit_verification as cv
+        sha="a"*40
+        with mock.patch.object(cv.urllib.request,"build_opener") as build:
+            response=build.return_value.open.return_value.__enter__.return_value
+            response.read.return_value=b'{"status":"ahead"}'
+            self.assertEqual(cv.compare_public("MeiRR17/Dvir-Core","feature/agent-gateway-subscription-only",sha),{"status":"ahead"})
+            request=build.return_value.open.call_args.args[0]
+            self.assertEqual(request.full_url,"https://api.github.com/repos/MeiRR17/Dvir-Core/compare/"+sha+"...feature%2Fagent-gateway-subscription-only?per_page=1")
+            self.assertIsNone(request.get_header("Authorization"))
+            self.assertEqual(build.call_args.args[0].proxies,{})
+            self.assertIsInstance(build.call_args.args[1],cv.NoRedirect)
+            response.read.assert_called_with(cv.MAX_RESPONSE+1)
+            response.read.return_value=b"x"*(cv.MAX_RESPONSE+1)
+            with self.assertRaises(ValueError):
+                cv.compare_public("MeiRR17/Dvir-Core","feature/agent-gateway-subscription-only",sha)
+            build.reset_mock()
+            with self.assertRaises(ValueError):
+                cv.compare_public("Other/Repo","main",sha)
+            build.assert_not_called()
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
