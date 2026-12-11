@@ -1,6 +1,5 @@
 """Local delivery ZIP: only exact registered, byte-verified artifacts; no executable archive paths."""
 import hashlib
-import html
 import io
 import json
 import os
@@ -13,6 +12,7 @@ from contextlib import closing
 from evidence import validate_record
 from evidence_artifacts import private_descriptor, MAX_RECHECK_BYTES
 from delivery_manifest import build_delivery
+from delivery_viewer import render_viewer
 
 MAX_TOTAL=64*1024*1024
 MAX_FILES=40
@@ -63,7 +63,6 @@ def _build_archive(root,snapshot,project):
     buffer=io.BytesIO()
     total=0
     included=0
-    esc=lambda value:html.escape(str(value),quote=True)
     with zipfile.ZipFile(buffer,"w",compression=zipfile.ZIP_STORED) as archive:
         archive.writestr("manifest.json",json.dumps(manifest,ensure_ascii=False,indent=2))
         for index,ref in enumerate(manifest["evidence_references"],1):
@@ -104,12 +103,5 @@ def _build_archive(root,snapshot,project):
                 "delivery_authorized":False,"execution_authorized":False,
                 "semantic_validation":False,"ci_reverified":False}
         archive.writestr("artifact-index.json",json.dumps(report,ensure_ascii=False,indent=2))
-        rows=[]
-        for e in entries:
-            name=e.get("archive_path")
-            link=('<a href="'+esc(name)+'">Open bytes</a>') if name else ""
-            preview=('<img loading="lazy" src="'+esc(name)+'" alt="Registered screenshot">') if e.get("png_signature") else ""
-            rows.append("<tr><td>"+esc(e["run_id"])+" / "+esc(e["evidence_id"])+"</td><td>"+esc(e["state"])+"</td><td>"+link+preview+"</td></tr>")
-        page=('<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src \'self\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><title>Delivery evidence</title><style>body{font:16px system-ui;margin:32px;color:#182333}table{border-collapse:collapse;width:100%}td,th{padding:12px;border-bottom:1px solid #ccc;text-align:left}img{display:block;max-width:480px;width:100%;margin-top:8px}</style><h1>'+esc(project)+'</h1><p>Local evidence archive. Byte integrity only; not a delivery approval. No CI recheck or semantic validation. Treat contents as private.</p><p><a href="manifest.json">Manifest</a> · <a href="artifact-index.json">Artifact index</a></p><table><tr><th>Evidence</th><th>State</th><th>Artifact</th></tr>'+"".join(rows)+"</table></html>")
-        archive.writestr("index.html",page)
+        archive.writestr("index.html",render_viewer(manifest,report))
     return buffer.getvalue()
