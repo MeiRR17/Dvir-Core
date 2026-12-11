@@ -87,3 +87,28 @@ python3 gateway/workflow_lifecycle.py stop
 The managed server uses the fixed loopback address http://127.0.0.1:18766 and an owner-only Unix-domain control socket in the private runtime root. Start is idempotent for the already managed instance. Stop requests shutdown through the socket, never by killing a PID found in a file. Status describes the managed instance only, not an independently launched foreground server. Health checks the HTTP landing page and instance identity; it does not validate provider credentials, quota, or all workflow functions. A port conflict blocks startup; do not terminate an unrelated listener automatically. Keep the runtime root path short enough for the platform's Unix socket limit.
 
 No launch-at-login service, upgrade, or rollback is installed automatically. Do not run the foreground dashboard and managed dashboard concurrently. No private runtime data is transferred to GitHub. Actual Mac commissioning and owner approval remain separate release gates.
+
+### Reviewed code release staging and rollback
+
+The release manager does not pull, merge, push, or automatically restart anything. Fetch the approved development branch into the existing checkout using the normal authenticated Git workflow. Review the exact full commit SHA and its CI evidence before running the staging command. The origin URL is restricted to MeiRR17/Dvir-Core; the candidate must be reachable from the local origin/feature/agent-gateway-subscription-only tracking ref. That ref is not independently authenticated or refreshed by this tool.
+
+```sh
+python3 gateway/release_manager.py stage FULL_REVIEWED_COMMIT_SHA --approved-reviewed-commit
+python3 gateway/workflow_lifecycle.py stop
+python3 gateway/release_manager.py select FULL_REVIEWED_COMMIT_SHA
+python3 gateway/release_manager.py start-selected
+python3 gateway/workflow_lifecycle.py health
+```
+
+The staged gateway tree is stored privately, separately from the Git checkout, and its local file digests are checked before selection and startup. At most five releases are retained; no automatic deletion. The candidate runs the isolated smoke test under a temporary HOME. This is not a security sandbox for arbitrary untrusted code: only explicitly reviewed commits may be staged. No CI result is automatically fetched or certified.
+
+To return to the previous selected code release:
+
+```sh
+python3 gateway/workflow_lifecycle.py stop
+python3 gateway/release_manager.py rollback
+python3 gateway/release_manager.py start-selected
+python3 gateway/workflow_lifecycle.py health
+```
+
+Rollback changes the selected code only; it does not restore databases or reverse data migrations. The first selection has no previous release. Verify state-schema compatibility before switching. Do not run a foreground or unmanaged server concurrently, and do not change code while requests are still in flight. The actual Mac has not been commissioned by this procedure.
