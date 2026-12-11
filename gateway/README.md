@@ -61,3 +61,13 @@ Open http://127.0.0.1:18766 locally. Stop the foreground process with Ctrl+C. Do
 The dashboard exposes workspaces for overview, tasks, continuity, evidence, quality, delivery and access settings. Keep the private state directory outside the repository. Archive export and version registration require explicit local interaction. Never publish private screenshots or delivery packages. Synthetic CI screenshots are not owner data.
 
 Release gates: Linux regression and Chromium integration, actual owner-authorized macOS commissioning, end-to-end local evidence/ZIP validation, and separate approval before any merge. A cancelled macOS job is not a pass. 
+
+### Isolated end-to-end smoke test
+
+Before touching the owner's local state, run:
+
+```sh
+python3 gateway/commissioning_smoke.py
+```
+
+This starts a separate Python subprocess with a temporary HOME, synthetic plan and screenshot, and a dynamically allocated loopback port. It exercises the dashboard and snapshot, rejects invalid Host/Origin/CSRF requests, saves and reloads a delivery ZIP, validates its stored digest, and confirms the synthetic plan remains a draft. The subprocess and temporary state are cleaned up. No provider calls are part of the test. A passing smoke test is not commissioning of the actual Mac or approval for production use. The smoke test is also included in the evidence regression suite.
