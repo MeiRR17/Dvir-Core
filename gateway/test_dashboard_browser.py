@@ -1073,14 +1073,24 @@ class DashboardBrowserTests(unittest.TestCase):
         row.get_by_role("button",name="פתח איכות").click()
         expect(nav.locator('[data-view="quality"]')).to_have_attribute("aria-pressed","true")
         expect(self.page.locator("#quality-project")).to_have_value("Dvir-Core")
+        expect(self.page.locator("#quality-findings tr")).not_to_have_count(0)
+        previews["workspace-quality-synthetic.png"]=self.page.screenshot(full_page=True)
         nav.locator('[data-view="overview"]').click()
         row.get_by_role("button",name="הקשר להמשך").click()
         expect(nav.locator('[data-view="continuity"]')).to_have_attribute("aria-pressed","true")
         expect(self.page.locator("#resume-panel")).to_be_visible()
+        previews["workspace-continuity-synthetic.png"]=self.page.screenshot(full_page=True)
         nav.locator('[data-view="overview"]').click()
         row.get_by_role("button",name="מסירות",exact=True).click()
         expect(nav.locator('[data-view="delivery"]')).to_have_attribute("aria-pressed","true")
         expect(self.page.locator("#delivery-project")).to_have_value("Dvir-Core")
+        previews["workspace-delivery-synthetic.png"]=self.page.screenshot(full_page=True)
+        nav.locator('[data-view="settings"]').click()
+        expect(self.page.locator("#diagnostics-panel")).to_be_visible()
+        self.page.route(self.url+"/system-diagnostics",lambda route:route.continue_() if route.request.method=="GET" else route.abort())
+        self.page.locator("#diagnostics-check").click()
+        expect(self.page.locator("#diagnostics-state")).to_contain_text("תצפית בלבד")
+        previews["workspace-diagnostics-synthetic.png"]=self.page.screenshot(full_page=True)
         self.page.set_viewport_size({"width":390,"height":844})
         nav.locator('[data-view="overview"]').click()
         self.assertTrue(self.page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth + 1"))
@@ -1102,7 +1112,7 @@ class DashboardBrowserTests(unittest.TestCase):
                              "byte_length":len(data),"width":struct.unpack(">II",data[16:24])[0],
                              "height":struct.unpack(">II",data[16:24])[1]})
             (output/"workspace-previews.json").write_text(json.dumps({
-                "classification":"synthetic_ci_fixture","owner_data":False,
+                "schema_version":2,"classification":"synthetic_ci_fixture","owner_data":False,
                 "commit_sha":os.environ["GITHUB_SHA"],"workflow_run_id":os.environ["GITHUB_RUN_ID"],
                 "images":refs},indent=2),encoding="utf-8")
 
