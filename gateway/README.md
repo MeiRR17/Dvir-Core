@@ -134,4 +134,14 @@ For CI runs with the four-image bundle enabled, download the artifact ZIP from t
 python3 gateway/screenshot_bundle.py downloaded.zip --commit FULL_COMMIT_SHA --run-id RUN_ID --archive-sha256 EXPECTED_ZIP_SHA256
 ```
 
-The validator requires exactly the full dashboard, overview, evidence, and mobile PNG files plus their two manifests, checks bounded ZIP members, the run and commit metadata, individual image digests and header dimensions. A matching externally obtained archive digest establishes consistency with that digest, not independent authentication of the creator or proof of a successful owner Mac deployment. PNG header validation is not full image decoding. The files depict isolated synthetic fixtures, not the owner's project data.
+The validator accepts the exact historical four-image schema or the expanded eight-image schema (including quality, continuity, delivery and diagnostics), plus their two manifests, checks bounded ZIP members, the run and commit metadata, individual image digests and header dimensions. A matching externally obtained archive digest establishes consistency with that digest, not independent authentication of the creator or proof of a successful owner Mac deployment. PNG header validation is not full image decoding. The files depict isolated synthetic fixtures, not the owner's project data.
+
+### Visual development history
+
+Compare two verified CI screenshot archives without extraction:
+
+```sh
+python3 gateway/visual_history.py --older older.zip --older-commit OLD_SHA --older-run OLD_RUN --older-sha256 OLD_ARCHIVE_DIGEST --newer newer.zip --newer-commit NEW_SHA --newer-run NEW_RUN --newer-sha256 NEW_ARCHIVE_DIGEST
+```
+
+Use full commit hashes, exact run IDs, and the independently obtained GitHub artifact digests. The report distinguishes identical bytes, changed bytes, changed dimensions, newly captured views and views not captured in the newer bundle. Changes may reflect timestamps, fixture differences, rendering environment or layout; they do not establish UX improvement or regression. The report does not compare decoded pixels or authorize release.
