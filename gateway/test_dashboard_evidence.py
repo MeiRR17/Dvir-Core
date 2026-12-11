@@ -108,6 +108,34 @@ class DashboardEvidenceTests(unittest.TestCase):
         self.assertTrue(all(r["recent_evidence"] is None and r["recent_screenshots"] is None
                             for r in missing))
 
+    def test_activity_timeline_orders_and_preserves_attribution(self):
+        plan = {"project":"Dvir-Core","plan_id":"plan-a","created_at":1,
+                "review":{"at":2,"decision":"accepted","findings":"private review"},
+                "approved_at":3,"steps":{"step-a":{"status":"done","claimed_at":4,
+                "finished_at":5,"evidence":{"test":"private result"}}}}
+        events = dashboard.plan_timeline(plan)
+        self.assertEqual([e["kind"] for e in events],
+                         ["plan_created","plan_reviewed","plan_approved","step_claimed","step_finished"])
+        base = {"project":"Dvir-Core","plan_id":"plan-a","step_id":"step-a",
+                "observed_at_utc":"1970-01-01T00:00:05.500000Z","status":"verified",
+                "run_id":"run","evidence_id":"matched","screenshot_registered":True,
+                "link_state":"matched"}
+        evidence = {"records":[base,dict(base,evidence_id="wrong",link_state="unresolved",
+                                         observed_at_utc="1970-01-01T00:00:06Z")]}
+        tasks = [{"task_id":"task-a","provider":"codex","status":"failed",
+                  "started_at":4.5,"finished_at":7,"project":"Dvir-Core"}]
+        timeline = dashboard.activity_timeline([{"timeline":events}], evidence, tasks)
+        self.assertEqual(timeline[0]["kind"], "agent_finished")
+        self.assertIsNone(timeline[0]["project"])
+        self.assertEqual(timeline[1]["evidence_id"], "wrong")
+        self.assertIsNone(timeline[1]["project"])
+        self.assertEqual(timeline[2]["evidence_id"], "matched")
+        self.assertEqual(timeline[2]["project"], "Dvir-Core")
+        self.assertEqual(timeline[3]["kind"], "step_finished")
+        self.assertNotIn("private", str(timeline))
+        self.assertEqual(len(dashboard.activity_timeline([{"timeline":events*50}],
+                         {"records":[]}, [])), 200)
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
