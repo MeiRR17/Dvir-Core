@@ -15,6 +15,7 @@ from unittest import mock
 from playwright.sync_api import sync_playwright, expect
 
 import dashboard
+import plans
 import evidence_screenshots
 from evidence_screenshots import archive_png, capture_dashboard
 from evidence_gallery import read_screenshot
@@ -143,6 +144,30 @@ class DashboardBrowserTests(unittest.TestCase):
         self.assertIsNone(image.get_attribute("src"))
         self.show_image()
         expect(image).to_be_visible()
+
+    def test_plan_step_drilldown_excludes_unresolved_and_legacy(self):
+        plan = plans.plan_create({"goal":"Synthetic plan", "steps":[
+            {"id":"step-a", "action":"Test", "dependencies":[],
+             "acceptance_tests":["test"], "expected_files":[], "rollback":"None"}]},
+            "fixture-planner", "Dvir-Core")
+        for run, project in (("matched-run","Dvir-Core"), ("wrong-run","Other")):
+            archive_png(self.archive, self.store, run, "step-a", fixture_png(),
+                        owner_approved=True, project=project, plan_id=plan["plan_id"])
+        self.page.reload()
+        step = self.page.locator("#plan-steps tr").filter(has_text="step-a")
+        expect(step).to_have_count(1)
+        expect(step.locator("td").nth(3)).to_have_text("pending")
+        expect(step.locator("td").nth(4)).to_have_text("1")
+        expect(step.locator("td").nth(5)).to_have_text("1")
+        step.get_by_role("button", name="ראיות השלב").click()
+        rows = self.page.locator("#evidence tr")
+        expect(rows).to_have_count(2)
+        expect(rows.nth(1)).to_contain_text("matched-run")
+        expect(self.page.locator("#evidence-scope")).to_contain_text(plan["plan_id"])
+        self.page.evaluate("() => refresh()")
+        expect(rows).to_have_count(2)
+        self.page.locator("#evidence-scope-clear").click()
+        expect(rows).to_have_count(4)
 
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
