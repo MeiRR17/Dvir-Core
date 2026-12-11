@@ -32,6 +32,18 @@ class ScreenshotTests(unittest.TestCase):
         self.assertEqual(target.read_bytes(), PNG)
         self.assertEqual(target.stat().st_mode & 0o777, 0o600)
 
+    def test_linked_archive_persists_context(self):
+        plan_id = "12345678-1234-4321-abcd-123456789abc"
+        record = archive_png(self.root, self.store, "run", "step", PNG,
+                             owner_approved=True, project="Dvir-Core", plan_id=plan_id)
+        self.assertEqual(record["project"], "Dvir-Core")
+        self.assertEqual(record["plan_id"], plan_id)
+        self.assertEqual(self.store.history("run")["records"], [record])
+        with self.assertRaises(ValueError):
+            archive_png(self.root, self.store, "bad-run", "step", PNG,
+                        owner_approved=True, project="Dvir-Core")
+        self.assertFalse((self.root / "bad-run").exists())
+
     def test_invalid_input(self):
         for run, data in (("../escape", PNG), ("run", b"not an image")):
             with self.subTest(run=run), self.assertRaises(ValueError):
