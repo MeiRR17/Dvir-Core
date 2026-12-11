@@ -6,6 +6,7 @@ import html, json, pathlib, secrets, time, urllib.parse, http.server
 import runtime as r
 import jobs as j
 import projects
+import plans as plan_records
 import sqlite3
 from contextlib import closing
 from evidence import validate_record
@@ -20,9 +21,20 @@ def evidence_snapshot(database):
         with closing(sqlite3.connect(database.absolute().as_uri()+"?mode=ro",uri=True,timeout=2)) as db:
             rows=db.execute("SELECT payload FROM evidence ORDER BY rowid DESC LIMIT 100").fetchall()
         records=[]
+        plan_cache={}
         for (payload,) in rows:
             d=validate_record(json.loads(payload))
-            records.append({k:d[k] for k in ("run_id","step_id","evidence_id","observed_at_utc","source","status","acceptance_criterion")} | {"commit_sha":d.get("commit_sha"),"artifact_registered":"artifact" in d,"screenshot_registered":d.get("artifact",{}).get("media_type")=="image/png"})
+            project,plan_id=d.get("project"),d.get("plan_id")
+            link_state="unlinked"
+            if plan_id is not None:
+                if plan_id not in plan_cache:
+                    try:
+                        plan_cache[plan_id]=plan_records.read(database.parent/"plans"/(plan_id+".json"))
+                    except (OSError,ValueError,TypeError,KeyError,AttributeError):
+                        plan_cache[plan_id]=None
+                plan=plan_cache[plan_id]
+                link_state="matched" if plan is not None and plan.get("project")==project and d["step_id"] in plan["steps"] else "unresolved"
+            records.append({k:d[k] for k in ("run_id","step_id","evidence_id","observed_at_utc","source","status","acceptance_criterion")} | {"project":project,"plan_id":plan_id,"link_state":link_state,"commit_sha":d.get("commit_sha"),"artifact_registered":"artifact" in d,"screenshot_registered":d.get("artifact",{}).get("media_type")=="image/png"})
         return {"state":"available","records":records}
     except (sqlite3.Error,OSError,ValueError,TypeError,KeyError):
         return {"state":"unavailable","records":[]}
@@ -39,7 +51,7 @@ def snapshot():
     return {"evidence":evidence_snapshot(r.ROOT/"evidence.sqlite"),"tasks":tasks,"plans":plans,"projects":projects.project_inventory()["projects"],"billing_attestation":{"claude":r.billing("claude"),"codex":r.billing("codex")},"models":r.MODEL,"checked_at":time.time()}
 PAGE="""<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dvir Agent Gateway</title>
 <style>body{background:#f5f6f8;color:#172333;font:15px system-ui;margin:0}main{max-width:1100px;margin:auto;padding:28px}h1{margin:0}h2{font-size:19px}small{color:#566579}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.card,section{background:white;border:1px solid #dce1e8;border-radius:12px;padding:16px;margin:12px 0}.value{font-size:28px;font-weight:650}table{border-collapse:collapse;width:100%;text-align:right;font-size:13px}td,th{padding:10px;border-bottom:1px solid #e6e9ef;word-break:break-word}button{border:1px solid #b4c0cf;border-radius:6px;background:white;padding:7px 12px;cursor:pointer}.scroll{overflow:auto}.evidence-controls{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:12px 0}.evidence-controls input[type=search]{padding:8px;border:1px solid #b4c0cf;border-radius:6px;min-width:180px;max-width:100%}.ok{color:#15744c}.warn{color:#a46215}</style>
-<main><h1>Dvir Agent Gateway</h1><small>מערכת ניהול מקומית • ללא חשיפה לרשת • נתוני מצב בלבד</small><p id="updated"></p><div class="cards" id="cards"></div><section><h2>משימות סוכנים</h2><div class="scroll"><table id="tasks"></table></div></section><section><h2>תוכניות ביצוע</h2><table id="plans"></table></section><section><h2>ראיות ביצוע</h2><small id="evidence-state"></small><div class="evidence-controls"><label for="evidence-search">חיפוש ראיות</label><input id="evidence-search" type="search" placeholder="הרצה, שלב או commit"><label><input id="evidence-images-only" type="checkbox"> תמונות בלבד</label><small id="evidence-count" aria-live="polite"></small></div><div class="scroll"><table id="evidence"></table></div><h3>תמונות שמורות</h3><p id="image-state" role="status"></p><button id="image-close" hidden>סגור תמונה</button><img id="evidence-image" hidden alt="צילום מסך שמור" style="max-width:100%;height:auto"></section><section><h2>הרשאות פרויקטים</h2><div class="scroll"><table id="projects"></table></div></section></main>
+<main><h1>Dvir Agent Gateway</h1><small>מערכת ניהול מקומית • ללא חשיפה לרשת • נתוני מצב בלבד</small><p id="updated"></p><div class="cards" id="cards"></div><section><h2>משימות סוכנים</h2><div class="scroll"><table id="tasks"></table></div></section><section><h2>תוכניות ביצוע</h2><table id="plans"></table></section><section><h2>ראיות ביצוע</h2><small id="evidence-state"></small><div class="evidence-controls"><label for="evidence-search">חיפוש ראיות</label><input id="evidence-search" type="search" placeholder="פרויקט, תוכנית, שלב או commit"><label><input id="evidence-images-only" type="checkbox"> תמונות בלבד</label><small id="evidence-count" aria-live="polite"></small></div><div class="scroll"><table id="evidence"></table></div><h3>תמונות שמורות</h3><p id="image-state" role="status"></p><button id="image-close" hidden>סגור תמונה</button><img id="evidence-image" hidden alt="צילום מסך שמור" style="max-width:100%;height:auto"></section><section><h2>הרשאות פרויקטים</h2><div class="scroll"><table id="projects"></table></div></section></main>
 <script>
 const token="__TOKEN__";const esc=x=>String(x??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function table(id,headers,rows){document.getElementById(id).innerHTML="<tr>"+headers.map(x=>"<th>"+esc(x)+"</th>").join("")+"</tr>"+rows.map(r=>"<tr>"+r.map(x=>"<td>"+esc(x)+"</td>").join("")+"</tr>").join("");}
@@ -77,11 +89,11 @@ const ev=lastEvidence;
 const query=document.getElementById("evidence-search").value.trim().toLowerCase();
 const imagesOnly=document.getElementById("evidence-images-only").checked;
 const rows=ev.records.filter(e=>(!imagesOnly||e.screenshot_registered)&&
-(!query||[e.run_id,e.step_id,e.evidence_id,e.status,e.acceptance_criterion,e.commit_sha].some(v=>String(v??"").toLowerCase().includes(query))));
+(!query||[e.project,e.plan_id,e.run_id,e.step_id,e.evidence_id,e.status,e.acceptance_criterion,e.commit_sha].some(v=>String(v??"").toLowerCase().includes(query))));
 document.getElementById("evidence-count").textContent=rows.length+" / "+ev.records.length+" רשומות";
 document.getElementById("evidence-state").textContent=ev.state==="available"?"עד 100 רשומות אחרונות • תיעוד היסטורי, ללא אימות מחדש":ev.state==="not_initialized"?"טרם נוצר מסד ראיות":"מסד הראיות אינו זמין";
-table("evidence",["הרצה","שלב","בדיקה","מקור","מצב","זמן UTC","Commit","תוצר רשום"],rows.map(e=>[e.run_id,e.step_id,e.acceptance_criterion,e.source,e.status,e.observed_at_utc,e.commit_sha,e.artifact_registered?"כן (לא אומת מחדש)":"לא"]));
-rows.forEach((e,i)=>{if(e.screenshot_registered){const b=document.createElement("button");b.textContent="הצג תמונה";b.onclick=()=>showImage(e);document.getElementById("evidence").rows[i+1].cells[7].append(" ",b);}});
+table("evidence",["פרויקט","תוכנית","שיוך","הרצה","שלב","בדיקה","מקור","מצב","זמן UTC","Commit","תוצר רשום"],rows.map(e=>[e.project,e.plan_id,({matched:"תואם לתוכנית",unresolved:"שיוך לא אומת",unlinked:"ללא שיוך"})[e.link_state],e.run_id,e.step_id,e.acceptance_criterion,e.source,e.status,e.observed_at_utc,e.commit_sha,e.artifact_registered?"כן (לא אומת מחדש)":"לא"]));
+rows.forEach((e,i)=>{if(e.screenshot_registered){const b=document.createElement("button");b.textContent="הצג תמונה";b.onclick=()=>showImage(e);document.getElementById("evidence").rows[i+1].cells[10].append(" ",b);}});
 }
 document.getElementById("evidence-search").addEventListener("input",renderEvidence);
 document.getElementById("evidence-images-only").addEventListener("change",renderEvidence);
