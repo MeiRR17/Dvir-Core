@@ -38,6 +38,17 @@ jobs:
           bash gateway/macos/build.sh "$RUNNER_TEMP/DvirWorkflow-Candidate.app"
           /usr/bin/codesign --verify --strict "$RUNNER_TEMP/DvirWorkflow-Candidate.app"
           test -x "$RUNNER_TEMP/DvirWorkflow-Candidate.app/Contents/MacOS/DvirWorkflow"
+          test -f "$RUNNER_TEMP/DvirWorkflow-Candidate.app/Contents/Resources/gateway/workflow_lifecycle.py"
+          test -f "$RUNNER_TEMP/DvirWorkflow-Candidate.app/Contents/Resources/gateway/dashboard.py"
+          python3 -B "$RUNNER_TEMP/DvirWorkflow-Candidate.app/Contents/Resources/gateway/commissioning_smoke.py"
+          /usr/bin/ditto -c -k --keepParent "$RUNNER_TEMP/DvirWorkflow-Candidate.app" "$RUNNER_TEMP/DvirWorkflow-Candidate.zip"
+      - name: Upload compiled candidate for local acceptance
+        uses: actions/upload-artifact@v4
+        with:
+          name: dvir-workflow-macos-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/DvirWorkflow-Candidate.zip
+          if-no-files-found: error
+          retention-days: 7
   browser:
     name: Evidence browser integration (synthetic only)
     # Match the supported OS of the pinned Playwright distribution.
