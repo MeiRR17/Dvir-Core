@@ -574,6 +574,43 @@ class DashboardEvidenceTests(unittest.TestCase):
         plans[0]["status"]="executing"
         self.assertEqual(project()["counts"]["blocker"],2)
 
+    def test_remediation_drafts_are_bounded_deterministic_and_review_only(self):
+        from remediation import build_remediation
+        from plans import validate_plan,digest
+        findings=[{"code":"missing_decisive_record","level":"gap","count":1,
+                   "plan_id":"p","step_id":"s"+str(i)} for i in range(23)]
+        findings.extend([
+            {"code":"full_scope_unverified","level":"unknown","count":None,"plan_id":None,"step_id":None},
+            {"code":"failed_acceptance_record","level":"blocker","count":2,"plan_id":"p","step_id":"a"},
+            {"code":"delivery_authorization_not_checked","level":"unknown","count":None,"plan_id":None,"step_id":None}])
+        quality={"policy_version":1,"coverage":{"max_visible_plans":30,"recent_evidence_limit":100},
+                 "projects":[{"project":"A","findings":findings}]}
+        first=build_remediation(quality,"A")
+        self.assertEqual(first,build_remediation(quality,"A"))
+        self.assertEqual(first["plan_hash"],digest(validate_plan(first["plan"])))
+        self.assertEqual(len(first["plan"]["steps"]),20)
+        self.assertEqual(first["next_offset"],20)
+        self.assertEqual(first["source_findings"][0]["code"],"full_scope_unverified")
+        self.assertEqual(first["source_findings"][1]["code"],"failed_acceptance_record")
+        self.assertEqual(first["plan"]["steps"][1]["dependencies"],["rem-0001"])
+        self.assertFalse(first["execution_authorized"])
+        self.assertFalse(first["delivery_authorized"])
+        self.assertFalse(first["persisted"])
+        second=build_remediation(quality,"A",20)
+        self.assertEqual(second["finding_fingerprint"],first["finding_fingerprint"])
+        self.assertEqual(len(second["plan"]["steps"]),6)
+        self.assertTrue(second["requires_review_of_earlier_batches"])
+        self.assertIsNone(second["next_offset"])
+        self.assertEqual(second["source_findings"][-1]["code"],"delivery_authorization_not_checked")
+        self.assertEqual(second["plan"]["steps"][0]["dependencies"],[])
+        findings.reverse()
+        self.assertEqual(first,build_remediation(quality,"A"))
+        findings[0]["count"]=9
+        self.assertNotEqual(first["finding_fingerprint"],build_remediation(quality,"A")["finding_fingerprint"])
+        for project,offset in (("B",0),("A",True),("A",-20),("A",1),("A",40)):
+            with self.assertRaises(ValueError):
+                build_remediation(quality,project,offset)
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
