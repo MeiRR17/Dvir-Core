@@ -906,6 +906,12 @@ class DashboardBrowserTests(unittest.TestCase):
             import zipfile
             path=self.root/"synthetic-delivery.zip"
             downloaded.value.save_as(path)
+            from delivery_validator import inspect_archive
+            with path.open("rb") as stream:
+                report=inspect_archive(stream)
+            self.assertEqual(report["state"],"consistent_with_recorded_digests")
+            self.assertEqual(report["included_files_checked"],1)
+            self.assertFalse(report["authenticity_verified"])
             with zipfile.ZipFile(path) as z:
                 idx=json.loads(z.read("artifact-index.json"))
                 self.assertEqual(idx["included_files"],1)
