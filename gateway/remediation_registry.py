@@ -7,6 +7,7 @@ import stat
 from contextlib import closing
 from datetime import datetime,timezone
 from remediation import build_remediation,canonical
+import plans
 
 LIMIT=1000
 HISTORY=30
@@ -87,6 +88,55 @@ def reassess(record,snapshot):
     return {"rows":rows,"execution_authorized":False,"delivery_authorized":False,
             "resolution_verified":False,"coverage_limit":100}
 
+def load_baseline(root, baseline_id):
+    if type(baseline_id) is not int or baseline_id<=0:
+        raise ValueError("Invalid baseline ID")
+    path=db_path(root)
+    with closing(sqlite3.connect(path.absolute().as_uri()+"?mode=ro",uri=True,timeout=2)) as db:
+        row=db.execute("SELECT payload FROM baselines WHERE id=?",(baseline_id,)).fetchone()
+    if not row or len(row[0].encode())>65536:
+        raise ValueError("Baseline unavailable")
+    record=json.loads(row[0])
+    if record["execution_authorized"] is not False or record["delivery_authorized"] is not False:
+        raise ValueError("Invalid baseline")
+    return record
+
+def execution_link(root,record):
+    pid=plans.remediation_draft_id(record["project"],record["finding_fingerprint"],record["offset"])
+    path=pathlib.Path(root)/"plans"/(pid+".json")
+    try:
+        d=plans.read(path)
+    except FileNotFoundError:
+        return {"state":"not_registered","plan_id":pid,"execution_authorized":False}
+    except (ValueError,OSError,TypeError,KeyError,AttributeError):
+        return {"state":"unavailable","plan_id":pid,"execution_authorized":False}
+    if (d["project"]!=record["project"] or d["plan_hash"]!=record["plan_hash"] or
+        d.get("remediation_origin")!={"finding_fingerprint":record["finding_fingerprint"],"offset":record["offset"]}):
+        return {"state":"identity_mismatch","plan_id":pid,"execution_authorized":False}
+    return {"state":"linked","plan_id":pid,"plan_status":d["status"],
+            "steps":[{"remediation_step_id":s["id"],"status":d["steps"][s["id"]]["status"]}
+                     for s in d["plan"]["steps"]],"execution_authorized":False}
+
+def create_execution_draft(root,snapshot,baseline_id):
+    record=load_baseline(root,baseline_id)
+    if record["offset"]!=0:
+        raise ValueError("Later batches require separate coordination")
+    link=execution_link(root,record)
+    if link["state"]=="linked":return link
+    if link["state"]!="not_registered":raise ValueError("Existing plan unavailable")
+    draft=build_remediation(snapshot["quality_gates"],record["project"],record["offset"])
+    if (draft["finding_fingerprint"]!=record["finding_fingerprint"] or draft["plan_hash"]!=record["plan_hash"]):
+        raise ValueError("Stale baseline")
+    visible={p["id"]:p["resume_metadata"]["plan_hash"] for p in snapshot["plans"]
+             if p["project"]==record["project"]}
+    if any(visible.get(pid)!=digest for pid,digest in record["original_plan_hashes"].items()):
+        raise ValueError("Original plan identity changed")
+    if pathlib.Path(root)!=pathlib.Path(plans.r.ROOT):
+        raise ValueError("Registry root mismatch")
+    plans.plan_create_remediation_draft(draft["plan"],record["project"],
+                                       record["finding_fingerprint"],record["offset"])
+    return execution_link(root,record)
+
 def history(root,snapshot):
     try:
         path=db_path(root)
@@ -99,7 +149,7 @@ def history(root,snapshot):
             record=json.loads(raw)
             if record["execution_authorized"] is not False or record["delivery_authorized"] is not False:
                 raise ValueError("Invalid baseline")
-            records.append(dict(record,baseline_id=bid,reassessment=reassess(record,snapshot)))
+            records.append(dict(record,baseline_id=bid,reassessment=reassess(record,snapshot),execution_link=execution_link(root,record)))
         return {"state":"available","records":records,"truncated":len(rows)>HISTORY}
     except (OSError,ValueError,KeyError,TypeError,AttributeError,sqlite3.Error):
         return {"state":"unavailable","records":[]}
