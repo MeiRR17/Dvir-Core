@@ -1116,6 +1116,16 @@ class DashboardEvidenceTests(unittest.TestCase):
                     self.assertEqual(state["instance"],"synthetic-instance")
                     self.assertEqual(lifecycle.control_path(root).lstat().st_mode&0o777,0o600)
                     self.assertTrue(lifecycle.health()["dashboard_responding"])
+                    import commissioning_acceptance as acceptance
+                    with mock.patch.object(acceptance.commissioning_preflight,"assess",return_value={"blocking_checks":0}):
+                        report=acceptance.assess_acceptance()
+                    checks={c["name"]:c["state"] for c in report["checks"]}
+                    self.assertEqual(checks["managed_instance"],"passed")
+                    self.assertEqual(checks["landing_page"],"passed")
+                    self.assertEqual(checks["snapshot_contract"],"passed")
+                    self.assertEqual(checks["evidence_ledger_readable"],"not_verified")
+                    self.assertFalse(report["production_ready"])
+                    self.assertNotIn("synthetic-instance",str(report))
                     self.assertEqual(lifecycle.start()["instance"],"synthetic-instance")
                     self.assertEqual(lifecycle.stop()["state"],"not_running")
                     self.assertEqual(proc.wait(timeout=5),0)
@@ -1261,6 +1271,27 @@ class DashboardEvidenceTests(unittest.TestCase):
                 self.assertFalse(result["state_modified"])
                 self.assertNotIn(str(root),json.dumps(result))
                 self.assertFalse((root/"outside").exists())
+
+    def test_commissioning_acceptance_distinguishes_missing_and_synthetic_checks(self):
+        import commissioning_acceptance as acceptance
+        with mock.patch.object(acceptance.commissioning_preflight,"assess",return_value={"blocking_checks":0}), \
+             mock.patch.object(acceptance.lifecycle,"request",return_value={"state":"not_running"}), \
+             mock.patch.object(acceptance.commissioning_smoke,"run_smoke",return_value={"state":"synthetic_smoke_passed"}) as smoke:
+            report=acceptance.assess_acceptance()
+            smoke.assert_not_called()
+            checks={c["name"]:c["state"] for c in report["checks"]}
+            self.assertEqual(checks["isolated_end_to_end"],"not_requested")
+            self.assertEqual(checks["managed_instance"],"not_running")
+            self.assertFalse(report["local_observations_passed"])
+            report=acceptance.assess_acceptance(include_smoke=True)
+            smoke.assert_called_once()
+            checks={c["name"]:c["state"] for c in report["checks"]}
+            self.assertEqual(checks["isolated_end_to_end"],"passed")
+            self.assertEqual(checks["snapshot_contract"],"not_verified")
+            self.assertFalse(report["production_ready"])
+            self.assertFalse(report["actual_owner_identity_verified"])
+            self.assertFalse(report["merge_authorized"])
+            self.assertFalse(report["owner_data_workflow_executed"])
 
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
