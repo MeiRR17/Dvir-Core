@@ -51,7 +51,9 @@ jobs:
           import hashlib, json, os, pathlib, struct
           root = pathlib.Path(os.environ["DVIR_CI_SCREENSHOT_DIR"])
           expected = {"dashboard-synthetic.png", "manifest.json", "workspace-overview-synthetic.png",
-                      "workspace-evidence-synthetic.png", "workspace-mobile-synthetic.png", "workspace-previews.json"}
+                      "workspace-evidence-synthetic.png", "workspace-mobile-synthetic.png", "workspace-previews.json",
+                      "workspace-quality-synthetic.png", "workspace-continuity-synthetic.png",
+                      "workspace-delivery-synthetic.png", "workspace-diagnostics-synthetic.png"}
           assert {p.name for p in root.iterdir()} == expected
           main = json.loads((root / "manifest.json").read_text())
           workspace = json.loads((root / "workspace-previews.json").read_text())
@@ -60,8 +62,9 @@ jobs:
               assert manifest["owner_data"] is False
               assert manifest["commit_sha"] == os.environ["GITHUB_SHA"]
               assert str(manifest["workflow_run_id"]) == os.environ["GITHUB_RUN_ID"]
+          assert workspace["schema_version"] == 2
           entries = [main, *workspace["images"]]
-          assert len(entries) == 4 and {e["filename"] for e in entries} == {n for n in expected if n.endswith(".png")}
+          assert len(entries) == 8 and {e["filename"] for e in entries} == {n for n in expected if n.endswith(".png")}
           for entry in entries:
               path = root / entry["filename"]
               assert path.is_file() and not path.is_symlink()
@@ -70,7 +73,7 @@ jobs:
               assert len(data) == entry["byte_length"]
               assert hashlib.sha256(data).hexdigest() == entry["sha256"]
               assert struct.unpack(">II", data[16:24]) == (entry["width"], entry["height"])
-          print("Verified 4 synthetic captures and 2 manifests for the exact run")
+          print("Verified 8 synthetic captures and 2 manifests for the exact run")
           PY
       - name: Upload verified synthetic dashboard capture
         uses: actions/upload-artifact@v4
@@ -83,5 +86,9 @@ jobs:
             ${{ runner.temp }}/dvir-synthetic-evidence/workspace-evidence-synthetic.png
             ${{ runner.temp }}/dvir-synthetic-evidence/workspace-mobile-synthetic.png
             ${{ runner.temp }}/dvir-synthetic-evidence/workspace-previews.json
+            ${{ runner.temp }}/dvir-synthetic-evidence/workspace-quality-synthetic.png
+            ${{ runner.temp }}/dvir-synthetic-evidence/workspace-continuity-synthetic.png
+            ${{ runner.temp }}/dvir-synthetic-evidence/workspace-delivery-synthetic.png
+            ${{ runner.temp }}/dvir-synthetic-evidence/workspace-diagnostics-synthetic.png
           if-no-files-found: error
           retention-days: 7
