@@ -965,6 +965,43 @@ class DashboardBrowserTests(unittest.TestCase):
         expect(page.locator("article").filter(has_text="viewer-text")).to_be_visible()
         expect(page.locator("#quality")).to_contain_text("full_scope_unverified")
 
+    def test_delivery_history_browser_saves_compares_and_downloads_versions(self):
+        plan=plans.plan_create({"goal":"Synthetic history","steps":[
+            {"id":"history-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        archive_png(self.archive,self.store,"history-first","history-a",fixture_png(),
+                    owner_approved=True,project="Dvir-Core",plan_id=plan["plan_id"])
+        self.page.reload()
+        for route in ("/delivery-save","/delivery-load","/delivery-compare"):
+            self.page.route(self.url+route,
+                lambda route: route.continue_() if route.request.method=="POST" else route.abort())
+        self.page.locator("#delivery-project").select_option("Dvir-Core")
+        self.page.on("dialog",lambda dialog: dialog.accept())
+        self.page.locator("#delivery-save").click()
+        expect(self.page.locator("#delivery-state")).to_contain_text("גרסה 1 נשמרה")
+        archive_png(self.archive,self.store,"history-second","history-a",fixture_png(),
+                    owner_approved=True,project="Dvir-Core",plan_id=plan["plan_id"])
+        self.page.locator("#delivery-save").click()
+        expect(self.page.locator("#delivery-state")).to_contain_text("גרסה 2 נשמרה")
+        self.page.reload()
+        self.page.locator("#delivery-project").select_option("Dvir-Core")
+        expect(self.page.locator("#delivery-history tr")).to_have_count(3)
+        self.page.locator("#delivery-older").select_option("1")
+        self.page.locator("#delivery-newer").select_option("2")
+        self.page.locator("#delivery-compare").click()
+        expect(self.page.locator("#delivery-diff")).to_contain_text("נוסף לרשימה")
+        expect(self.page.locator("#delivery-diff")).to_contain_text("אותה חתימה")
+        with self.page.expect_download() as downloaded:
+            self.page.locator("#delivery-history").get_by_role("button",name="הורד גרסה").first.click()
+        path=self.root/"history-download.zip"
+        downloaded.value.save_as(path)
+        from delivery_validator import inspect_archive
+        with path.open("rb") as stream:
+            report=inspect_archive(stream)
+        self.assertEqual(report["state"],"consistent_with_recorded_digests")
+        self.assertEqual(report["included_files_checked"],2)
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
