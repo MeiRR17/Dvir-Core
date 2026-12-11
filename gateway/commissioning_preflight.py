@@ -28,7 +28,7 @@ def assess(root=None):
                     add("state_"+name,"not_initialized","Directory absent; no changes made")
                 except OSError:
                     add("state_"+name,"blocked","Directory inaccessible")
-            for name in ("evidence.sqlite","handoff-registry.sqlite","remediation.sqlite","delivery-history.sqlite"):
+            for name in ("evidence.sqlite","handoffs.sqlite","remediation.sqlite","delivery-history.sqlite"):
                 try:
                     st=(root/name).lstat()
                     ok=stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid() and not st.st_mode&0o077 and st.st_nlink==1
