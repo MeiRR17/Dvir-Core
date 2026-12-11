@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 import dashboard
+import plans
 from dashboard import evidence_snapshot
 from evidence_screenshots import archive_png
 from test_evidence_screenshots import PNG
@@ -41,6 +42,39 @@ class DashboardEvidenceTests(unittest.TestCase):
             self.assertNotIn("claim", row)
             self.assertNotIn("artifact", row)
             self.assertNotIn("private", str(result))
+
+    def test_plan_link_resolution_and_legacy_records(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            db = root / "evidence.sqlite"
+            store = EvidenceStore(db)
+            with mock.patch.object(dashboard.r, "ROOT", root):
+                plan = plans.plan_create({"goal":"Synthetic plan", "steps":[
+                    {"id":"step-a", "action":"Test", "dependencies":[],
+                     "acceptance_tests":["test"], "expected_files":[],
+                     "rollback":"None"}]}, "fixture-planner", "Dvir-Core")
+            base = dict(run_id="r", step_id="step-a", evidence_id="matched",
+                        observed_at_utc="2026-12-11T00:00:00Z",
+                        source="controller", claim="synthetic", status="verified",
+                        acceptance_criterion="test")
+            linked = dict(base, project="Dvir-Core", plan_id=plan["plan_id"])
+            for record in (linked, dict(linked, evidence_id="wrong-project", project="Other"),
+                           dict(linked, evidence_id="wrong-step", step_id="missing"),
+                           dict(linked, evidence_id="missing-plan",
+                                plan_id="12345678-1234-4321-abcd-123456789abc"),
+                           dict(base, evidence_id="legacy")):
+                store.append(record)
+            result = evidence_snapshot(db)
+            self.assertEqual(result["state"], "available")
+            rows = {row["evidence_id"]:row for row in result["records"]}
+            self.assertEqual(rows["matched"]["link_state"], "matched")
+            self.assertEqual(rows["matched"]["project"], "Dvir-Core")
+            self.assertEqual(rows["matched"]["plan_id"], plan["plan_id"])
+            for key in ("wrong-project","wrong-step","missing-plan"):
+                self.assertEqual(rows[key]["link_state"], "unresolved")
+            self.assertEqual(rows["legacy"]["link_state"], "unlinked")
+            self.assertIsNone(rows["legacy"]["plan_id"])
+            self.assertNotIn("Synthetic plan", str(result))
 
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
