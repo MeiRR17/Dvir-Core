@@ -1,7 +1,7 @@
 import AppKit
 import WebKit
 
-// One local dashboard, three entry points. Never starts or modifies the server.
+// One local dashboard, three entry points. Starts the bundled gateway only on explicit request.
 final class WorkflowApp: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     private let dashboard = URL(string: "http://127.0.0.1:18766/")!
     private var statusItem: NSStatusItem!
@@ -12,6 +12,7 @@ final class WorkflowApp: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     private var evidenceItem: NSMenuItem!
     private var requestGeneration = 0
     private var timer: Timer?
+    private var startingGateway = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let appMenu = NSMenu()
@@ -49,6 +50,7 @@ final class WorkflowApp: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         add("Open Dvir Workflow", #selector(showDashboard), to: menu)
         add("Open in browser", #selector(openBrowser), to: menu)
         add("Refresh connection", #selector(refreshDashboard), to: menu)
+        add("Start local gateway", #selector(startGateway), to: menu)
         menu.addItem(.separator())
         add("Quit application", #selector(NSApplication.terminate(_:)), to: menu, target: NSApp)
         statusItem.menu = menu
@@ -78,6 +80,68 @@ final class WorkflowApp: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     @objc private func refreshDashboard() {
         web.load(URLRequest(url: dashboard, cachePolicy: .reloadIgnoringLocalCacheData))
         checkServer()
+    }
+
+    @objc private func startGateway() {
+        guard !startingGateway else { return }
+        guard let script = Bundle.main.resourceURL?.appendingPathComponent("gateway/workflow_lifecycle.py"),
+              FileManager.default.isReadableFile(atPath: script.path) else {
+            presentGatewayError("Bundled gateway is missing. Rebuild the app.")
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "Start the shared local gateway?"
+        alert.informativeText = "Uses the existing private Dvir Workflow state. It will not stop an existing server, launch agents, or enable paid usage."
+        alert.addButton(withTitle: "Start")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        startingGateway = true
+        stateItem.title = "Starting local gateway…"
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let candidates = ["/opt/homebrew/bin/python3", "/usr/local/bin/python3",
+                          home.appendingPathComponent(".local/share/dvir-local-terminal/venv311/bin/python").path,
+                          "/usr/bin/python3"]
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var started = false
+            var found = false
+            for candidate in candidates where FileManager.default.isExecutableFile(atPath: candidate) {
+                let probe = Process()
+                probe.executableURL = URL(fileURLWithPath: candidate)
+                probe.arguments = ["-I", "-B", "-c", "import sys; sys.exit(0 if sys.version_info >= (3,11) else 1)"]
+                probe.standardOutput = FileHandle.nullDevice
+                probe.standardError = FileHandle.nullDevice
+                do { try probe.run(); probe.waitUntilExit() } catch { continue }
+                guard probe.terminationStatus == 0 else { continue }
+                found = true
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: candidate)
+                process.arguments = ["-B", script.path, "start"]
+                process.currentDirectoryURL = script.deletingLastPathComponent()
+                process.standardOutput = FileHandle.nullDevice
+                process.standardError = FileHandle.nullDevice
+                do { try process.run(); process.waitUntilExit(); started = process.terminationStatus == 0 } catch { }
+                break
+            }
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.startingGateway = false
+                if started {
+                    self.refreshDashboard()
+                    self.showDashboard()
+                } else {
+                    self.checkServer()
+                    self.presentGatewayError(found ? "Gateway start was not confirmed. Check preflight and port 18766. No other server was stopped." : "Python 3.11 or later is required. No gateway was started.")
+                }
+            }
+        }
+    }
+
+    private func presentGatewayError(_ message: String) {
+        let alert = NSAlert()
+        alert.messageText = "Dvir Workflow"
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
     }
 
     private struct Summary: Decodable {
