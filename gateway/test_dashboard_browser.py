@@ -604,6 +604,41 @@ class DashboardBrowserTests(unittest.TestCase):
             expect(self.page.locator("#commit-check-state")).to_contain_text("לא אומתו בדיקות")
             api.assert_called_once_with("MeiRR17/Dvir-Core","feature/agent-gateway-subscription-only",sha)
 
+    def test_ci_verification_browser_shows_cancelled_job_and_unverified_artifact(self):
+        import ci_verification as cv
+        plan=plans.plan_create({"goal":"Synthetic CI verification","steps":[
+            {"id":"ci-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+             "fixture-planner","Dvir-Core")
+        sha="a"*40
+        self.store.append(dict(run_id="ci-run",step_id="ci-a",evidence_id="ci-e",
+            observed_at_utc="2026-12-11T00:00:00Z",project="Dvir-Core",plan_id=plan["plan_id"],
+            source="controller",claim="Synthetic",status="verified",acceptance_criterion="test",commit_sha=sha))
+        self.page.reload()
+        self.page.route(self.url+"/evidence-ci",
+                        lambda route: route.continue_() if route.request.method=="POST" else route.abort())
+        repo,branch=cv.TARGETS["Dvir-Core"]
+        run={"id":123,"run_attempt":1,"head_sha":sha,"head_branch":branch,
+             "workflow_id":cv.WORKFLOW_ID,"event":"push","repository":{"full_name":repo},
+             "head_repository":{"full_name":repo},"status":"completed","conclusion":"cancelled"}
+        jobs=[{"name":name,"run_id":123,"head_sha":sha,"status":"completed",
+               "conclusion":"cancelled" if i==2 else "success",
+               "steps":[{"name":cv.EXPECTED_STEPS[name],"status":"completed","conclusion":"success"}]}
+               for i,name in enumerate(cv.REQUIRED_JOBS)]
+        with mock.patch.object(cv,"public_get",side_effect=[
+                {"total_count":1,"workflow_runs":[run]},{"total_count":3,"jobs":jobs},
+                {"total_count":1,"artifacts":[{"id":1,"name":"synthetic-capture","expired":False,"size_in_bytes":10}]}]) as api:
+            denied=self.page.evaluate("async () => (await fetch('/evidence-ci',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({run_id:'ci-run',evidence_id:'ci-e'})})).status")
+            self.assertEqual(denied,403)
+            api.assert_not_called()
+            self.page.on("dialog",lambda dialog: dialog.accept())
+            self.page.locator("#evidence tr").filter(has_text="ci-e").get_by_role("button",name="אמת CI").click()
+            expect(self.page.locator("#ci-check-state")).to_contain_text("לא כל משימות החובה עברו")
+            expect(self.page.locator("#ci-jobs")).to_contain_text("cancelled")
+            expect(self.page.locator("#ci-artifacts")).to_contain_text("synthetic-capture")
+            expect(self.page.locator("#ci-check-state")).to_contain_text("לא אומתו מחדש")
+            self.assertEqual(api.call_count,3)
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
