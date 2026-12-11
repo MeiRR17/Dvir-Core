@@ -40,4 +40,15 @@ jobs:
           "$RUNNER_TEMP/evidence-browser/bin/python" -m playwright install --with-deps chromium
       - name: Chromium capture and gallery regression
         working-directory: gateway
+        env:
+          DVIR_CI_SCREENSHOT_DIR: ${{ runner.temp }}/dvir-synthetic-evidence
         run: '"$RUNNER_TEMP/evidence-browser/bin/python" -B -m unittest -v test_dashboard_browser'
+      - name: Upload verified synthetic dashboard capture
+        uses: actions/upload-artifact@v4
+        with:
+          name: dvir-synthetic-dashboard-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/dvir-synthetic-evidence/dashboard-synthetic.png
+            ${{ runner.temp }}/dvir-synthetic-evidence/manifest.json
+          if-no-files-found: error
+          retention-days: 7
