@@ -17,7 +17,8 @@ WORKER = """
 import runtime, plans, dashboard
 from evidence_store import EvidenceStore
 from evidence_screenshots import archive_png
-from test_evidence_screenshots import PNG
+import base64
+PNG=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=")
 runtime.setup()
 plan=plans.plan_create({"goal":"Synthetic commissioning fixture","steps":[{
 "id":"commission-a","action":"Synthetic","dependencies":[],"acceptance_tests":["test"],
@@ -66,6 +67,11 @@ def run_smoke():
                   state["plans"][0]["project"]=="Dvir-Core" and
                   state["plans"][0]["status"]=="draft" and
                   state["delivery_history"]["state"]=="not_initialized")
+            status,raw=request("GET","/menu-summary")
+            menu=json.loads(raw)
+            check("shared_menu_snapshot",status==200 and menu["service"]=="dvir-workflow"
+                  and menu["projects"]==len(state["project_overview"])
+                  and menu["recent_screenshots"]==1 and not menu["execution_authorized"])
             body=json.dumps({"project":"Dvir-Core"})
             headers={"Content-Type":"application/json","Origin":"http://127.0.0.1:"+str(port),
                      "X-CSRF":token.group(1).decode()}
