@@ -1,5 +1,6 @@
 """Evidence metadata validation. No filesystem access or execution authority."""
 import re
+import uuid
 from datetime import datetime
 
 STATUSES = frozenset(("planned", "model_reported", "executed", "verified", "failed", "blocked"))
@@ -8,7 +9,7 @@ ARTIFACT_FIELDS = frozenset(("path", "byte_length", "sha256", "media_type"))
 
 def validate_record(record):
     """Validate structure only; this does not authenticate the observer."""
-    if not isinstance(record, dict) or not FIELDS <= record.keys() or record.keys() - FIELDS - {"artifact", "commit_sha"}:
+    if not isinstance(record, dict) or not FIELDS <= record.keys() or record.keys() - FIELDS - {"artifact", "commit_sha", "project", "plan_id"}:
         raise ValueError("invalid evidence fields")
     for key in FIELDS:
         value = record[key]
@@ -17,6 +18,18 @@ def validate_record(record):
     for key in ("run_id", "step_id", "evidence_id"):
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", record[key]):
             raise ValueError("invalid identifier")
+    if ("project" in record) != ("plan_id" in record):
+        raise ValueError("project and plan_id must be supplied together")
+    if "project" in record:
+        project, plan_id = record["project"], record["plan_id"]
+        if not isinstance(project, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}", project):
+            raise ValueError("invalid project identifier")
+        if not isinstance(plan_id, str) or not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", plan_id):
+            raise ValueError("invalid plan identifier")
+        if str(uuid.UUID(plan_id)) != plan_id:
+            raise ValueError("invalid plan identifier")
+        if record["source"] != "controller":
+            raise ValueError("controller-only plan linkage")
     if record["status"] not in STATUSES:
         raise ValueError("invalid status")
     if record["source"] not in ("planner", "model", "controller"):
