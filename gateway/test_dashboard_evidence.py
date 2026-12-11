@@ -864,6 +864,29 @@ class DashboardEvidenceTests(unittest.TestCase):
                     self.assertEqual(idx["included_files"],0)
                     self.assertTrue(all(e["state"]=="size_limit" for e in idx["entries"]))
 
+    def test_delivery_viewer_escapes_metadata_and_restricts_attachment_paths(self):
+        import base64,hashlib
+        from delivery_viewer import render_viewer,SCRIPT
+        ref={"run_id":"r","evidence_id":"e","plan_id":"p","step_id":"s",
+             "status":"verified","observed_at_utc":"2026-12-11T00:00:00Z","commit_sha":None}
+        manifest={"project":"<script>alert(1)</script>","overview":{"done":0,"steps":1,"plans":1},
+                  "generated_at_utc":"2026-12-11T00:00:00Z","quality":{"counts":{"blocker":1,"gap":0},
+                  "findings":[{"level":"blocker","code":"<img src=x onerror=alert(1)>",
+                               "plan_id":"p","step_id":"s","count":1}]},
+                  "plans":[{"plan_id":"p","remediation":False,"steps":[{"id":"s","status":"pending"}]}],
+                  "evidence_references":[ref]}
+        index={"included_files":1,"entries":[{"run_id":"r","evidence_id":"e","state":"bytes_verified",
+              "archive_path":"../../outside.png","png_signature":True,"sha256":"a"*64}]}
+        page=render_viewer(manifest,index)
+        self.assertNotIn("<script>alert(1)</script>",page)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;",page)
+        self.assertNotIn("<img src=x onerror=alert(1)>",page)
+        self.assertNotIn("../../outside.png",page)
+        self.assertIn("sha256-"+base64.b64encode(hashlib.sha256(SCRIPT.encode()).digest()).decode(),page)
+        self.assertIn("connect-src &#x27;none&#x27;",page)
+        self.assertIn("1 references shown",page)
+        self.assertIn("No fresh CI verification",page)
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
