@@ -1574,6 +1574,29 @@ class DashboardGalleryHTTPTests(unittest.TestCase):
             res = conn.getresponse()
             return res.status, dict(res.getheaders()), res.read()
 
+    def test_menu_summary_uses_shared_snapshot_and_hides_details(self):
+        import json
+        data={"project_overview":[{"project":"private-name","running":2,
+              "blocked_plans":1,"recent_screenshots":3}],
+              "quality_gates":{"projects":[{"counts":{"blocker":4}}]},
+              "evidence":{"state":"available"},"secret":"not-public"}
+        with mock.patch.object(dashboard,"snapshot",return_value=data):
+            status,headers,body=self.request(path="/menu-summary",token=False)
+            self.assertEqual(status,200)
+            self.assertEqual(headers["Cache-Control"],"no-store")
+            summary=json.loads(body)
+            self.assertEqual(summary,{"schema_version":1,"service":"dvir-workflow",
+                "projects":1,"running_steps":2,"blocked_plans":1,"quality_blockers":4,
+                "evidence_state":"available","recent_screenshots":3,
+                "coverage":"bounded_snapshot","execution_authorized":False})
+            self.assertEqual(self.request(path="/menu-summary",host="other.invalid")[0],403)
+            data["evidence"]["state"]="unavailable"
+            data["project_overview"][0]["recent_screenshots"]=None
+            self.assertIsNone(json.loads(self.request(path="/menu-summary")[2])["recent_screenshots"])
+        with mock.patch.object(dashboard,"snapshot",side_effect=OSError("private path")):
+            status,_,body=self.request(path="/menu-summary")
+            self.assertEqual((status,body),(503,b"Summary unavailable"))
+
     def test_registered_image_served_through_http(self):
         metadata = evidence_snapshot(self.db)["records"][0]
         self.assertTrue(metadata["screenshot_registered"])
