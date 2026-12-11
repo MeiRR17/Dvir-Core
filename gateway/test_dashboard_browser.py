@@ -169,6 +169,30 @@ class DashboardBrowserTests(unittest.TestCase):
         self.page.locator("#evidence-scope-clear").click()
         expect(rows).to_have_count(4)
 
+    def test_project_overview_drilldown_and_progress(self):
+        for project, run in (("Dvir-Core","core-run"), ("Other","other-run")):
+            plan = plans.plan_create({"goal":"Synthetic plan", "steps":[
+                {"id":"step-a", "action":"Test", "dependencies":[],
+                 "acceptance_tests":["test"], "expected_files":[], "rollback":"None"}]},
+                "fixture-planner", project)
+            archive_png(self.archive, self.store, run, "step-a", fixture_png(),
+                        owner_approved=True, project=project, plan_id=plan["plan_id"])
+        self.page.reload()
+        row = self.page.locator("#project-overview tr").filter(has_text="Dvir-Core")
+        expect(row).to_have_count(1)
+        expect(row.locator("td").nth(3)).to_have_text("0/1")
+        expect(row.locator("td").nth(4)).to_have_text("0%")
+        expect(row.locator("td").nth(9)).to_have_text("1")
+        row.get_by_role("button", name="ראיות הפרויקט").click()
+        rows = self.page.locator("#evidence tr")
+        expect(rows).to_have_count(2)
+        expect(rows.nth(1)).to_contain_text("core-run")
+        expect(self.page.locator("#evidence-scope")).to_have_text("Dvir-Core")
+        self.page.evaluate("() => refresh()")
+        expect(rows).to_have_count(2)
+        self.page.locator("#evidence-scope-clear").click()
+        expect(rows).to_have_count(4)
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
