@@ -136,6 +136,32 @@ class DashboardEvidenceTests(unittest.TestCase):
         self.assertEqual(len(dashboard.activity_timeline([{"timeline":events*50}],
                          {"records":[]}, [])), 200)
 
+    def test_next_actions_require_plan_gate_and_dependencies(self):
+        plan = {"status":"approved","plan":{"steps":[
+            {"id":"done","dependencies":[]},{"id":"running","dependencies":[]},
+            {"id":"failed","dependencies":[]},{"id":"ready","dependencies":["done"]},
+            {"id":"wait","dependencies":["running"]},{"id":"blocked","dependencies":["failed"]}]},
+            "steps":{sid:{"status":status} for sid,status in
+                     (("done","done"),("running","running"),("failed","failed"),
+                      ("ready","pending"),("wait","pending"),("blocked","pending"))}}
+        def actions():
+            return {a["step_id"]:a for a in dashboard.plan_next_actions(plan)}
+        rows=actions()
+        self.assertNotIn("done", rows)
+        self.assertEqual(rows["ready"]["reason"], "ready")
+        self.assertEqual(rows["wait"]["reason"], "waiting_dependencies")
+        self.assertEqual(rows["wait"]["unmet_dependencies"], ["running"])
+        self.assertEqual(rows["blocked"]["reason"], "dependency_failed")
+        self.assertEqual(rows["blocked"]["failed_dependencies"], ["failed"])
+        self.assertEqual(rows["failed"]["reason"], "step_failed")
+        self.assertEqual(rows["running"]["reason"], "running")
+        for state, reason in (("draft","review_required"),("changes_required","revision_required"),
+                              ("reviewed","approval_required"),("blocked","plan_blocked"),
+                              ("completed","plan_completed"),("invalid","unknown_plan_state")):
+            plan["status"]=state
+            self.assertEqual(actions()["ready"]["reason"], reason)
+            self.assertNotIn("ready", [a["reason"] for a in actions().values()])
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
