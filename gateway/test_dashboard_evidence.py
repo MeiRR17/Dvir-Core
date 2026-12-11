@@ -496,6 +496,49 @@ class DashboardEvidenceTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     vr.build_report(root,evidence,"r","e",include_github="true")
 
+    def test_project_verification_aggregates_exact_criteria_and_unknown_coverage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with mock.patch.object(dashboard.r,"ROOT",root):
+                plan=plans.plan_create({"goal":"PRIVATE GOAL","steps":[
+                    {"id":"step","action":"PRIVATE ACTION","dependencies":[],
+                     "acceptance_tests":["PRIVATE A","PRIVATE B","PRIVATE C"],
+                     "expected_files":["private/file.txt"],"rollback":"None"}]},
+                    "fixture-planner","Dvir-Core")
+                pid=plan["plan_id"]
+                plans.plan_review(pid,"fixture-reviewer","accepted","Synthetic review")
+                plans.plan_approve(pid,plan["plan_hash"],"Synthetic approval")
+                plans.plan_claim(pid,"step","fixture-executor")
+                plans.plan_finish_step(pid,"step","done",{"PRIVATE A":"reported","PRIVATE B":"reported","PRIVATE C":"reported"})
+            store=EvidenceStore(root/"evidence.sqlite")
+            base=dict(run_id="r",step_id="step",observed_at_utc="2026-12-11T00:00:00Z",
+                      project="Dvir-Core",plan_id=pid,source="controller",claim="PRIVATE CLAIM",
+                      status="verified",acceptance_criterion="PRIVATE A")
+            for i,changes in enumerate(({},{"acceptance_criterion":"PRIVATE B"},
+                    {"acceptance_criterion":"PRIVATE B","status":"failed"},
+                    {"acceptance_criterion":"PRIVATE C","project":"Other"})):
+                store.append(dict(base,evidence_id="e"+str(i),**changes))
+            evidence=dashboard.evidence_snapshot(root/"evidence.sqlite")
+            def aggregate(ev):
+                visible=dashboard.plan_progress_snapshot(root/"plans",ev)
+                overview=dashboard.project_progress_snapshot([],visible,ev["state"])
+                return dashboard.project_verification_snapshot(overview,visible,ev)
+            report=aggregate(evidence)
+            project=report["projects"][0]
+            self.assertEqual(project["criterion_counts"],{"verified_record":1,"failed_record":0,
+                             "mixed_records":1,"no_decisive_record":1})
+            self.assertEqual(project["completed_with_gaps"],1)
+            self.assertEqual(project["steps_with_expected_files_no_artifact_record"],1)
+            self.assertFalse(project["overall_certified"])
+            self.assertFalse(report["ci_reverified"])
+            self.assertNotIn("PRIVATE",str(report))
+            self.assertNotIn("private/",str(report))
+            unknown=aggregate({"state":"unavailable","records":[]})["projects"][0]
+            self.assertIsNone(unknown["criterion_counts"])
+            self.assertIsNone(unknown["completed_with_gaps"])
+            self.assertIsNone(unknown["artifact_records"])
+            self.assertEqual(unknown["completed_with_unknown_coverage"],1)
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
