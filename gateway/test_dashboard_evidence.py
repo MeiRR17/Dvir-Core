@@ -1230,6 +1230,38 @@ class DashboardEvidenceTests(unittest.TestCase):
             (root/"evidence.sqlite-wal").touch()
             with self.assertRaises(ValueError):backup.create(root,base/"wal.zip")
 
+    def test_system_diagnostics_observes_metadata_without_mutating_state(self):
+        import json
+        from system_diagnostics import diagnostics
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/"state"
+            with mock.patch.dict(dashboard.r.os.environ,{},clear=True):
+                first=diagnostics(root,Path(tmp))
+                self.assertFalse(root.exists())
+                self.assertEqual(first["storage"]["state"],"unavailable")
+                root.mkdir(mode=0o700)
+                (root/"evidence.sqlite").write_bytes(b"synthetic not a database")
+                (root/"evidence.sqlite").chmod(0o600)
+                (root/"handoffs.sqlite").symlink_to(root/"outside")
+                release=root/"workflow-releases"
+                release.mkdir(mode=0o700)
+                (release/"selection.json").write_text(json.dumps({"active":"a"*40,"previous":"b"*40}))
+                (release/"selection.json").chmod(0o600)
+                result=diagnostics(root,release/("a"*40)/"gateway")
+                self.assertEqual(result["storage"]["state"],"observed")
+                ledgers={item["name"]:item for item in result["ledgers"]}
+                self.assertEqual(ledgers["evidence.sqlite"]["state"],"present")
+                self.assertFalse(ledgers["evidence.sqlite"]["sqlite_integrity_checked"])
+                self.assertEqual(ledgers["handoffs.sqlite"]["state"],"unsafe")
+                self.assertEqual(result["release"]["selected"],"a"*40)
+                self.assertEqual(result["release"]["loaded_candidate"],"a"*40)
+                self.assertFalse(result["release"]["tree_integrity_rechecked"])
+                self.assertFalse(result["backup"]["verified"])
+                self.assertFalse(result["provider_calls"])
+                self.assertFalse(result["state_modified"])
+                self.assertNotIn(str(root),json.dumps(result))
+                self.assertFalse((root/"outside").exists())
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
