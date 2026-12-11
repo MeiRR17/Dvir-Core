@@ -162,6 +162,33 @@ class DashboardEvidenceTests(unittest.TestCase):
             self.assertEqual(actions()["ready"]["reason"], reason)
             self.assertNotIn("ready", [a["reason"] for a in actions().values()])
 
+    def test_project_continuity_preserves_running_work_and_gates(self):
+        overview=[{"project":p} for p in ("A","B","C","D","E")]
+        def plan(project, pid, state, actions):
+            return {"project":project,"id":pid,"status":state,
+                    "next_actions":[{"step_id":sid,"reason":reason} for sid,reason in actions]}
+        data=[plan("A","z","executing",[("active","running")]),
+              plan("A","a","approved",[("first","ready"),("second","ready")]),
+              plan("B","b","reviewed",[("pending","approval_required")]),
+              plan("C","c","completed",[]),
+              plan("E","e","blocked",[])]
+        def rows():
+            return {r["project"]:r for r in dashboard.project_continuity_snapshot(overview,data)}
+        result=rows()
+        self.assertEqual((result["A"]["plan_id"],result["A"]["step_id"]),("z","active"))
+        self.assertEqual((result["A"]["running"],result["A"]["ready"]),(1,2))
+        self.assertEqual(result["B"]["state"],"approval_required")
+        self.assertEqual(result["B"]["blocked"],1)
+        self.assertEqual(result["C"]["state"],"completed_visible_plans")
+        self.assertEqual(result["D"]["state"],"no_visible_plan")
+        self.assertEqual(result["E"]["state"],"no_visible_action")
+        self.assertTrue(all(r["execution_authorized"] is False for r in result.values()))
+        data[0]["next_actions"]=[]
+        self.assertEqual(rows()["A"]["step_id"],"first")
+        self.assertIsNone(rows()["D"]["plan_id"])
+        data.reverse()
+        self.assertEqual(rows()["A"]["step_id"],"first")
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
