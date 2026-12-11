@@ -12,6 +12,7 @@ from datetime import datetime,timezone
 from delivery_archive import build_archive
 from delivery_validator import inspect_archive,strict_json,MAX_ARCHIVE
 from development_cycles import compare_cycles
+from delivery_manifest import build_delivery
 
 MAX_RECORDS=20
 MAX_STORAGE=512*1024*1024
@@ -121,3 +122,20 @@ def compare(root,project,older,newer):
             "archive_digests_rechecked":True,"semantic_validation":False,
             "delivery_authorized":False,"execution_authorized":False,
             "absence_proves_removal":False,"cycle_analysis":compare_cycles(old_manifest,new_manifest)}
+
+def compare_current(root,snapshot,project,delivery_id):
+    """Explicitly compare the selected latest saved archive with current metadata."""
+    history_state=snapshot["delivery_history"]
+    if history_state["state"]!="available":
+        raise ValueError("History unavailable")
+    versions=[r["delivery_id"] for r in history_state["records"] if r["project"]==project]
+    if type(delivery_id) is not int or not versions or delivery_id!=max(versions):
+        raise ValueError("Latest delivery changed")
+    raw=load(root,project,delivery_id)
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        previous=strict_json(z.read("manifest.json"))
+    current=build_delivery(snapshot,project)
+    return {"project":project,"delivery_id":delivery_id,"older_at":previous["generated_at_utc"],
+            "current_at":current["generated_at_utc"],"cycle_analysis":compare_cycles(previous,current),
+            "saved_archive_reverified":True,"current_artifact_bytes_reverified":False,
+            "delivery_authorized":False,"execution_authorized":False}
