@@ -1293,6 +1293,47 @@ class DashboardEvidenceTests(unittest.TestCase):
             self.assertFalse(report["merge_authorized"])
             self.assertFalse(report["owner_data_workflow_executed"])
 
+    def test_release_manager_stages_actual_gateway_and_runs_real_smoke(self):
+        import subprocess,shutil
+        import release_manager as releases
+        source=Path(releases.__file__).resolve().parent
+        with tempfile.TemporaryDirectory(prefix="real-release-") as tmp:
+            base=Path(tmp)
+            root=base/"state"
+            root.mkdir(mode=0o700)
+            repo=base/"repo"
+            repo.mkdir()
+            def git(*args):
+                return subprocess.run(["/usr/bin/git","-C",str(repo),*args],check=True,
+                    capture_output=True,text=True).stdout.strip()
+            git("init")
+            git("config","user.name","Synthetic fixture")
+            git("config","user.email","fixture@example.invalid")
+            git("config","commit.gpgsign","false")
+            git("remote","add","origin","https://github.com/MeiRR17/Dvir-Core.git")
+            gateway=repo/"gateway"
+            gateway.mkdir()
+            for path in sorted(source.glob("*.py")):
+                if path.is_file() and not path.is_symlink():
+                    shutil.copyfile(path,gateway/path.name)
+            git("add","gateway")
+            git("commit","-m","actual gateway source, isolated test repository")
+            commit=git("rev-parse","HEAD")
+            git("update-ref",releases.REF,commit)
+            staged=releases.stage(root,repo,commit)
+            self.assertEqual(staged["state"],"staged")
+            self.assertTrue(staged["smoke_passed"])
+            self.assertFalse(staged["activated"])
+            directory=releases.release_root(root)
+            verified=releases.verify(directory,commit)
+            self.assertEqual((verified/"gateway/commissioning_smoke.py").read_bytes(),
+                             (source/"commissioning_smoke.py").read_bytes())
+            self.assertEqual(releases.switch(root,commit)["active"],commit)
+            self.assertEqual(releases.selection(directory)["active"],commit)
+            self.assertFalse((root/"evidence.sqlite").exists())
+            self.assertFalse((root/"plans").exists())
+            self.assertEqual(git("status","--porcelain"),"")
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
