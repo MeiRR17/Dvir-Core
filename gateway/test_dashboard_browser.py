@@ -280,6 +280,67 @@ class DashboardBrowserTests(unittest.TestCase):
         expect(field).to_be_hidden()
         expect(field).to_have_value("")
 
+    def test_resume_validator_schema_and_comparison(self):
+        plan=plans.plan_create({"goal":"Synthetic validator", "steps":[
+            {"id":"resume-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        self.page.reload()
+        row=self.page.locator("#continuity tr").filter(has_text=plan["plan_id"])
+        row.get_by_role("button",name="חבילת הקשר").click()
+        original=json.loads(self.page.locator("#resume-json").input_value())
+        def validate(value):
+            return self.page.evaluate("(raw) => validateResume(raw,resumeContexts)",value)
+        matching=validate(json.dumps(dict(reversed(list(original.items())))))
+        self.assertEqual(matching,{"state":"matching","changed":[],"execution_authorized":False})
+        for key,value in (("plan_hash","b"*64),("state","ready"),("evidence_references",[]),
+                          ("visible_action_counts",{"ready":9,"running":0,"blocked":0})):
+            altered=dict(original,**{key:value})
+            if altered==original:
+                continue
+            result=validate(json.dumps(altered))
+            self.assertEqual(result["state"],"changed")
+            self.assertIn(key,result["changed"])
+            self.assertFalse(result["execution_authorized"])
+        for raw in ("{", "[]", "null", "x"*65537,
+                    json.dumps(dict(original,execution_authorized=True)),
+                    json.dumps(dict(original,unexpected="x")),
+                    json.dumps(dict(original,visible_action_counts={"ready":True,"running":0,"blocked":0}))):
+            self.assertEqual(validate(raw)["state"],"invalid")
+        self.assertEqual(validate(json.dumps(dict(original,schema_version=2)))["state"],"unsupported")
+        self.assertEqual(validate(json.dumps(dict(original,project="Absent")))["state"],"not_visible")
+        self.assertEqual(self.page.evaluate("(raw) => validateResume(raw,null)",json.dumps(original))["state"],"unavailable")
+
+    def test_resume_validator_fresh_snapshot_and_invalidation(self):
+        plan=plans.plan_create({"goal":"Synthetic validator refresh","steps":[
+            {"id":"resume-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        self.page.reload()
+        row=self.page.locator("#continuity tr").filter(has_text=plan["plan_id"])
+        row.get_by_role("button",name="חבילת הקשר").click()
+        original=self.page.locator("#resume-json").input_value()
+        field=self.page.locator("#resume-import")
+        status=self.page.locator("#resume-validation")
+        field.fill(original)
+        self.page.locator("#resume-validate").click()
+        expect(status).to_contain_text("תואם למטא-נתונים")
+        plans.plan_review(plan["plan_id"],"fixture-reviewer","accepted","Synthetic review")
+        plans.plan_approve(plan["plan_id"],plan["plan_hash"],"Synthetic approval")
+        self.page.evaluate("() => refresh()")
+        expect(status).to_contain_text("יש לבצע אימות מחדש")
+        self.page.locator("#resume-validate").click()
+        expect(status).to_contain_text("החבילה השתנתה")
+        expect(status).to_contain_text("plan_status")
+        expect(status).to_contain_text("אין הרשאת ביצוע")
+        field.fill("<script>alert(1)</script>")
+        expect(status).to_have_text("")
+        self.page.locator("#resume-validate").click()
+        expect(status).to_contain_text("חבילה לא תקינה")
+        self.page.locator("#resume-reset").click()
+        expect(field).to_have_value("")
+        expect(status).to_have_text("")
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
