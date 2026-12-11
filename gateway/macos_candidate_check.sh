@@ -6,11 +6,11 @@ umask 077
 sha=cc0cad10ce8b3d4e6e2e1500bcbfbc41223cb691
 branch=feature/agent-gateway-subscription-only
 if [[ "${1:-}" == '--help' ]]; then
-  printf 'Usage: bash %s --reviewed-sha %s\n' "$0" "$sha"
-  printf 'Review the pinned GitHub commit first. Runs only an isolated smoke check.\n'
+  printf 'Usage: bash %s --reviewed-sha %s [--full-regression]\n' "$0" "$sha"
+  printf 'Review the pinned GitHub commit first. Optional full regression uses synthetic fixtures.\n'
   exit 0
 fi
-if [[ "${1:-}" != '--reviewed-sha' || "${2:-}" != "$sha" || $# != 2 ]]; then
+if [[ "${1:-}" != '--reviewed-sha' || "${2:-}" != "$sha" || ( $# != 2 && $# != 3 ) || ( $# == 3 && "${3:-}" != '--full-regression' ) ]]; then
   printf 'Review https://github.com/MeiRR17/Dvir-Core/commit/%s first.\n' "$sha" >&2
   printf 'Then run with --reviewed-sha %s\n' "$sha" >&2
   exit 2
@@ -34,3 +34,22 @@ safe_git -C "$repo" -c core.hooksPath=/dev/null checkout --detach "$sha" >&2
 cd "$repo"
 # Temporary HOME is not a security sandbox. Execute only reviewed code.
 env -i HOME="$base/home" PATH=/usr/bin:/bin TMPDIR="$base" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 "$python_bin" -B -s gateway/commissioning_candidate.py "$sha" --run-smoke
+if [[ "${3:-}" == '--full-regression' ]]; then
+  cd "$repo/gateway"
+  env -i HOME="$base/home" PATH=/usr/bin:/bin TMPDIR="$base" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 "$python_bin" -B -s - "$sha" <<'PY'
+import json, platform, sys, unittest
+names = ("test_evidence", "test_evidence_artifacts", "test_evidence_store",
+         "test_dashboard_evidence", "test_evidence_screenshots", "test_evidence_gallery")
+suite = unittest.defaultTestLoader.loadTestsFromNames(names)
+result = unittest.TextTestRunner(stream=sys.stderr, verbosity=1).run(suite)
+complete = result.wasSuccessful() and not result.skipped and result.testsRun > 0
+print(json.dumps({"kind": "isolated_macos_regression", "commit": sys.argv[1],
+                  "platform": sys.platform, "architecture": platform.machine(),
+                  "tests_run": result.testsRun, "failures": len(result.failures),
+                  "errors": len(result.errors), "skipped": len(result.skipped),
+                  "regression_passed_without_skips": complete,
+                  "owner_data_tested": False, "installation_performed": False,
+                  "production_ready": False, "merge_authorized": False}, indent=2))
+sys.exit(0 if complete else 1)
+PY
+fi
