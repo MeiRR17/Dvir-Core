@@ -611,6 +611,50 @@ class DashboardEvidenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build_remediation(quality,project,offset)
 
+    def test_remediation_baseline_persistence_reassessment_and_scope(self):
+        import remediation_registry as registry
+        from remediation import build_remediation
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            finding={"code":"missing_decisive_record","level":"gap","count":2,"plan_id":"p","step_id":"s"}
+            q={"policy_version":1,"coverage":{"max_visible_plans":30,"recent_evidence_limit":100},
+               "projects":[{"project":"A","findings":[finding]}]}
+            plan={"id":"p","project":"A","resume_metadata":{"plan_hash":"a"*64},"step_details":[{"id":"s"}]}
+            snap={"quality_gates":q,"plans":[plan],"evidence":{"state":"available"}}
+            draft=build_remediation(q,"A")
+            args=(root,snap,"A",0,draft["finding_fingerprint"],draft["plan_hash"])
+            self.assertEqual(registry.history(root,snap)["state"],"not_initialized")
+            self.assertFalse((root/"remediation.sqlite").exists())
+            with self.assertRaises(ValueError):
+                registry.register(*args[:-1],"b"*64)
+            self.assertFalse((root/"remediation.sqlite").exists())
+            record=registry.register(*args)
+            self.assertEqual(registry.register(*args),record)
+            self.assertEqual((root/"remediation.sqlite").stat().st_mode&0o777,0o600)
+            def state():
+                h=registry.history(root,snap)
+                self.assertEqual(len(h["records"]),1)
+                r=h["records"][0]["reassessment"]
+                self.assertFalse(r["resolution_verified"])
+                self.assertFalse(r["rows"][0]["resolution_verified"])
+                return r["rows"][0]["state"]
+            self.assertEqual(state(),"still_observed")
+            finding["count"]=1
+            self.assertEqual(state(),"count_changed")
+            q["projects"][0]["findings"]=[]
+            self.assertEqual(state(),"not_observed_in_current_window")
+            snap["evidence"]["state"]="unavailable"
+            self.assertEqual(state(),"coverage_unavailable")
+            plan["resume_metadata"]["plan_hash"]="b"*64
+            self.assertEqual(state(),"scope_unavailable_or_changed")
+            finding["count"]=2
+            q["projects"][0]["findings"]=[finding]
+            with self.assertRaises(ValueError):
+                registry.register(*args)
+            (root/"remediation.sqlite").unlink()
+            (root/"remediation.sqlite").symlink_to(root/"outside")
+            self.assertEqual(registry.history(root,snap)["state"],"unavailable")
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
