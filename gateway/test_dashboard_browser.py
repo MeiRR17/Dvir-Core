@@ -1008,6 +1008,37 @@ class DashboardBrowserTests(unittest.TestCase):
         self.assertEqual(report["state"],"consistent_with_recorded_digests")
         self.assertEqual(report["included_files_checked"],2)
 
+    def test_executive_dashboard_drilldown_and_current_comparison(self):
+        plan=plans.plan_create({"goal":"Synthetic executive overview","steps":[
+            {"id":"executive-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        archive_png(self.archive,self.store,"executive-first","executive-a",fixture_png(),
+                    owner_approved=True,project="Dvir-Core",plan_id=plan["plan_id"])
+        self.page.reload()
+        for route in ("/delivery-save","/delivery-current"):
+            self.page.route(self.url+route,
+                lambda route: route.continue_() if route.request.method=="POST" else route.abort())
+        self.page.locator("#executive-filter").select_option("blockers_observed")
+        row=self.page.locator("#executive-projects tr").filter(has_text="Dvir-Core")
+        expect(row).to_have_count(1)
+        row.get_by_role("button",name="הקשר להמשך").click()
+        self.assertIn("executive-a",self.page.locator("#resume-json").input_value())
+        row.get_by_role("button",name="מסירות",exact=True).click()
+        expect(self.page.locator("#delivery-project")).to_have_value("Dvir-Core")
+        self.page.on("dialog",lambda dialog: dialog.accept())
+        self.page.locator("#delivery-save").click()
+        expect(self.page.locator("#delivery-state")).to_contain_text("גרסה 1 נשמרה")
+        archive_png(self.archive,self.store,"executive-second","executive-a",fixture_png(),
+                    owner_approved=True,project="Dvir-Core",plan_id=plan["plan_id"])
+        row.get_by_role("button",name="השווה למסירה").click()
+        expect(self.page.locator("#executive-comparison-state")).to_contain_text("ארכיון קודם אומת")
+        expect(self.page.locator("#executive-comparison tr").filter(has_text="screenshot_records")).to_contain_text("2")
+        self.page.locator("#executive-filter").select_option("gaps_observed")
+        expect(row).to_have_count(0)
+        expect(self.page.locator("#executive-comparison-state")).to_have_text("")
+        self.assertEqual(plans.plan_get(plan["plan_id"])["status"],"draft")
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
