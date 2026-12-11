@@ -71,6 +71,12 @@ def read(p):
     if not isinstance(d,dict) or d.get("plan_id")!=p.stem:raise ValueError("Plan identity mismatch")
     validate_plan(d["plan"])
     if digest(d["plan"])!=d["plan_hash"]:raise ValueError("plan integrity mismatch")
+    if "remediation_origin" in d:
+        origin=d["remediation_origin"]
+        if (not isinstance(origin,dict) or set(origin)!={"finding_fingerprint","offset"} or
+            d.get("planner")!="gateway-remediation" or
+            remediation_draft_id(d["project"],origin["finding_fingerprint"],origin["offset"])!=d["plan_id"]):
+            raise ValueError("Invalid remediation origin")
     if not isinstance(d.get("steps"),dict) or set(d["steps"])!={x["id"] for x in d["plan"]["steps"]}:raise ValueError("Step ledger mismatch")
     for entry in d["steps"].values():
         if not isinstance(entry,dict) or entry.get("status") not in ("pending","running","done","failed"):raise ValueError("Invalid step state")
@@ -86,6 +92,29 @@ def plan_create(plan, planner, project):
        "steps":{s["id"]:{"status":"pending","evidence":[]} for s in plan["steps"]}}
     with locked(pid) as p:write(p,d)
     return d
+def remediation_draft_id(project, fingerprint, offset):
+    if not re.fullmatch(r"[0-9a-f]{64}",fingerprint) or type(offset) is not int or offset<0:
+        raise ValueError("Invalid remediation identity")
+    return str(uuid.uuid5(uuid.NAMESPACE_URL,"dvir-remediation:"+json.dumps([project,fingerprint,offset],ensure_ascii=False)))
+
+def plan_create_remediation_draft(plan, project, fingerprint, offset):
+    """Idempotent draft creation only; never review, approve, claim or launch."""
+    validate_plan(plan);string(project,120)
+    pid=remediation_draft_id(project,fingerprint,offset)
+    origin={"finding_fingerprint":fingerprint,"offset":offset}
+    with locked(pid) as p:
+        if p.exists():
+            d=read(p)
+            if d["project"]!=project or d["plan_hash"]!=digest(plan) or d.get("remediation_origin")!=origin:
+                raise ValueError("Existing plan identity mismatch")
+            return d
+        d={"plan_id":pid,"plan_hash":digest(plan),"plan":plan,"planner":"gateway-remediation",
+           "project":project,"status":"draft","review":None,"created_at":time.time(),
+           "remediation_origin":origin,
+           "steps":{s["id"]:{"status":"pending","evidence":[]} for s in plan["steps"]}}
+        write(p,d)
+        return d
+
 def plan_get(plan_id):
     with locked(plan_id) as p:return read(p)
 def plan_review(plan_id, reviewer, decision, findings):
