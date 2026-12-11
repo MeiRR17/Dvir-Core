@@ -491,6 +491,33 @@ class DashboardBrowserTests(unittest.TestCase):
         self.page.locator("#track-check").click()
         expect(self.page.locator("#track-status")).to_contain_text("מצב נוכחי ביומן: pending")
 
+    def test_handoff_lifecycle_browser_reports_and_rejects_skips(self):
+        import handoff_registry as registry
+        plan=plans.plan_create({"goal":"Synthetic lifecycle","steps":[
+            {"id":"life-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        snap=dashboard.snapshot()
+        context=next(c for c in snap["resume_contexts"] if c["project"]=="Dvir-Core")
+        draft=registry.register(self.root,context,snap["resume_contexts"])
+        self.page.reload()
+        self.page.route(self.url+"/handoff-advance",
+                        lambda route: route.continue_() if route.request.method=="POST" else route.abort())
+        self.page.on("dialog",lambda dialog: dialog.accept())
+        row=self.page.locator("#registry-rows tr").filter(has_text=draft["handoff_id"])
+        expect(row).to_contain_text("טיוטה רשומה")
+        request={"handoff_id":draft["handoff_id"],"expected_state":"draft_registered",
+                 "next_state":"execution_reported"}
+        status=self.page.evaluate("async d => (await fetch('/handoff-advance',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF':token},body:JSON.stringify(d)})).status",request)
+        self.assertEqual(status,400)
+        row.get_by_role("button",name="דווח על מסירה").click()
+        expect(self.page.locator("#lifecycle-status")).to_contain_text("שיוך למודל לא אומת")
+        expect(row.get_by_role("button",name="דווח על קבלה")).to_be_visible()
+        self.page.reload()
+        expect(row.get_by_role("button",name="דווח על קבלה")).to_be_visible()
+        expect(row.locator("summary")).to_contain_text("(1)")
+        self.assertEqual(plans.plan_get(plan["plan_id"])["status"],"draft")
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
