@@ -1080,6 +1080,17 @@ class DashboardEvidenceTests(unittest.TestCase):
                 self.assertFalse((root/"outside").exists())
                 self.assertFalse(report["provider_authentication_verified"])
 
+    def test_isolated_commissioning_smoke_real_server(self):
+        from commissioning_smoke import run_smoke
+        result=run_smoke()
+        self.assertEqual(result["state"],"synthetic_smoke_passed")
+        self.assertEqual(len(result["checks"]),9)
+        self.assertIn("stored_zip_reverified",result["checks"])
+        self.assertTrue(result["temporary_home"])
+        self.assertFalse(result["actual_owner_mac_commissioned"])
+        self.assertFalse(result["provider_calls"])
+        self.assertFalse(result["production_ready"])
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
