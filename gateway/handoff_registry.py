@@ -77,7 +77,7 @@ def lifecycle(db, handoff_id):
             raise ValueError("Oversized lifecycle event")
         e=json.loads(raw)
         if (not isinstance(e,dict) or e.get("handoff_id")!=handoff_id or
-            e.get("state")!=TRANSITIONS.get(state) or
+            state not in TRANSITIONS or e.get("state")!=TRANSITIONS[state] or
             e.get("execution_authorized") is not False or e.get("attribution_verified") is not False):
             raise ValueError("Invalid lifecycle sequence")
         events.append(e)
