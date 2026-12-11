@@ -22,7 +22,7 @@ jobs:
       - name: Evidence regression tests (synthetic fixtures only)
         working-directory: gateway
         run: |
-          python3 -B -m unittest -v test_evidence test_evidence_artifacts test_evidence_store test_dashboard_evidence test_evidence_screenshots test_evidence_gallery
+          python3 -B -m unittest -v test_evidence test_evidence_artifacts test_evidence_store test_dashboard_evidence test_evidence_screenshots test_evidence_gallery test_evidence_http
           python3 -B -c 'import pathlib; [compile(p.read_bytes(),str(p),"exec") for p in pathlib.Path(".").glob("*.py")]'
   browser:
     name: Evidence browser integration (synthetic only)
