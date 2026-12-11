@@ -115,7 +115,15 @@ final class WorkflowApp: NSObject, NSApplicationDelegate, WKNavigationDelegate {
                 found = true
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: candidate)
-                process.arguments = ["-B", script.path, "start"]
+                process.arguments = ["-B", "-s", script.path, "start"]
+                // Keep provider override detection intact while excluding Python path injection.
+                var environment = ProcessInfo.processInfo.environment
+                for key in ["PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONUSERBASE"] {
+                    environment.removeValue(forKey: key)
+                }
+                environment["PYTHONNOUSERSITE"] = "1"
+                environment["PYTHONDONTWRITEBYTECODE"] = "1"
+                process.environment = environment
                 process.currentDirectoryURL = script.deletingLastPathComponent()
                 process.standardOutput = FileHandle.nullDevice
                 process.standardError = FileHandle.nullDevice
