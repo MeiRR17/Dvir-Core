@@ -245,7 +245,7 @@ def snapshot():
     return {"evidence":evidence,"tasks":tasks,"plans":plans,"projects":inventory,"project_overview":overview,"continuity":continuity,"resume_contexts":project_resume_contexts(continuity,plans,evidence),"timeline":activity_timeline(plans,evidence,tasks),"billing_attestation":{"claude":r.billing("claude"),"codex":r.billing("codex")},"models":r.MODEL,"checked_at":time.time()}
 PAGE="""<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dvir Agent Gateway</title>
 <style>body{background:#f5f6f8;color:#172333;font:15px system-ui;margin:0}main{max-width:1100px;margin:auto;padding:28px}h1{margin:0}h2{font-size:19px}small{color:#566579}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.card,section{background:white;border:1px solid #dce1e8;border-radius:12px;padding:16px;margin:12px 0}.value{font-size:28px;font-weight:650}table{border-collapse:collapse;width:100%;text-align:right;font-size:13px}td,th{padding:10px;border-bottom:1px solid #e6e9ef;word-break:break-word}button{border:1px solid #b4c0cf;border-radius:6px;background:white;padding:7px 12px;cursor:pointer}.scroll{overflow:auto}.evidence-controls{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:12px 0}.evidence-controls input[type=search]{padding:8px;border:1px solid #b4c0cf;border-radius:6px;min-width:180px;max-width:100%}.ok{color:#15744c}.warn{color:#a46215}</style>
-<main><h1>Dvir Agent Gateway</h1><small>מערכת ניהול מקומית • ללא חשיפה לרשת • נתוני מצב בלבד</small><p id="updated"></p><div class="cards" id="cards"></div><section><h2>סקירת פרויקטים</h2><small>התקדמות לפי תוכניות מוצגות בלבד • ללא שיוך משימות סוכן שאין להן מזהה פרויקט • ראיות מתוך 100 רשומות אחרונות</small><div class="scroll"><table id="project-overview"></table></div></section><section><h2>המשך עבודה לפי פרויקט</h2><small>ניווט בלבד • עדיפות לשלב פעיל, אחריו שלב מוכן לפי היומן • סדר מזהי תוכניות ושלבים, לא תעדוף עסקי • עד 30 תוכניות מוצגות • ללא הרשאת ביצוע</small><div class="scroll"><table id="continuity"></table></div><div id="resume-panel" hidden><h3>חבילת הקשר להעברה</h3><small>מטא-נתונים בלבד • ללא הוראות ביצוע או תוכן בדיקות • בדוק הרשאות ותוכנית מחדש לפני ביצוע</small><p><button id="resume-select">בחר טקסט להעתקה</button> <button id="resume-close">סגור</button></p><textarea id="resume-json" readonly dir="ltr" aria-label="חבילת הקשר JSON" style="width:100%;box-sizing:border-box;min-height:240px;font:13px monospace"></textarea></div></section><section><h2>פעולות הבאות וחסמים</h2><small>מוכנות לפי יומן התוכנית בלבד • אינה הרשאת ביצוע • עד 30 תוכניות מוצגות</small><div class="evidence-controls"><label for="action-filter">מצב</label><select id="action-filter"><option value="">הכל</option><option value="ready">מוכן לפי התוכנית</option><option value="blocked">חסמים ואישורים</option><option value="running">בביצוע</option></select><small id="action-count" aria-live="polite"></small></div><div class="scroll"><table id="next-actions"></table></div></section><section><h2>ציר זמן פעילות</h2><small>עד 200 אירועים מתועדים מתוך המידע המוצג • לא יומן מלא • אירועי סוכן ללא שיוך לפרויקט</small><div class="evidence-controls"><label for="timeline-search">סינון פעילות</label><input id="timeline-search" type="search" placeholder="פרויקט, מזהה או סוג אירוע"><small id="timeline-count" aria-live="polite"></small></div><div class="scroll"><table id="timeline"></table></div></section><section><h2>משימות סוכנים</h2><div class="scroll"><table id="tasks"></table></div></section><section><h2>תוכניות ביצוע</h2><small>עד 30 תוכניות • ספירת ראיות מתוך 100 הרשומות האחרונות בלבד</small><div class="scroll"><table id="plans"></table><table id="plan-steps"></table></div></section><section><h2>ראיות ביצוע</h2><small id="evidence-state"></small><div class="evidence-controls"><label for="evidence-search">חיפוש ראיות</label><input id="evidence-search" type="search" placeholder="פרויקט, תוכנית, שלב או commit"><label><input id="evidence-images-only" type="checkbox"> תמונות בלבד</label><small id="evidence-count" aria-live="polite"></small><button id="evidence-scope-clear" hidden>נקה שיוך לשלב</button><small id="evidence-scope"></small></div><div class="scroll"><table id="evidence"></table></div><h3>תמונות שמורות</h3><p id="image-state" role="status"></p><button id="image-close" hidden>סגור תמונה</button><img id="evidence-image" hidden alt="צילום מסך שמור" style="max-width:100%;height:auto"></section><section><h2>הרשאות פרויקטים</h2><div class="scroll"><table id="projects"></table></div></section></main>
+<main><h1>Dvir Agent Gateway</h1><small>מערכת ניהול מקומית • ללא חשיפה לרשת • נתוני מצב בלבד</small><p id="updated"></p><div class="cards" id="cards"></div><section><h2>סקירת פרויקטים</h2><small>התקדמות לפי תוכניות מוצגות בלבד • ללא שיוך משימות סוכן שאין להן מזהה פרויקט • ראיות מתוך 100 רשומות אחרונות</small><div class="scroll"><table id="project-overview"></table></div></section><section><h2>המשך עבודה לפי פרויקט</h2><small>ניווט בלבד • עדיפות לשלב פעיל, אחריו שלב מוכן לפי היומן • סדר מזהי תוכניות ושלבים, לא תעדוף עסקי • עד 30 תוכניות מוצגות • ללא הרשאת ביצוע</small><div class="scroll"><table id="continuity"></table></div><div id="resume-panel" hidden><h3>חבילת הקשר להעברה</h3><small>מטא-נתונים בלבד • ללא הוראות ביצוע או תוכן בדיקות • בדוק הרשאות ותוכנית מחדש לפני ביצוע</small><p><button id="resume-select">בחר טקסט להעתקה</button> <button id="resume-close">סגור</button></p><textarea id="resume-json" readonly dir="ltr" aria-label="חבילת הקשר JSON" style="width:100%;box-sizing:border-box;min-height:240px;font:13px monospace"></textarea></div></section><section><h2>אימות חבילת הקשר</h2><small>השוואה מקומית לתמונת מצב חדשה בלבד • ללא אימות מקור, ללא הרשאת ביצוע • הטקסט אינו נשלח לשרת</small><p><label for="resume-import">הדבק חבילת JSON משיחה קודמת</label></p><textarea id="resume-import" dir="ltr" maxlength="65536" style="width:100%;box-sizing:border-box;min-height:160px;font:13px monospace"></textarea><p><button id="resume-validate">בדוק מול המצב העדכני</button> <button id="resume-reset">נקה</button></p><p id="resume-validation" role="status" aria-live="polite"></p></section><section><h2>פעולות הבאות וחסמים</h2><small>מוכנות לפי יומן התוכנית בלבד • אינה הרשאת ביצוע • עד 30 תוכניות מוצגות</small><div class="evidence-controls"><label for="action-filter">מצב</label><select id="action-filter"><option value="">הכל</option><option value="ready">מוכן לפי התוכנית</option><option value="blocked">חסמים ואישורים</option><option value="running">בביצוע</option></select><small id="action-count" aria-live="polite"></small></div><div class="scroll"><table id="next-actions"></table></div></section><section><h2>ציר זמן פעילות</h2><small>עד 200 אירועים מתועדים מתוך המידע המוצג • לא יומן מלא • אירועי סוכן ללא שיוך לפרויקט</small><div class="evidence-controls"><label for="timeline-search">סינון פעילות</label><input id="timeline-search" type="search" placeholder="פרויקט, מזהה או סוג אירוע"><small id="timeline-count" aria-live="polite"></small></div><div class="scroll"><table id="timeline"></table></div></section><section><h2>משימות סוכנים</h2><div class="scroll"><table id="tasks"></table></div></section><section><h2>תוכניות ביצוע</h2><small>עד 30 תוכניות • ספירת ראיות מתוך 100 הרשומות האחרונות בלבד</small><div class="scroll"><table id="plans"></table><table id="plan-steps"></table></div></section><section><h2>ראיות ביצוע</h2><small id="evidence-state"></small><div class="evidence-controls"><label for="evidence-search">חיפוש ראיות</label><input id="evidence-search" type="search" placeholder="פרויקט, תוכנית, שלב או commit"><label><input id="evidence-images-only" type="checkbox"> תמונות בלבד</label><small id="evidence-count" aria-live="polite"></small><button id="evidence-scope-clear" hidden>נקה שיוך לשלב</button><small id="evidence-scope"></small></div><div class="scroll"><table id="evidence"></table></div><h3>תמונות שמורות</h3><p id="image-state" role="status"></p><button id="image-close" hidden>סגור תמונה</button><img id="evidence-image" hidden alt="צילום מסך שמור" style="max-width:100%;height:auto"></section><section><h2>הרשאות פרויקטים</h2><div class="scroll"><table id="projects"></table></div></section></main>
 <script>
 const token="__TOKEN__";const esc=x=>String(x??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function table(id,headers,rows){document.getElementById(id).innerHTML="<tr>"+headers.map(x=>"<th>"+esc(x)+"</th>").join("")+"</tr>"+rows.map(r=>"<tr>"+r.map(x=>"<td>"+esc(x)+"</td>").join("")+"</tr>").join("");}
@@ -281,6 +281,70 @@ let lastEvidence={state:"not_initialized",records:[]},evidenceScope=null;
 let lastTimeline=[],lastActions=[];
 const actionLabels={ready:"מוכן לפי התוכנית",running:"בביצוע",step_failed:"שלב נכשל",dependency_failed:"תלות נכשלה",waiting_dependencies:"ממתין לתלויות",review_required:"נדרשת סקירה",revision_required:"נדרש תיקון תוכנית",approval_required:"נדרש אישור",plan_blocked:"תוכנית חסומה",plan_completed:"תוכנית הושלמה",unknown_plan_state:"מצב תוכנית לא מוכר"};
 let resumeContexts=[],selectedResume=null;
+const resumeKeys=["schema_version","project","state","plan_id","plan_hash","step_id","plan_status","step_status","unmet_dependencies","failed_dependencies","acceptance_test_count","visible_action_counts","evidence_state","evidence_references","matching_recent_evidence","references_truncated","coverage","execution_authorized","requires_fresh_plan_and_permission_check"];
+const plainObject=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
+const exactKeys=(v,keys)=>plainObject(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(v,k));
+const nullableText=v=>v===null||typeof v==="string";
+const count=v=>Number.isSafeInteger(v)&&v>=0;
+const nullableCount=v=>v===null||count(v);
+const stringList=v=>Array.isArray(v)&&v.length<=100&&v.every(x=>typeof x==="string");
+function validResume(c){
+return exactKeys(c,resumeKeys)&&c.schema_version===1&&typeof c.project==="string"&&c.project.length>0&&c.project.length<=120&&
+typeof c.state==="string"&&["plan_id","plan_hash","step_id","plan_status","step_status"].every(k=>nullableText(c[k]))&&
+stringList(c.unmet_dependencies)&&stringList(c.failed_dependencies)&&nullableCount(c.acceptance_test_count)&&
+exactKeys(c.visible_action_counts,["ready","running","blocked"])&&Object.values(c.visible_action_counts).every(count)&&
+["available","not_initialized","unavailable"].includes(c.evidence_state)&&Array.isArray(c.evidence_references)&&c.evidence_references.length<=10&&
+c.evidence_references.every(e=>exactKeys(e,["run_id","evidence_id","observed_at_utc","status","commit_sha","screenshot_registered"])&&
+["run_id","evidence_id","observed_at_utc","status"].every(k=>typeof e[k]==="string")&&nullableText(e.commit_sha)&&typeof e.screenshot_registered==="boolean")&&
+nullableCount(c.matching_recent_evidence)&&typeof c.references_truncated==="boolean"&&
+exactKeys(c.coverage,["max_visible_plans","recent_evidence_limit","reference_limit"])&&Object.values(c.coverage).every(count)&&
+c.execution_authorized===false&&c.requires_fresh_plan_and_permission_check===true;
+}
+function sameResumeValue(a,b){
+if(a===b)return true;
+if(Array.isArray(a)&&Array.isArray(b))return a.length===b.length&&a.every((v,i)=>sameResumeValue(v,b[i]));
+if(plainObject(a)&&plainObject(b))return exactKeys(b,Object.keys(a))&&Object.keys(a).every(k=>sameResumeValue(a[k],b[k]));
+return false;
+}
+function validateResume(raw,contexts){
+const result=(state,changed=[])=>({state,changed,execution_authorized:false});
+if(typeof raw!=="string"||raw.length>65536)return result("invalid");
+let input;try{input=JSON.parse(raw);}catch(e){return result("invalid");}
+if(plainObject(input)&&Object.prototype.hasOwnProperty.call(input,"schema_version")&&input.schema_version!==1)return result("unsupported");
+if(!validResume(input))return result("invalid");
+if(!Array.isArray(contexts))return result("unavailable");
+const current=contexts.find(c=>c.project===input.project);
+if(!current)return result("not_visible");
+if(!validResume(current)||current.evidence_state==="unavailable")return result("unavailable");
+const changed=resumeKeys.filter(k=>!sameResumeValue(input[k],current[k]));
+return result(changed.length?"changed":"matching",changed);
+}
+let validationRequest=0,lastValidation=null;
+const importField=document.getElementById("resume-import"),validationStatus=document.getElementById("resume-validation");
+function invalidateValidation(message=""){
+++validationRequest;lastValidation=null;validationStatus.textContent=message;
+}
+importField.addEventListener("input",()=>invalidateValidation());
+document.getElementById("resume-reset").onclick=()=>{importField.value="";invalidateValidation();};
+document.getElementById("resume-validate").onclick=async()=>{
+const request=++validationRequest,raw=importField.value;lastValidation=null;
+validationStatus.textContent="בודק מול תמונת מצב חדשה...";
+try{
+const res=await fetch("/snapshot",{cache:"no-store"});if(!res.ok)throw Error("unavailable");
+const d=await res.json();if(request!==validationRequest)return;
+const result=validateResume(raw,d.resume_contexts);
+const labels={matching:"תואם למטא-נתונים המוצגים בזמן הבדיקה",changed:"החבילה השתנתה",invalid:"חבילה לא תקינה",unsupported:"גרסת חבילה אינה נתמכת",not_visible:"הפרויקט אינו מופיע בתמונת המצב",unavailable:"לא ניתן לאמת מול המצב הנוכחי"};
+validationStatus.textContent=labels[result.state]+(result.changed.length?" • שדות שהשתנו: "+result.changed.join(", "):"")+" • אין הרשאת ביצוע";
+if(["matching","changed"].includes(result.state))lastValidation={raw,result,current:d.resume_contexts.find(c=>c.project===JSON.parse(raw).project)};
+}catch(e){if(request===validationRequest)invalidateValidation("לא ניתן לקרוא תמונת מצב חדשה");}
+};
+function checkValidationFreshness(contexts){
+if(!lastValidation)return;
+const result=validateResume(lastValidation.raw,contexts);
+if(!sameResumeValue(result,lastValidation.result)||!sameResumeValue(contexts.find(c=>c.project===JSON.parse(lastValidation.raw).project),lastValidation.current)){
+invalidateValidation("תמונת המצב השתנתה • יש לבצע אימות מחדש");
+}
+}
 function renderResume(){
 const context=resumeContexts.find(c=>c.project===selectedResume);
 const panel=document.getElementById("resume-panel"),field=document.getElementById("resume-json");
@@ -357,10 +421,10 @@ const cards=[["משימות פעילות",active.length],["משימות מתוע
 document.getElementById("cards").innerHTML=cards.map(([a,b])=>'<div class="card"><small>'+esc(a)+'</small><div class="value">'+esc(b)+'</div></div>').join("");
 table("tasks",["סוכן","מודל מבוקש","מצב","מאמץ","פעולה"],d.tasks.map(t=>[t.provider,t.requested_model,t.status,t.effort,""]));
 d.tasks.forEach((t,i)=>{if(["queued","running"].includes(t.status)){const b=document.createElement("button");b.textContent="עצור";b.onclick=async()=>{if(!confirm("לבקש ביטול של המשימה?"))return;await fetch("/cancel",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF":token},body:JSON.stringify({task_id:t.task_id})});refresh()};document.getElementById("tasks").rows[i+1].cells[4].append(b);}});
-resumeContexts=d.resume_contexts;renderResume();renderProjectOverview(d.project_overview);renderContinuity(d.continuity);renderPlans(d.plans);lastActions=d.plans.flatMap(p=>p.next_actions.map(a=>({p,a})));renderActions();lastTimeline=d.timeline;renderTimeline();
+resumeContexts=d.resume_contexts;checkValidationFreshness(resumeContexts);renderResume();renderProjectOverview(d.project_overview);renderContinuity(d.continuity);renderPlans(d.plans);lastActions=d.plans.flatMap(p=>p.next_actions.map(a=>({p,a})));renderActions();lastTimeline=d.timeline;renderTimeline();
 lastEvidence=d.evidence;renderEvidence();
 table("projects",["פרויקט","הרשאת Gateway"],d.projects.map(p=>[p.name,p.gateway_access]));
-}catch(e){resumeContexts=[];selectedResume=null;renderResume();document.getElementById("updated").textContent="לא ניתן לקרוא את השרת המקומי";}}
+}catch(e){invalidateValidation("תמונת המצב אינה זמינה • יש לבצע אימות מחדש");resumeContexts=[];selectedResume=null;renderResume();document.getElementById("updated").textContent="לא ניתן לקרוא את השרת המקומי";}}
 refresh();setInterval(refresh,4000);
 </script></html>"""
 class Handler(http.server.BaseHTTPRequestHandler):
