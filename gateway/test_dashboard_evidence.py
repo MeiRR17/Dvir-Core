@@ -1058,6 +1058,28 @@ class DashboardEvidenceTests(unittest.TestCase):
         snapshot["delivery_history"]["state"]="unavailable"
         self.assertIsNone(executive_summary(snapshot)["projects"][0]["last_delivery"])
 
+    def test_commissioning_preflight_is_read_only_and_rejects_unsafe_state(self):
+        import commissioning_preflight as preflight
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/"state"
+            with mock.patch.dict(preflight.os.environ,{},clear=True):
+                report=preflight.assess(root)
+                self.assertFalse(root.exists())
+                self.assertFalse(report["state_modified"])
+                self.assertFalse(report["production_ready"])
+                root.mkdir(mode=0o700)
+                (root/"tasks").mkdir(mode=0o755)
+                (root/"handoffs.sqlite").symlink_to(root/"outside")
+                with mock.patch.dict(preflight.os.environ,{"OPENAI_API_KEY":"synthetic-not-a-secret"}):
+                    report=preflight.assess(root)
+                checks={c["name"]:c["state"] for c in report["checks"]}
+                self.assertEqual(checks["state_tasks"],"blocked")
+                self.assertEqual(checks["handoffs.sqlite"],"blocked")
+                self.assertEqual(checks["credential_overrides"],"blocked")
+                self.assertNotIn("synthetic-not-a-secret",str(report))
+                self.assertFalse((root/"outside").exists())
+                self.assertFalse(report["provider_authentication_verified"])
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
