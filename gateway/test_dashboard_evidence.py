@@ -943,7 +943,6 @@ class DashboardEvidenceTests(unittest.TestCase):
         import sqlite3
         import delivery_history as history
         from evidence_screenshots import archive_png
-        from test_evidence_screenshots import fixture_png
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             archive=root/"evidence-artifacts"
@@ -962,10 +961,10 @@ class DashboardEvidenceTests(unittest.TestCase):
                 return {"plans":visible,"project_overview":overview,"project_verification":verification,
                         "quality_gates":dashboard.quality_gates(verification,visible),"evidence":ev}
             self.assertEqual(history.history(root)["state"],"not_initialized")
-            one=archive_png(archive,store,"history-one","history-a",fixture_png(),
+            one=archive_png(archive,store,"history-one","history-a",PNG,
                             owner_approved=True,project="Dvir-Core",plan_id=plan["plan_id"])
             first=history.save(root,snapshot(),"Dvir-Core")
-            archive_png(archive,store,"history-two","history-a",fixture_png(),
+            archive_png(archive,store,"history-two","history-a",PNG,
                         owner_approved=True,project="Dvir-Core",plan_id=plan["plan_id"])
             second=history.save(root,snapshot(),"Dvir-Core")
             rows=history.history(root)["records"]
