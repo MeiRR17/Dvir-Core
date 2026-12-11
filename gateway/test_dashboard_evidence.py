@@ -75,6 +75,16 @@ class DashboardEvidenceTests(unittest.TestCase):
             self.assertEqual(rows["legacy"]["link_state"], "unlinked")
             self.assertIsNone(rows["legacy"]["plan_id"])
             self.assertNotIn("Synthetic plan", str(result))
+            progress = dashboard.plan_progress_snapshot(root/"plans", result)
+            self.assertEqual(len(progress), 1)
+            self.assertEqual(progress[0]["done"], 0)
+            self.assertEqual(progress[0]["step_details"], [
+                {"id":"step-a","status":"pending","recent_evidence":1,"recent_screenshots":0}])
+            self.assertNotIn("Synthetic plan", str(progress))
+            unavailable = dashboard.plan_progress_snapshot(
+                root/"plans", {"state":"unavailable","records":[]})
+            self.assertIsNone(unavailable[0]["step_details"][0]["recent_evidence"])
+            self.assertIsNone(unavailable[0]["step_details"][0]["recent_screenshots"])
 
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
