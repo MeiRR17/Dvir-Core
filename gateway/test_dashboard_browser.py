@@ -193,6 +193,25 @@ class DashboardBrowserTests(unittest.TestCase):
         self.page.locator("#evidence-scope-clear").click()
         expect(rows).to_have_count(4)
 
+    def test_timeline_search_and_capture_navigation(self):
+        plan = plans.plan_create({"goal":"Synthetic plan", "steps":[
+            {"id":"step-a", "action":"Test", "dependencies":[],
+             "acceptance_tests":["test"], "expected_files":[], "rollback":"None"}]},
+            "fixture-planner", "Dvir-Core")
+        archive_png(self.archive, self.store, "timeline-run", "step-a", fixture_png(),
+                    owner_approved=True, project="Dvir-Core", plan_id=plan["plan_id"])
+        self.page.reload()
+        rows = self.page.locator("#timeline tr")
+        expect(rows).to_have_count(4)
+        self.page.locator("#timeline-search").fill("timeline-run")
+        expect(rows).to_have_count(2)
+        expect(rows.nth(1)).to_contain_text("Dvir-Core")
+        rows.nth(1).get_by_role("button",name="פתח צילום מהאירוע").click()
+        expect(self.page.locator("#image-state")).to_contain_text("timeline-run")
+        expect(self.page.locator("#evidence-image")).to_be_visible()
+        self.page.evaluate("() => refresh()")
+        expect(rows).to_have_count(2)
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
