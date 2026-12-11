@@ -1469,6 +1469,31 @@ class DashboardEvidenceTests(unittest.TestCase):
             self.assertEqual(legacy["bundle_schema_version"],1)
             self.assertEqual(len(legacy["images"]),4)
 
+    def test_visual_history_distinguishes_new_missing_and_changed_captures(self):
+        from visual_history import compare
+        def image(name,digest,width=1440,height=900):
+            return {"filename":name,"sha256":digest*64,"width":width,"height":height}
+        def report(run,images):
+            return {"state":"consistent","workflow_run_id":str(run),"commit":"a"*40,
+                    "archive_sha256":"b"*64,"expected_archive_digest_matched":True,"images":images}
+        older=report(123,[image("same.png","a"),image("changed.png","b"),
+                          image("resized.png","c"),image("missing.png","d")])
+        newer=report(124,[image("same.png","a"),image("changed.png","e"),
+                          image("resized.png","f",390),image("new.png","a")])
+        result=compare(older,newer)
+        states={r["filename"]:r["state"] for r in result["captures"]}
+        self.assertEqual(states,{"same.png":"identical_bytes","changed.png":"bytes_changed",
+            "resized.png":"dimensions_and_bytes_changed","missing.png":"not_captured_in_newer",
+            "new.png":"newly_captured"})
+        self.assertEqual(result["shared_captures"],3)
+        self.assertTrue(result["both_expected_archive_digests_matched"])
+        self.assertFalse(result["improvement_verified"])
+        self.assertFalse(result["fixture_equivalence_verified"])
+        self.assertFalse(result["absence_proves_feature_removal"])
+        with self.assertRaises(ValueError):compare(newer,older)
+        with self.assertRaises(ValueError):compare(older,older)
+        with self.assertRaises(ValueError):compare(older,dict(newer,state="rejected"))
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
