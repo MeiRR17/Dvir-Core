@@ -1294,13 +1294,13 @@ class DashboardEvidenceTests(unittest.TestCase):
             self.assertFalse(report["owner_data_workflow_executed"])
 
     def test_release_manager_stages_actual_gateway_and_runs_real_smoke(self):
-        import subprocess,shutil
+        import subprocess,shutil,os,socket,sys,json,re
         import release_manager as releases
         source=Path(releases.__file__).resolve().parent
-        with tempfile.TemporaryDirectory(prefix="real-release-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="dw-rel-",dir="/tmp") as tmp:
             base=Path(tmp)
-            root=base/"state"
-            root.mkdir(mode=0o700)
+            root=base/".local/share/dvir-agent-gateway"
+            root.mkdir(mode=0o700,parents=True)
             repo=base/"repo"
             repo.mkdir()
             def git(*args):
@@ -1332,6 +1332,41 @@ class DashboardEvidenceTests(unittest.TestCase):
             self.assertEqual(releases.selection(directory)["active"],commit)
             self.assertFalse((root/"evidence.sqlite").exists())
             self.assertFalse((root/"plans").exists())
+            self.assertEqual(git("status","--porcelain"),"")
+            # Test the real selected release, not a substituted smoke script.
+            # Never start or stop an unrelated listener occupying the fixed port.
+            with socket.socket() as probe:
+                try:probe.bind(("127.0.0.1",18766))
+                except OSError:self.skipTest("Fixed dashboard port already occupied")
+            env={"HOME":tmp,"PATH":os.defpath,"PYTHONDONTWRITEBYTECODE":"1","PYTHONNOUSERSITE":"1"}
+            def command(script,*args):
+                completed=subprocess.run([sys.executable,"-B","-s",str(source/script),*args],
+                    cwd=source,env=env,capture_output=True,text=True,timeout=35,check=True)
+                return json.loads(completed.stdout)
+            try:
+                started=command("release_manager.py","start-selected")
+                self.assertEqual(started["commit"],commit)
+                self.assertEqual(started["lifecycle"]["state"],"running")
+                self.assertTrue(command("workflow_lifecycle.py","health")["dashboard_responding"])
+                with closing(http.client.HTTPConnection("127.0.0.1",18766,timeout=5)) as conn:
+                    conn.request("GET","/")
+                    response=conn.getresponse()
+                    self.assertEqual(response.status,200)
+                    token=re.search(rb'const token="([A-Za-z0-9_-]+)"',response.read()).group(1).decode()
+                    conn.request("GET","/system-diagnostics",headers={"X-CSRF":token})
+                    response=conn.getresponse()
+                    self.assertEqual(response.status,200)
+                    report=json.loads(response.read())
+                self.assertEqual(report["release"]["selected"],commit)
+                self.assertEqual(report["release"]["loaded_candidate"],commit)
+                self.assertFalse(report["production_ready"])
+                self.assertFalse((root/"evidence.sqlite").exists())
+            finally:
+                if (root/"workflow-control.sock").exists():
+                    self.assertEqual(command("workflow_lifecycle.py","stop")["state"],"not_running")
+            self.assertFalse((root/"workflow-control.sock").exists())
+            self.assertEqual(releases.verify(directory,commit),verified)
+            self.assertFalse((root/"evidence.sqlite").exists())
             self.assertEqual(git("status","--porcelain"),"")
 
     def test_corrupt_ledger_is_unavailable(self):
