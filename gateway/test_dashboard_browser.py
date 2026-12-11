@@ -1,4 +1,5 @@
 """Chromium integration tests using an isolated synthetic ledger, never owner data."""
+from concurrent.futures import ThreadPoolExecutor
 import http.server
 import struct
 import tempfile
@@ -97,9 +98,13 @@ class DashboardBrowserTests(unittest.TestCase):
         expect(self.page.locator("#evidence-image")).to_be_hidden()
 
     def test_capture_archive_gallery_roundtrip(self):
+        # The active synchronous browser owns this thread's event loop.
+        # Capture uses its own Playwright instance on a separate thread.
         with mock.patch.object(evidence_screenshots, "DASHBOARD", self.url):
-            capture = capture_dashboard(self.archive, self.store, "capture-test",
-                                        "browser-capture", owner_approved=True)
+            with ThreadPoolExecutor(max_workers=1) as worker:
+                capture = worker.submit(
+                    capture_dashboard, self.archive, self.store, "capture-test",
+                    "browser-capture", owner_approved=True).result(timeout=60)
         data = read_screenshot(self.db, self.archive, "capture-test", capture["evidence_id"])
         self.assertTrue(data.startswith(b"\x89PNG\r\n\x1a\n"))
         self.assertGreater(len(data), 1024)
