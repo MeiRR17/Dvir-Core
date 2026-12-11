@@ -65,16 +65,42 @@ def plan_progress_snapshot(directory, evidence):
         except (OSError,ValueError,KeyError,TypeError,AttributeError):
             continue
     return result
+def project_progress_snapshot(inventory, plans, evidence_state):
+    """Aggregate visible validated plans, never infer task-to-project ownership."""
+    projects_by_name={}
+    def entry(name):
+        return projects_by_name.setdefault(name, {
+            "project":name,"gateway_access":"not_in_inventory","plans":0,
+            "blocked_plans":0,"steps":0,"done":0,"running":0,"failed":0,"pending":0,
+            "recent_evidence":0 if evidence_state=="available" else None,
+            "recent_screenshots":0 if evidence_state=="available" else None})
+    for item in inventory:
+        entry(item["name"])["gateway_access"]=item["gateway_access"]
+    for plan in plans:
+        row=entry(plan["project"])
+        row["plans"]+=1
+        row["blocked_plans"]+=int(plan["status"]=="blocked")
+        for step in plan["step_details"]:
+            row["steps"]+=1
+            row[step["status"]]+=1
+            if evidence_state=="available":
+                row["recent_evidence"]+=step["recent_evidence"]
+                row["recent_screenshots"]+=step["recent_screenshots"]
+    for row in projects_by_name.values():
+        row["completion_percent"]=round(100*row["done"]/row["steps"],1) if row["steps"] else None
+    return sorted(projects_by_name.values(),key=lambda row:row["project"].casefold())
 TOKEN=secrets.token_urlsafe(32)
 def snapshot():
     r.setup()
     tasks=j.agent_history(100)["tasks"]
     evidence=evidence_snapshot(r.ROOT/"evidence.sqlite")
     plans=plan_progress_snapshot(r.ROOT/"plans",evidence)
-    return {"evidence":evidence,"tasks":tasks,"plans":plans,"projects":projects.project_inventory()["projects"],"billing_attestation":{"claude":r.billing("claude"),"codex":r.billing("codex")},"models":r.MODEL,"checked_at":time.time()}
+    inventory=projects.project_inventory()["projects"]
+    overview=project_progress_snapshot(inventory,plans,evidence["state"])
+    return {"evidence":evidence,"tasks":tasks,"plans":plans,"projects":inventory,"project_overview":overview,"billing_attestation":{"claude":r.billing("claude"),"codex":r.billing("codex")},"models":r.MODEL,"checked_at":time.time()}
 PAGE="""<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dvir Agent Gateway</title>
 <style>body{background:#f5f6f8;color:#172333;font:15px system-ui;margin:0}main{max-width:1100px;margin:auto;padding:28px}h1{margin:0}h2{font-size:19px}small{color:#566579}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.card,section{background:white;border:1px solid #dce1e8;border-radius:12px;padding:16px;margin:12px 0}.value{font-size:28px;font-weight:650}table{border-collapse:collapse;width:100%;text-align:right;font-size:13px}td,th{padding:10px;border-bottom:1px solid #e6e9ef;word-break:break-word}button{border:1px solid #b4c0cf;border-radius:6px;background:white;padding:7px 12px;cursor:pointer}.scroll{overflow:auto}.evidence-controls{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:12px 0}.evidence-controls input[type=search]{padding:8px;border:1px solid #b4c0cf;border-radius:6px;min-width:180px;max-width:100%}.ok{color:#15744c}.warn{color:#a46215}</style>
-<main><h1>Dvir Agent Gateway</h1><small>מערכת ניהול מקומית • ללא חשיפה לרשת • נתוני מצב בלבד</small><p id="updated"></p><div class="cards" id="cards"></div><section><h2>משימות סוכנים</h2><div class="scroll"><table id="tasks"></table></div></section><section><h2>תוכניות ביצוע</h2><small>עד 30 תוכניות • ספירת ראיות מתוך 100 הרשומות האחרונות בלבד</small><div class="scroll"><table id="plans"></table><table id="plan-steps"></table></div></section><section><h2>ראיות ביצוע</h2><small id="evidence-state"></small><div class="evidence-controls"><label for="evidence-search">חיפוש ראיות</label><input id="evidence-search" type="search" placeholder="פרויקט, תוכנית, שלב או commit"><label><input id="evidence-images-only" type="checkbox"> תמונות בלבד</label><small id="evidence-count" aria-live="polite"></small><button id="evidence-scope-clear" hidden>נקה שיוך לשלב</button><small id="evidence-scope"></small></div><div class="scroll"><table id="evidence"></table></div><h3>תמונות שמורות</h3><p id="image-state" role="status"></p><button id="image-close" hidden>סגור תמונה</button><img id="evidence-image" hidden alt="צילום מסך שמור" style="max-width:100%;height:auto"></section><section><h2>הרשאות פרויקטים</h2><div class="scroll"><table id="projects"></table></div></section></main>
+<main><h1>Dvir Agent Gateway</h1><small>מערכת ניהול מקומית • ללא חשיפה לרשת • נתוני מצב בלבד</small><p id="updated"></p><div class="cards" id="cards"></div><section><h2>סקירת פרויקטים</h2><small>התקדמות לפי תוכניות מוצגות בלבד • ללא שיוך משימות סוכן שאין להן מזהה פרויקט • ראיות מתוך 100 רשומות אחרונות</small><div class="scroll"><table id="project-overview"></table></div></section><section><h2>משימות סוכנים</h2><div class="scroll"><table id="tasks"></table></div></section><section><h2>תוכניות ביצוע</h2><small>עד 30 תוכניות • ספירת ראיות מתוך 100 הרשומות האחרונות בלבד</small><div class="scroll"><table id="plans"></table><table id="plan-steps"></table></div></section><section><h2>ראיות ביצוע</h2><small id="evidence-state"></small><div class="evidence-controls"><label for="evidence-search">חיפוש ראיות</label><input id="evidence-search" type="search" placeholder="פרויקט, תוכנית, שלב או commit"><label><input id="evidence-images-only" type="checkbox"> תמונות בלבד</label><small id="evidence-count" aria-live="polite"></small><button id="evidence-scope-clear" hidden>נקה שיוך לשלב</button><small id="evidence-scope"></small></div><div class="scroll"><table id="evidence"></table></div><h3>תמונות שמורות</h3><p id="image-state" role="status"></p><button id="image-close" hidden>סגור תמונה</button><img id="evidence-image" hidden alt="צילום מסך שמור" style="max-width:100%;height:auto"></section><section><h2>הרשאות פרויקטים</h2><div class="scroll"><table id="projects"></table></div></section></main>
 <script>
 const token="__TOKEN__";const esc=x=>String(x??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function table(id,headers,rows){document.getElementById(id).innerHTML="<tr>"+headers.map(x=>"<th>"+esc(x)+"</th>").join("")+"</tr>"+rows.map(r=>"<tr>"+r.map(x=>"<td>"+esc(x)+"</td>").join("")+"</tr>").join("");}
@@ -107,6 +133,16 @@ state.textContent="צילום היסטורי • "+e.run_id+" / "+e.step_id+" �
 finally{if(candidate)URL.revokeObjectURL(candidate);}
 }
 let lastEvidence={state:"not_initialized",records:[]},evidenceScope=null;
+function selectProject(p){
+evidenceScope={project:p.project,plan:null,step:null};
+document.getElementById("evidence-search").value="";
+document.getElementById("evidence-images-only").checked=false;
+clearImage();renderEvidence();
+}
+function renderProjectOverview(rows){
+table("project-overview",["פרויקט","הרשאה","תוכניות","הושלמו / סה״כ","התקדמות","שלבים פעילים","שלבים ממתינים","שלבים שנכשלו","תוכניות חסומות","ראיות אחרונות","תמונות אחרונות","פעולה"],rows.map(p=>[p.project,p.gateway_access,p.plans,p.done+"/"+p.steps,p.completion_percent===null?"—":p.completion_percent+"%",p.running,p.pending,p.failed,p.blocked_plans,p.recent_evidence,p.recent_screenshots,""]));
+rows.forEach((p,i)=>{const b=document.createElement("button");b.textContent="ראיות הפרויקט";b.onclick=()=>selectProject(p);document.getElementById("project-overview").rows[i+1].cells[11].append(b);});
+}
 function selectStep(p,s){
 evidenceScope={project:p.project,plan:p.id,step:s.id};
 document.getElementById("evidence-search").value="";
@@ -126,8 +162,8 @@ const query=document.getElementById("evidence-search").value.trim().toLowerCase(
 const imagesOnly=document.getElementById("evidence-images-only").checked;
 const scope=evidenceScope;
 document.getElementById("evidence-scope-clear").hidden=!scope;
-document.getElementById("evidence-scope").textContent=scope?scope.project+" / "+scope.plan+" / "+scope.step:"";
-const rows=ev.records.filter(e=>(!scope||(e.link_state==="matched"&&e.project===scope.project&&e.plan_id===scope.plan&&e.step_id===scope.step))&&(!imagesOnly||e.screenshot_registered)&&
+document.getElementById("evidence-scope").textContent=scope?[scope.project,scope.plan,scope.step].filter(v=>v!==null).join(" / "):"";
+const rows=ev.records.filter(e=>(!scope||(e.link_state==="matched"&&e.project===scope.project&&(scope.plan===null||e.plan_id===scope.plan)&&(scope.step===null||e.step_id===scope.step)))&&(!imagesOnly||e.screenshot_registered)&&
 (!query||[e.project,e.plan_id,e.run_id,e.step_id,e.evidence_id,e.status,e.acceptance_criterion,e.commit_sha].some(v=>String(v??"").toLowerCase().includes(query))));
 document.getElementById("evidence-count").textContent=rows.length+" / "+ev.records.length+" רשומות";
 document.getElementById("evidence-state").textContent=ev.state==="available"?"עד 100 רשומות אחרונות • תיעוד היסטורי, ללא אימות מחדש":ev.state==="not_initialized"?"טרם נוצר מסד ראיות":"מסד הראיות אינו זמין";
@@ -143,7 +179,7 @@ const cards=[["משימות פעילות",active.length],["משימות מתוע
 document.getElementById("cards").innerHTML=cards.map(([a,b])=>'<div class="card"><small>'+esc(a)+'</small><div class="value">'+esc(b)+'</div></div>').join("");
 table("tasks",["סוכן","מודל מבוקש","מצב","מאמץ","פעולה"],d.tasks.map(t=>[t.provider,t.requested_model,t.status,t.effort,""]));
 d.tasks.forEach((t,i)=>{if(["queued","running"].includes(t.status)){const b=document.createElement("button");b.textContent="עצור";b.onclick=async()=>{if(!confirm("לבקש ביטול של המשימה?"))return;await fetch("/cancel",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF":token},body:JSON.stringify({task_id:t.task_id})});refresh()};document.getElementById("tasks").rows[i+1].cells[4].append(b);}});
-renderPlans(d.plans);
+renderProjectOverview(d.project_overview);renderPlans(d.plans);
 lastEvidence=d.evidence;renderEvidence();
 table("projects",["פרויקט","הרשאת Gateway"],d.projects.map(p=>[p.name,p.gateway_access]));
 }catch(e){document.getElementById("updated").textContent="לא ניתן לקרוא את השרת המקומי";}}
