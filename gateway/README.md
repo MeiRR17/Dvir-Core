@@ -112,3 +112,16 @@ python3 gateway/workflow_lifecycle.py health
 ```
 
 Rollback changes the selected code only; it does not restore databases or reverse data migrations. The first selection has no previous release. Verify state-schema compatibility before switching. Do not run a foreground or unmanaged server concurrently, and do not change code while requests are still in flight. The actual Mac has not been commissioned by this procedure.
+
+### Private cold backup and isolated recovery
+
+Stop the dashboard and **all** other writers, including active agent/controller processes, before backup. The tool checks the managed dashboard socket, rejects SQLite sidecars and detects changes to the enumerated source files; it cannot independently prove that all writers are stopped or guarantee a transactional snapshot across multiple ledgers. Use a private owner-only backup directory outside the runtime root.
+
+```sh
+mkdir -m 700 "$HOME/dvir-backups"
+python3 gateway/workflow_backup.py create "$HOME/dvir-backups/workflow.zip" --all-writers-stopped
+python3 gateway/workflow_backup.py verify "$HOME/dvir-backups/workflow.zip"
+python3 gateway/workflow_backup.py recover "$HOME/dvir-backups/workflow.zip" --destination "$HOME/dvir-backups/recovered"
+```
+
+The backup covers plan JSON, evidence artifacts, and the evidence, handoff, remediation and delivery-history SQLite ledgers. It excludes agent sessions, work directories, billing attestations, account configuration, and code releases. Included plan prose and evidence may themselves contain private information; the archive is not encrypted or safe for public sharing. The 768 MiB source data and 10,000 file limits fail closed. Existing backups and recovery destinations are never overwritten. Recovery validates file hashes and SQLite quick_check in a separate directory; it does not activate recovered data, prove semantic consistency across ledgers, or restore the original runtime. Internal hashes do not authenticate the backup creator.
