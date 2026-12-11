@@ -416,6 +416,47 @@ class DashboardEvidenceTests(unittest.TestCase):
                 cv.compare_public("Other/Repo","main",sha)
             build.assert_not_called()
 
+    def test_ci_verification_exact_run_attempt_and_required_steps(self):
+        import ci_verification as cv
+        sha="a"*40
+        repo,branch=cv.TARGETS["Dvir-Core"]
+        row={"run_id":"r","evidence_id":"e","project":"Dvir-Core","link_state":"matched",
+             "source":"controller","commit_sha":sha}
+        evidence={"state":"available","records":[row]}
+        run={"id":123,"run_attempt":2,"head_sha":sha,"head_branch":branch,
+             "workflow_id":cv.WORKFLOW_ID,"event":"push","repository":{"full_name":repo},
+             "head_repository":{"full_name":repo},"status":"completed","conclusion":"success"}
+        jobs=[{"name":name,"run_id":123,"head_sha":sha,"status":"completed","conclusion":"success",
+               "steps":[{"name":cv.EXPECTED_STEPS[name],"status":"completed","conclusion":"success"}]}
+               for name in cv.REQUIRED_JOBS]
+        artifacts={"total_count":1,"artifacts":[{"id":1,"name":"synthetic","expired":False,"size_in_bytes":10}]}
+        def check(run_data,job_data,artifact_data=artifacts):
+            with mock.patch.object(cv,"public_get",side_effect=[run_data,job_data,artifact_data]) as api:
+                result=cv.verify_registered_ci(evidence,"r","e")
+                return result,api
+        listing={"total_count":2,"workflow_runs":[run,dict(run,id=999,head_sha="b"*40)]}
+        out,api=check(listing,{"total_count":3,"jobs":jobs})
+        self.assertEqual(out["state"],"all_required_passed")
+        self.assertEqual(out["ci_run_id"],123)
+        self.assertEqual(out["run_attempt"],2)
+        self.assertEqual(out["artifact_scope"],"run_only_not_attempt")
+        self.assertFalse(out["artifacts_reverified"])
+        self.assertFalse(out["execution_authorized"])
+        self.assertEqual(api.call_args_list[1].args[1],"/actions/runs/123/attempts/2/jobs")
+        cancelled=[*jobs[:2],dict(jobs[2],conclusion="cancelled",steps=[])]
+        out,_=check(listing,{"total_count":3,"jobs":cancelled})
+        self.assertEqual(out["state"],"not_all_required_passed")
+        self.assertEqual(out["jobs"][2]["conclusion"],"cancelled")
+        skipped=[dict(jobs[0],steps=[]),*jobs[1:]]
+        self.assertEqual(check(listing,{"total_count":3,"jobs":skipped})[0]["state"],"not_all_required_passed")
+        self.assertEqual(check(listing,{"total_count":4,"jobs":jobs})[0]["state"],"incomplete_job_listing")
+        with mock.patch.object(cv,"public_get",return_value={"total_count":1,"workflow_runs":[dict(run,head_sha="b"*40)]}) as api:
+            self.assertEqual(cv.verify_registered_ci(evidence,"r","e")["state"],"no_matching_run")
+            api.assert_called_once()
+        with mock.patch.object(cv,"public_get") as api:
+            self.assertEqual(cv.verify_registered_ci({"state":"available","records":[dict(row,project="Other")]},"r","e")["state"],"not_approved")
+            api.assert_not_called()
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
