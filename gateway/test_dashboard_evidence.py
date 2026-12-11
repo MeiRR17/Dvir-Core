@@ -1182,6 +1182,54 @@ class DashboardEvidenceTests(unittest.TestCase):
             self.assertFalse((directory/third).exists())
             self.assertEqual(git("status","--porcelain"),"")
 
+    def test_workflow_backup_recovers_isolated_and_rejects_tampering(self):
+        import os,json,zipfile,sqlite3
+        import workflow_backup as backup
+        with tempfile.TemporaryDirectory(prefix="backup-test-") as tmp:
+            base=Path(tmp)
+            root=base/"active"
+            root.mkdir(mode=0o700)
+            with mock.patch.object(dashboard.r,"ROOT",root):
+                plan=plans.plan_create({"goal":"Synthetic backup","steps":[
+                    {"id":"backup-a","action":"Test","dependencies":[],
+                     "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+                    "fixture-planner","Dvir-Core")
+            (root/"evidence-artifacts").mkdir(mode=0o700)
+            store=EvidenceStore(root/"evidence.sqlite")
+            record=archive_png(root/"evidence-artifacts",store,"backup-run","backup-a",PNG,
+                               owner_approved=True,project="Dvir-Core",plan_id=plan["plan_id"])
+            (root/"evidence.sqlite").chmod(0o600)
+            (root/"billing-attestation.json").write_text("synthetic excluded configuration")
+            path=base/"backup.zip"
+            result=backup.create(root,path)
+            self.assertEqual(result["state"],"consistent")
+            self.assertEqual(result["files"],3)
+            self.assertEqual(path.stat().st_mode&0o777,0o600)
+            with zipfile.ZipFile(path) as z:
+                self.assertNotIn("data/billing-attestation.json",z.namelist())
+                members={name:z.read(name) for name in z.namelist()}
+            restored=base/"recovered"
+            self.assertEqual(backup.recover(path,restored,root)["state"],"recovered_isolated")
+            self.assertEqual((restored/"evidence-artifacts"/record["artifact"]["path"]).read_bytes(),PNG)
+            self.assertEqual(plans.read(restored/"plans"/(plan["plan_id"]+".json"))["status"],"draft")
+            self.assertFalse((restored/"billing-attestation.json").exists())
+            self.assertTrue((root/"billing-attestation.json").exists())
+            with self.assertRaises((ValueError,OSError)):backup.create(root,path)
+            with self.assertRaises(ValueError):backup.recover(path,restored,root)
+            with self.assertRaises(ValueError):backup.recover(path,root/"inside",root)
+            bad=base/"bad.zip"
+            member=next(k for k in members if k.startswith("data/evidence-artifacts/"))
+            members[member]=b"x"*len(members[member])
+            with zipfile.ZipFile(bad,"w") as z:
+                for name,data in members.items():z.writestr(name,data)
+            bad.chmod(0o600)
+            with self.assertRaises(ValueError):backup.recover(bad,base/"bad-recovery",root)
+            self.assertFalse((base/"bad-recovery").exists())
+            with mock.patch.object(backup.workflow_lifecycle,"request",return_value={"state":"running"}):
+                with self.assertRaises(ValueError):backup.create(root,base/"running.zip")
+            (root/"evidence.sqlite-wal").touch()
+            with self.assertRaises(ValueError):backup.create(root,base/"wal.zip")
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
