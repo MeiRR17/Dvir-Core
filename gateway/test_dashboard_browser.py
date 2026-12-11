@@ -731,6 +731,35 @@ class DashboardBrowserTests(unittest.TestCase):
         expect(self.page.locator("#quality-state")).to_contain_text("אין אישור מסירה אוטומטי")
         self.assertEqual(plans.plan_get(plan["plan_id"])["status"],"draft")
 
+    def test_remediation_preview_refresh_and_no_plan_mutation(self):
+        plan=plans.plan_create({"goal":"Synthetic remediation","steps":[
+            {"id":"rem-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        self.page.reload()
+        self.page.route(self.url+"/remediation-preview",
+                        lambda route: route.continue_() if route.request.method=="POST" else route.abort())
+        field=self.page.locator("#remediation-json")
+        self.page.locator("#quality-project").select_option("Dvir-Core")
+        denied=self.page.evaluate("async () => (await fetch('/remediation-preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:'Dvir-Core',offset:0})})).status")
+        self.assertEqual(denied,403)
+        self.page.locator("#remediation-build").click()
+        expect(self.page.locator("#remediation-state")).to_contain_text("ללא הרשאת ביצוע")
+        draft=json.loads(field.input_value())
+        self.assertFalse(draft["persisted"])
+        self.assertFalse(draft["execution_authorized"])
+        plans.validate_plan(draft["plan"])
+        self.assertEqual(len(list((self.root/"plans").glob("*.json"))),1)
+        self.page.locator("#remediation-select").click()
+        self.assertTrue(field.evaluate("(e) => e.selectionStart===0 && e.selectionEnd===e.value.length"))
+        self.store.append(dict(run_id="rem-run",step_id="rem-a",evidence_id="rem-e",
+            observed_at_utc="2026-12-11T00:00:00Z",project="Dvir-Core",plan_id=plan["plan_id"],
+            source="controller",claim="Synthetic",status="verified",acceptance_criterion="test"))
+        self.page.evaluate("() => refresh()")
+        expect(field).to_have_value("")
+        expect(self.page.locator("#remediation-state")).to_contain_text("הממצאים השתנו")
+        self.assertEqual(plans.plan_get(plan["plan_id"])["status"],"draft")
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
