@@ -36,13 +36,16 @@ jobs:
       - name: Install isolated browser test dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/evidence-browser"
-          "$RUNNER_TEMP/evidence-browser/bin/python" -m pip install playwright==1.55.0
+          "$RUNNER_TEMP/evidence-browser/bin/python" -m pip install playwright==1.55.0 Pillow==12.3.0
           "$RUNNER_TEMP/evidence-browser/bin/python" -m playwright install --with-deps chromium
       - name: Chromium capture and gallery regression
         working-directory: gateway
         env:
           DVIR_CI_SCREENSHOT_DIR: ${{ runner.temp }}/dvir-synthetic-evidence
         run: '"$RUNNER_TEMP/evidence-browser/bin/python" -B -m unittest -v test_dashboard_browser'
+      - name: Visual pixel comparison regression
+        working-directory: gateway
+        run: '"$RUNNER_TEMP/evidence-browser/bin/python" -B -m unittest -v test_visual_pixel_comparison'
       - name: Verify exact synthetic screenshot bundle
         env:
           DVIR_CI_SCREENSHOT_DIR: ${{ runner.temp }}/dvir-synthetic-evidence
