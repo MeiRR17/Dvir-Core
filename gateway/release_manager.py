@@ -16,6 +16,7 @@ import tempfile
 from contextlib import contextmanager
 import runtime
 import workflow_lifecycle as lifecycle
+from commissioning_preflight import assess
 
 ORIGINS={"https://github.com/MeiRR17/Dvir-Core","https://github.com/MeiRR17/Dvir-Core.git",
          "git@github.com:MeiRR17/Dvir-Core.git"}
@@ -172,8 +173,9 @@ def start_selected(root):
         if lifecycle.request(root,"status")["state"]!="not_running":raise ValueError("Stop managed dashboard first")
         active=selection(directory)["active"]
         target=verify(directory,active)
+        env=dict(os.environ,PYTHONDONTWRITEBYTECODE="1",PYTHONNOUSERSITE="1")
         result=subprocess.run([sys.executable,"-B","-s",str(target/"gateway/workflow_lifecycle.py"),"start"],
-                              cwd=target/"gateway",capture_output=True,timeout=30,check=True)
+                              cwd=target/"gateway",env=env,capture_output=True,timeout=30,check=True)
         return {"state":"start_reported","commit":active,"lifecycle":json.loads(result.stdout)}
 
 def main():
@@ -184,8 +186,10 @@ def main():
     args=parser.parse_args()
     try:
         root=runtime.ROOT
+        if args.action not in ("stage","select") and args.commit is not None:raise ValueError("Unexpected commit")
         if args.action=="stage":
             if not args.approved_reviewed_commit:raise ValueError("Explicit reviewed-commit approval required")
+            if assess()["blocking_checks"]:raise ValueError("Preflight blocked")
             runtime.setup()
             result=stage(root,CHECKOUT,args.commit)
         elif args.action=="select":result=switch(root,args.commit)
