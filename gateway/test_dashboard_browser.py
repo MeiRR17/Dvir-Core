@@ -825,6 +825,32 @@ class DashboardBrowserTests(unittest.TestCase):
         self.page.locator("#remediation-execution-steps tr").filter(has_text="rem-0001").get_by_role("button",name="ראיות משימת התיקון").click()
         expect(self.page.locator("#evidence-scope")).to_contain_text("rem-0001")
 
+    def test_resolution_assessment_browser_requires_completed_remediation(self):
+        source=plans.plan_create({"goal":"Synthetic resolution assessment","steps":[
+            {"id":"resolution-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        self.page.reload()
+        for route in ("/remediation-preview","/remediation-register","/remediation-execution-draft","/remediation-resolution"):
+            self.page.route(self.url+route,
+                lambda route: route.continue_() if route.request.method=="POST" else route.abort())
+        self.page.locator("#quality-project").select_option("Dvir-Core")
+        self.page.locator("#remediation-build").click()
+        expect(self.page.locator("#remediation-save")).to_be_enabled()
+        self.page.on("dialog",lambda dialog: dialog.accept())
+        self.page.locator("#remediation-save").click()
+        expect(self.page.locator("#remediation-history")).to_contain_text("Dvir-Core")
+        self.page.locator("#remediation-baseline").select_option("1")
+        self.page.locator("#remediation-execution-create").click()
+        expect(self.page.locator("#remediation-execution-state")).to_contain_text("מצב ביומן: draft")
+        self.page.locator("#resolution-check").click()
+        expect(self.page.locator("#resolution-state")).to_contain_text("אין אימות סיבתי")
+        expect(self.page.locator("#resolution-rows")).to_contain_text("התיקון לא הושלם ביומן")
+        self.page.locator("#remediation-baseline").select_option("")
+        expect(self.page.locator("#resolution-state")).to_have_text("")
+        expect(self.page.locator("#resolution-check")).to_be_disabled()
+        self.assertEqual(plans.plan_get(source["plan_id"])["status"],"draft")
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
