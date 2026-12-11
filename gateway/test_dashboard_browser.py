@@ -1,6 +1,9 @@
 """Chromium integration tests using an isolated synthetic ledger, never owner data."""
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import http.server
+import json
+import os
 import struct
 import tempfile
 import threading
@@ -42,6 +45,8 @@ class DashboardBrowserTests(unittest.TestCase):
         self.target = self.archive / self.record["artifact"]["path"]
         for obj, name, value in (
             (dashboard.r, "ROOT", self.root),
+            (dashboard, "PAGE", dashboard.PAGE.replace("<main>",
+                '<main><p style="border:2px solid #a46215;padding:12px">CI TEST FIXTURE — SYNTHETIC DATA ONLY</p>', 1)),
             (dashboard.j, "agent_history", lambda limit: {"tasks": []}),
             (dashboard.projects, "project_inventory", lambda: {"projects": []}),
             (dashboard.r, "billing", lambda provider: False),
@@ -77,9 +82,9 @@ class DashboardBrowserTests(unittest.TestCase):
         for _ in range(2):
             self.show_image()
             expect(self.page.locator("#image-state")).to_contain_text("צילום היסטורי")
-            self.page.wait_for_function(
-                "document.querySelector('#evidence-image').naturalWidth === 32")
-            expect(self.page.locator("#evidence-image")).to_be_visible()
+            image = self.page.locator("#evidence-image")
+            expect(image).to_be_visible()
+            self.assertEqual(image.evaluate("(img) => img.naturalWidth"), 32)
             self.page.reload()
             expect(self.page.locator("#evidence-state")).to_contain_text("תיעוד היסטורי")
 
@@ -121,9 +126,39 @@ class DashboardBrowserTests(unittest.TestCase):
         self.page.reload()
         row = self.page.locator("#evidence tr").filter(has_text="capture-test")
         row.get_by_role("button", name="הצג תמונה").click()
-        self.page.wait_for_function(
-            "document.querySelector('#evidence-image').naturalWidth === 1440")
         expect(self.page.locator("#image-state")).to_contain_text("capture-test")
+        image = self.page.locator("#evidence-image")
+        expect(image).to_be_visible()
+        width, height = struct.unpack(">II", data[16:24])
+        self.assertGreaterEqual(width, 1440)
+        self.assertEqual(image.evaluate("(img) => img.naturalWidth"), width)
+        self.assertEqual(image.evaluate("(img) => img.naturalHeight"), height)
+        export_dir = os.environ.get("DVIR_CI_SCREENSHOT_DIR")
+        if export_dir:
+            if os.environ.get("GITHUB_ACTIONS") != "true":
+                raise RuntimeError("CI export is restricted to GitHub Actions")
+            output = Path(export_dir)
+            output.mkdir(mode=0o700, parents=True, exist_ok=True)
+            self.assertEqual(hashlib.sha256(data).hexdigest(), capture["artifact"]["sha256"])
+            (output / "dashboard-synthetic.png").write_bytes(data)
+            manifest = {
+                "schema_version": 1,
+                "classification": "synthetic_ci_fixture",
+                "owner_data": False,
+                "source": "real Chromium capture of isolated dashboard",
+                "commit_sha": os.environ["GITHUB_SHA"],
+                "workflow_run_id": os.environ["GITHUB_RUN_ID"],
+                "observed_at_utc": capture["observed_at_utc"],
+                "evidence_id": capture["evidence_id"],
+                "filename": "dashboard-synthetic.png",
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "byte_length": len(data),
+                "width": width,
+                "height": height,
+                "gallery_roundtrip": "passed",
+            }
+            (output / "manifest.json").write_text(
+                json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
