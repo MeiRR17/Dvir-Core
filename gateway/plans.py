@@ -79,6 +79,13 @@ def read(p):
             raise ValueError("Invalid remediation origin")
     if not isinstance(d.get("steps"),dict) or set(d["steps"])!={x["id"] for x in d["plan"]["steps"]}:raise ValueError("Step ledger mismatch")
     for entry in d["steps"].values():
+        assignment=entry.get("assignment") if isinstance(entry,dict) else None
+        if assignment is not None:
+            if (not isinstance(assignment,dict) or set(assignment)!={"agent","revision","updated_at"}
+                or assignment["agent"] not in ("chatgpt","claude","codex",None)
+                or not isinstance(assignment["revision"],str) or not re.fullmatch(r"[0-9a-f]{32}",assignment["revision"])
+                or type(assignment["updated_at"]) not in (int,float)):
+                raise ValueError("Invalid coordination assignment")
         if not isinstance(entry,dict) or entry.get("status") not in ("pending","running","done","failed"):raise ValueError("Invalid step state")
     if d.get("status") in ("reviewed","approved","executing","completed","blocked"):
         review=d.get("review")
@@ -161,3 +168,23 @@ def plan_finish_step(plan_id, step_id, outcome, evidence):
         if outcome=="failed":d["status"]="blocked"
         elif d["status"]!="blocked" and all(x["status"]=="done" for x in d["steps"].values()):d["status"]="completed"
         write(p,d);return d
+
+# Coordination is scheduling metadata, never an execution grant.
+def assign_step(plan_id, step_id, agent, expected_revision, expected_plan_hash):
+    if agent not in ("chatgpt","claude","codex",None):
+        raise ValueError("unknown agent")
+    if expected_revision is not None and (not isinstance(expected_revision,str) or not re.fullmatch(r"[0-9a-f]{32}",expected_revision)):
+        raise ValueError("invalid assignment revision")
+    with locked(plan_id) as path:
+        d=read(path)
+        if d["plan_hash"]!=expected_plan_hash:
+            raise ValueError("plan changed")
+        entry=d["steps"].get(step_id)
+        if entry is None or entry["status"]!="pending" or d["status"] not in ("draft","changes_required","reviewed","approved","executing"):
+            raise ValueError("only pending steps in open plans may be assigned")
+        current=entry.get("assignment") or {}
+        if current.get("revision")!=expected_revision:
+            raise ValueError("assignment changed; refresh before retrying")
+        entry["assignment"]={"agent":agent,"revision":uuid.uuid4().hex,"updated_at":time.time()}
+        write(path,d)
+        return {"plan_id":d["plan_id"],"step_id":step_id,"assignment":entry["assignment"],"execution_authorized":False}
