@@ -939,6 +939,53 @@ class DashboardEvidenceTests(unittest.TestCase):
         # Internal digests alone cannot authenticate the viewer or sender.
         self.assertFalse(inspect_archive(io.BytesIO(make(changed)))["viewer_code_authenticated"])
 
+    def test_delivery_history_persistence_comparison_and_tamper(self):
+        import sqlite3
+        import delivery_history as history
+        from evidence_screenshots import archive_png
+        from test_evidence_screenshots import fixture_png
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            archive=root/"evidence-artifacts"
+            archive.mkdir(mode=0o700)
+            with mock.patch.object(dashboard.r,"ROOT",root):
+                plan=plans.plan_create({"goal":"Synthetic history","steps":[
+                    {"id":"history-a","action":"Test","dependencies":[],
+                     "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+                    "fixture-planner","Dvir-Core")
+            store=EvidenceStore(root/"evidence.sqlite")
+            def snapshot():
+                ev=dashboard.evidence_snapshot(root/"evidence.sqlite")
+                visible=dashboard.plan_progress_snapshot(root/"plans",ev)
+                overview=dashboard.project_progress_snapshot([],visible,ev["state"])
+                verification=dashboard.project_verification_snapshot(overview,visible,ev)
+                return {"plans":visible,"project_overview":overview,"project_verification":verification,
+                        "quality_gates":dashboard.quality_gates(verification,visible),"evidence":ev}
+            self.assertEqual(history.history(root)["state"],"not_initialized")
+            one=archive_png(archive,store,"history-one","history-a",fixture_png(),
+                            owner_approved=True,project="Dvir-Core",plan_id=plan["plan_id"])
+            first=history.save(root,snapshot(),"Dvir-Core")
+            archive_png(archive,store,"history-two","history-a",fixture_png(),
+                        owner_approved=True,project="Dvir-Core",plan_id=plan["plan_id"])
+            second=history.save(root,snapshot(),"Dvir-Core")
+            rows=history.history(root)["records"]
+            self.assertEqual([r["delivery_id"] for r in rows],[2,1])
+            self.assertEqual(history.checked_path(root).stat().st_mode&0o777,0o600)
+            self.assertEqual(history.load(root,"Dvir-Core",1)[:2],b"PK")
+            diff=history.compare(root,"Dvir-Core",1,2)
+            self.assertEqual({r["run_id"]:r["state"] for r in diff["rows"]},
+                             {"history-one":"same_digest","history-two":"newly_listed"})
+            self.assertFalse(diff["absence_proves_removal"])
+            self.assertFalse(diff["delivery_authorized"])
+            with self.assertRaises(ValueError):history.load(root,"Other",1)
+            with self.assertRaises(ValueError):history.compare(root,"Dvir-Core",2,1)
+            with mock.patch.object(history,"MAX_RECORDS",2):
+                with self.assertRaises(ValueError):history.save(root,snapshot(),"Dvir-Core")
+            with sqlite3.connect(history.checked_path(root)) as db:
+                db.execute("UPDATE deliveries SET payload=zeroblob(length(payload)) WHERE id=1")
+            with self.assertRaises(ValueError):history.load(root,"Dvir-Core",1)
+            with self.assertRaises(ValueError):history.compare(root,"Dvir-Core",1,2)
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
