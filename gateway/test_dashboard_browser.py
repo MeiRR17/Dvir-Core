@@ -518,6 +518,41 @@ class DashboardBrowserTests(unittest.TestCase):
         expect(row.locator("summary")).to_contain_text("(1)")
         self.assertEqual(plans.plan_get(plan["plan_id"])["status"],"draft")
 
+    def test_handoff_reconciliation_browser_and_protected_endpoint(self):
+        import handoff_registry as registry
+        plan=plans.plan_create({"goal":"Synthetic reconciliation","steps":[
+            {"id":"result-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test-a","test-b"],"expected_files":["fixture.txt"],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        snap=dashboard.snapshot()
+        context=next(c for c in snap["resume_contexts"] if c["project"]=="Dvir-Core")
+        draft=registry.register(self.root,context,snap["resume_contexts"])
+        self.store.append(dict(run_id="result-run",step_id="result-a",evidence_id="result-e",
+            observed_at_utc="2026-12-11T00:00:00Z",project="Dvir-Core",plan_id=plan["plan_id"],
+            source="controller",claim="Synthetic",status="failed",acceptance_criterion="test-a"))
+        self.page.reload()
+        self.page.route(self.url+"/handoff-reconcile",
+                        lambda route: route.continue_() if route.request.method=="POST" else route.abort())
+        row=self.page.locator("#registry-rows tr").filter(has_text=draft["handoff_id"])
+        row.get_by_role("button",name="הכן דיווח תוצאות").click()
+        field=self.page.locator("#result-report")
+        report=json.loads(field.input_value())
+        self.assertEqual(report["handoff_id"],draft["handoff_id"])
+        report["tests"]=[{"index":1,"status":"passed"}]
+        denied=self.page.evaluate("async d => (await fetch('/handoff-reconcile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)})).status",report)
+        self.assertEqual(denied,403)
+        field.fill(json.dumps(report))
+        self.page.locator("#result-check").click()
+        expect(self.page.locator("#result-tests")).to_contain_text("סתירה לרשומה")
+        expect(self.page.locator("#result-tests")).to_contain_text("לא דווח")
+        expect(self.page.locator("#result-files")).to_contain_text("0/1")
+        expect(self.page.locator("#result-state")).to_contain_text("אין אימות ביצוע")
+        self.assertEqual(registry.history(self.root)["lifecycles"][draft["handoff_id"]],[])
+        field.fill("{}")
+        expect(self.page.locator("#result-state")).to_have_text("")
+        self.page.locator("#result-check").click()
+        expect(self.page.locator("#result-state")).to_contain_text("הדיווח נדחה")
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
