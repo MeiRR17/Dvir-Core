@@ -655,6 +655,49 @@ class DashboardEvidenceTests(unittest.TestCase):
             (root/"remediation.sqlite").symlink_to(root/"outside")
             self.assertEqual(registry.history(root,snap)["state"],"unavailable")
 
+    def test_remediation_execution_draft_is_idempotent_and_review_gated(self):
+        import remediation_registry as registry
+        from remediation import build_remediation
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with mock.patch.object(dashboard.r,"ROOT",root):
+                plan=plans.plan_create({"goal":"Synthetic source","steps":[
+                    {"id":"source-a","action":"Test","dependencies":[],
+                     "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+                    "fixture-planner","Dvir-Core")
+                finding={"code":"step_not_completed","level":"blocker","count":None,
+                         "plan_id":plan["plan_id"],"step_id":"source-a"}
+                q={"policy_version":1,"coverage":{"max_visible_plans":30,"recent_evidence_limit":100},
+                   "projects":[{"project":"Dvir-Core","findings":[finding]}]}
+                snap={"quality_gates":q,"plans":[{"id":plan["plan_id"],"project":"Dvir-Core",
+                      "resume_metadata":{"plan_hash":plan["plan_hash"]},"step_details":[{"id":"source-a"}]}],
+                      "evidence":{"state":"available"}}
+                draft=build_remediation(q,"Dvir-Core")
+                baseline=registry.register(root,snap,"Dvir-Core",0,draft["finding_fingerprint"],draft["plan_hash"])
+                bid=baseline["baseline_id"]
+                finding["count"]=1
+                with self.assertRaises(ValueError):
+                    registry.create_execution_draft(root,snap,bid)
+                finding["count"]=None
+                link=registry.create_execution_draft(root,snap,bid)
+                self.assertEqual(link["plan_status"],"draft")
+                self.assertFalse(link["execution_authorized"])
+                self.assertEqual(registry.create_execution_draft(root,snap,bid),link)
+                self.assertEqual(len(list((root/"plans").glob("*.json"))),2)
+                pid=link["plan_id"]
+                self.assertEqual(plans.plan_get(pid)["plan_hash"],draft["plan_hash"])
+                with self.assertRaises(ValueError):
+                    plans.plan_claim(pid,"rem-0001","fixture-executor")
+                with self.assertRaises(ValueError):
+                    plans.plan_review(pid,"gateway-remediation","accepted","Synthetic")
+                plans.plan_review(pid,"fixture-reviewer","accepted","Synthetic")
+                plans.plan_approve(pid,draft["plan_hash"],"Synthetic ledger approval")
+                plans.plan_claim(pid,"rem-0001","fixture-executor")
+                updated=registry.history(root,snap)["records"][0]["execution_link"]
+                self.assertEqual(updated["steps"][0]["status"],"running")
+                self.assertFalse(updated["execution_authorized"])
+                self.assertEqual(plans.plan_get(plan["plan_id"])["status"],"draft")
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
