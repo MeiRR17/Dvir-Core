@@ -1069,6 +1069,7 @@ class DashboardEvidenceTests(unittest.TestCase):
                 self.assertFalse(report["production_ready"])
                 root.mkdir(mode=0o700)
                 (root/"tasks").mkdir(mode=0o755)
+                (root/"tasks").chmod(0o755)
                 (root/"handoffs.sqlite").symlink_to(root/"outside")
                 with mock.patch.dict(preflight.os.environ,{"OPENAI_API_KEY":"synthetic-not-a-secret"}):
                     report=preflight.assess(root)
