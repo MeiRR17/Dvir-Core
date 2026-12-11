@@ -707,6 +707,30 @@ class DashboardBrowserTests(unittest.TestCase):
         expect(self.page.locator("#evidence tr").nth(1)).to_contain_text("verify-core")
         expect(self.page.locator("#project-verification-state")).to_contain_text("אין אישור כולל")
 
+    def test_quality_gates_filter_and_navigate_without_authorizing(self):
+        plan=plans.plan_create({"goal":"Synthetic quality gates","steps":[
+            {"id":"quality-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test"],"expected_files":["fixture.txt"],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        self.store.append(dict(run_id="quality-run",step_id="quality-a",evidence_id="quality-e",
+            observed_at_utc="2026-12-11T00:00:00Z",project="Dvir-Core",plan_id=plan["plan_id"],
+            source="controller",claim="Synthetic",status="failed",acceptance_criterion="test"))
+        self.page.reload()
+        expect(self.page.locator("#quality-projects")).to_contain_text("קיימים חסמים")
+        self.page.locator("#quality-project").select_option("Dvir-Core")
+        self.page.locator("#quality-level").select_option("gap")
+        findings=self.page.locator("#quality-findings")
+        expect(findings).to_contain_text("no_recent_artifact_record")
+        expect(findings).not_to_contain_text("failed_acceptance_record")
+        self.page.locator("#quality-level").select_option("blocker")
+        row=findings.locator("tr").filter(has_text="failed_acceptance_record")
+        expect(row).to_have_count(1)
+        row.get_by_role("button",name="פתח ראיות לממצא").click()
+        expect(self.page.locator("#evidence-scope")).to_contain_text("quality-a")
+        expect(self.page.locator("#evidence tr")).to_have_count(2)
+        expect(self.page.locator("#quality-state")).to_contain_text("אין אישור מסירה אוטומטי")
+        self.assertEqual(plans.plan_get(plan["plan_id"])["status"],"draft")
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
