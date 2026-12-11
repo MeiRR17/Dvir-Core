@@ -11,6 +11,12 @@ ChatGPT, Astra and Claude work on the same feature backlog, shared acceptance cr
 For each joint feature: record the common task ID and base SHA; propose and discuss changes; record actual agent invocations and patch/commit identities; reconcile conflicts; cross-review; run shared acceptance; publish an integrated preview and exact-commit evidence. An unavailable agent is an explicit blocker, not an implied contribution. No automatic main merge or paid inference.
 
 ## Build and acceptance
+
+### Fallback: tested source package
+When macOS CI runners are unavailable, the Linux regression job publishes a source-only ZIP from the exact tested Git commit, with its SHA-256 checksum and a SOURCE_COMMIT.txt file. It is not a compiled app. Review the source and compare the ZIP checksum with the CI artifact before use. Extract into a new folder, not an existing checkout. On an authorized Mac with Python 3.11+, open `gateway/macos/Launch Dvir Workflow.command` (or invoke it with Bash). Confirm the prompt to start/reuse the private loopback gateway and open the actual web dashboard. The launcher refuses non-macOS and failed preflight; it does not install dependencies, replace an existing gateway, change repository files or launch agents.
+
+To build the native app from the same extracted package, use the command below. No clone or access to the old working directory is required. A running older gateway is reused, not silently upgraded. The source ZIP is not evidence of successful native compilation, installation or joint-agent execution.
+
 On an authorized Mac, inspect the existing application and local gateway first. Use an unused absolute output path:
 ```sh
 bash gateway/macos/build.sh "$HOME/Downloads/DvirWorkflow-Candidate.app"
