@@ -71,3 +71,19 @@ python3 gateway/commissioning_smoke.py
 ```
 
 This starts a separate Python subprocess with a temporary HOME, synthetic plan and screenshot, and a dynamically allocated loopback port. It exercises the dashboard and snapshot, rejects invalid Host/Origin/CSRF requests, saves and reloads a delivery ZIP, validates its stored digest, and confirms the synthetic plan remains a draft. The subprocess and temporary state are cleaned up. No provider calls are part of the test. A passing smoke test is not commissioning of the actual Mac or approval for production use. The smoke test is also included in the evidence regression suite.
+
+### Explicit managed dashboard lifecycle
+
+From the checked-out candidate branch, with the local owner's approval:
+
+```sh
+python3 gateway/commissioning_preflight.py
+python3 gateway/workflow_lifecycle.py start
+python3 gateway/workflow_lifecycle.py status
+python3 gateway/workflow_lifecycle.py health
+python3 gateway/workflow_lifecycle.py stop
+```
+
+The managed server uses the fixed loopback address http://127.0.0.1:18766 and an owner-only Unix-domain control socket in the private runtime root. Start is idempotent for the already managed instance. Stop requests shutdown through the socket, never by killing a PID found in a file. Status describes the managed instance only, not an independently launched foreground server. Health checks the HTTP landing page and instance identity; it does not validate provider credentials, quota, or all workflow functions. A port conflict blocks startup; do not terminate an unrelated listener automatically. Keep the runtime root path short enough for the platform's Unix socket limit.
+
+No launch-at-login service, upgrade, or rollback is installed automatically. Do not run the foreground dashboard and managed dashboard concurrently. No private runtime data is transferred to GitHub. Actual Mac commissioning and owner approval remain separate release gates.
