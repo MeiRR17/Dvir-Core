@@ -223,6 +223,54 @@ class DashboardEvidenceTests(unittest.TestCase):
         self.assertIsNone(missing[0]["matching_recent_evidence"])
         self.assertEqual(missing[0]["evidence_references"],[])
 
+    def test_handoff_registry_persistence_and_exact_context_gate(self):
+        import handoff_registry as registry
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            context={"project":"A","plan_id":"plan","plan_hash":"a"*64,
+                     "step_id":"step","state":"ready","evidence_state":"available",
+                     "execution_authorized":False,"requires_fresh_plan_and_permission_check":True}
+            self.assertEqual(registry.history(root)["state"],"not_initialized")
+            self.assertFalse((root/"handoffs.sqlite").exists())
+            with self.assertRaises(ValueError):
+                registry.register(root,dict(context,state="running"),[context])
+            self.assertFalse((root/"handoffs.sqlite").exists())
+            one=registry.register(root,context,[context])
+            two=registry.register(root,context,[context])
+            self.assertNotEqual(one["handoff_id"],two["handoff_id"])
+            self.assertFalse(one["delivery_verified"])
+            self.assertFalse(one["execution_authorized"])
+            self.assertEqual(one["state"],"draft_registered")
+            self.assertEqual(registry.history(root)["records"],[two,one])
+            self.assertEqual((root/"handoffs.sqlite").stat().st_mode&0o777,0o600)
+            for bad in (dict(context,execution_authorized=True),
+                        dict(context,step_id=None),dict(context,evidence_state="unavailable")):
+                with self.assertRaises(ValueError):
+                    registry.register(root,bad,[bad])
+            self.assertEqual(len(registry.history(root)["records"]),2)
+
+    def test_handoff_registry_rejects_symlink_and_capacity(self):
+        import handoff_registry as registry
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            context={"project":"A","plan_id":"plan","plan_hash":"a"*64,
+                     "step_id":"step","evidence_state":"available",
+                     "execution_authorized":False,"requires_fresh_plan_and_permission_check":True}
+            target=root/"unrelated"
+            target.write_text("unchanged")
+            link=root/"handoffs.sqlite"
+            link.symlink_to(target)
+            self.assertEqual(registry.history(root)["state"],"unavailable")
+            with self.assertRaises(ValueError):
+                registry.register(root,context,[context])
+            self.assertEqual(target.read_text(),"unchanged")
+            link.unlink()
+            with mock.patch.object(registry,"MAX_RECORDS",1):
+                registry.register(root,context,[context])
+                with self.assertRaises(ValueError):
+                    registry.register(root,context,[context])
+            self.assertEqual(len(registry.history(root)["records"]),1)
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
