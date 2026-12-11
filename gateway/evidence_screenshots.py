@@ -10,7 +10,7 @@ from evidence_artifacts import verify_artifact
 DASHBOARD = "http://127.0.0.1:18766"
 MAX_BYTES = 20 * 1024 * 1024
 
-def archive_png(root, store, run_id, step_id, data, *, owner_approved=False):
+def archive_png(root, store, run_id, step_id, data, *, owner_approved=False, project=None, plan_id=None):
     """Store capture bytes in a trusted private root; not proof of backend correctness."""
     if owner_approved is not True:
         raise PermissionError("explicit capture approval required")
@@ -25,6 +25,8 @@ def archive_png(root, store, run_id, step_id, data, *, owner_approved=False):
                   acceptance_criterion="capture saved; digest checked; visible state only",
                   artifact=dict(path=run_id+"/"+name, byte_length=len(data),
                                 sha256=hashlib.sha256(data).hexdigest(), media_type="image/png"))
+    if project is not None or plan_id is not None:
+        record.update(project=project, plan_id=plan_id)
     validate_record(record)
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     root_fd = os.open(root, flags)
@@ -59,7 +61,7 @@ def archive_png(root, store, run_id, step_id, data, *, owner_approved=False):
         os.close(root_fd)
     return record
 
-def capture_dashboard(root, store, run_id, step_id, *, owner_approved=False):
+def capture_dashboard(root, store, run_id, step_id, *, owner_approved=False, project=None, plan_id=None):
     """Requires separately installed Playwright and Chromium. No installation or fallback."""
     if owner_approved is not True:
         raise PermissionError("explicit capture approval required")
@@ -81,4 +83,5 @@ def capture_dashboard(root, store, run_id, step_id, *, owner_approved=False):
             data = page.screenshot(type="png", full_page=True, timeout=10000)
         finally:
             browser.close()
-    return archive_png(root, store, run_id, step_id, data, owner_approved=True)
+    return archive_png(root, store, run_id, step_id, data, owner_approved=True,
+                       project=project, plan_id=plan_id)
