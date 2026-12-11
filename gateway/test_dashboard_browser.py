@@ -112,6 +112,38 @@ class DashboardBrowserTests(unittest.TestCase):
         expect(self.page.locator("#image-state")).to_contain_text("נכשלה באימות")
         expect(self.page.locator("#evidence-image")).to_be_hidden()
 
+    def test_evidence_search_and_image_filter(self):
+        self.store.append(dict(run_id="text-run", step_id="text-step",
+            evidence_id="text-evidence", observed_at_utc="2026-12-11T00:00:00Z",
+            source="controller", claim="synthetic fixture",
+            status="verified", acceptance_criterion="policy_tests"))
+        self.page.reload()
+        rows = self.page.locator("#evidence tr")
+        expect(rows).to_have_count(3)
+        search = self.page.locator("#evidence-search")
+        search.fill("TEXT-RUN")
+        expect(rows).to_have_count(2)
+        expect(rows.nth(1)).to_contain_text("text-run")
+        self.page.locator("#evidence-images-only").check()
+        expect(rows).to_have_count(1)
+        search.fill("")
+        expect(rows).to_have_count(2)
+        expect(rows.nth(1)).to_contain_text("fixture-run")
+        self.page.evaluate("() => refresh()")
+        expect(self.page.locator("#evidence-images-only")).to_be_checked()
+        expect(rows).to_have_count(2)
+
+    def test_close_image_clears_preview(self):
+        self.show_image()
+        image = self.page.locator("#evidence-image")
+        expect(image).to_be_visible()
+        self.page.locator("#image-close").click()
+        expect(image).to_be_hidden()
+        expect(self.page.locator("#image-state")).to_have_text("")
+        self.assertIsNone(image.get_attribute("src"))
+        self.show_image()
+        expect(image).to_be_visible()
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
