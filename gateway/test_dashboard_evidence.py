@@ -766,6 +766,7 @@ class DashboardEvidenceTests(unittest.TestCase):
     def test_delivery_manifest_exact_scope_and_integrity(self):
         from delivery_manifest import build_delivery
         import hashlib
+        import json
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             with mock.patch.object(dashboard.r,"ROOT",root):
