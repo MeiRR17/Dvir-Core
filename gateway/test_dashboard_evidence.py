@@ -763,6 +763,51 @@ class DashboardEvidenceTests(unittest.TestCase):
                     visible[0]["resume_metadata"]["plan_hash"]="b"*64
                     self.assertEqual(assess()["state"],"original_scope_changed")
 
+    def test_delivery_manifest_exact_scope_and_integrity(self):
+        from delivery_manifest import build_delivery
+        import hashlib
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with mock.patch.object(dashboard.r,"ROOT",root):
+                plan=plans.plan_create({"goal":"PRIVATE GOAL","steps":[
+                    {"id":"delivery-a","action":"PRIVATE ACTION","dependencies":[],
+                     "acceptance_tests":["PRIVATE TEST"],"expected_files":["private/file.txt"],"rollback":"None"}]},
+                    "fixture-planner","Dvir-Core")
+            store=EvidenceStore(root/"evidence.sqlite")
+            base=dict(run_id="delivery-run",step_id="delivery-a",evidence_id="e",
+                      observed_at_utc="2026-12-11T00:00:00Z",project="Dvir-Core",plan_id=plan["plan_id"],
+                      source="controller",claim="PRIVATE CLAIM",status="verified",
+                      acceptance_criterion="PRIVATE TEST",commit_sha="a"*40)
+            store.append(base)
+            store.append(dict(base,evidence_id="wrong",project="Other"))
+            store.append(dict(base,evidence_id="wrong-step",step_id="other"))
+            evidence=dashboard.evidence_snapshot(root/"evidence.sqlite")
+            visible=dashboard.plan_progress_snapshot(root/"plans",evidence)
+            overview=dashboard.project_progress_snapshot([],visible,evidence["state"])
+            verification=dashboard.project_verification_snapshot(overview,visible,evidence)
+            snap={"plans":visible,"project_overview":overview,"project_verification":verification,
+                  "quality_gates":dashboard.quality_gates(verification,visible),"evidence":evidence}
+            result=build_delivery(snap,"Dvir-Core")
+            self.assertEqual(len(result["evidence_references"]),1)
+            self.assertEqual(result["evidence_references"][0]["commit_url"],
+                             "https://github.com/MeiRR17/Dvir-Core/commit/"+"a"*40)
+            self.assertFalse(result["evidence_references"][0]["commit_reverified"])
+            self.assertFalse(result["delivery_ready"])
+            self.assertFalse(result["files_included"])
+            self.assertFalse(result["ci_reverified"])
+            self.assertNotIn("PRIVATE",str(result))
+            self.assertNotIn("private/",str(result))
+            digest=result.pop("manifest_sha256")
+            self.assertEqual(digest,hashlib.sha256(json.dumps(result,sort_keys=True,separators=(",",":"),
+                ensure_ascii=False,allow_nan=False).encode()).hexdigest())
+            with self.assertRaises(ValueError):
+                build_delivery(snap,"Unknown")
+            snap["evidence"]={"state":"unavailable","records":[]}
+            unknown=build_delivery(snap,"Dvir-Core")
+            self.assertEqual(unknown["evidence_state"],"unavailable")
+            self.assertEqual(unknown["evidence_references"],[])
+            self.assertFalse(unknown["delivery_authorized"])
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
