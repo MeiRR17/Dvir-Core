@@ -24,6 +24,20 @@ jobs:
         run: |
           python3 -B -m unittest -v test_evidence test_evidence_artifacts test_evidence_store test_dashboard_evidence test_evidence_screenshots test_evidence_gallery test_evidence_http
           python3 -B -c 'import pathlib; [compile(p.read_bytes(),str(p),"exec") for p in pathlib.Path(".").glob("*.py")]'
+  native-candidate:
+    name: macOS native candidate build
+    runs-on: macos-14
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and verify app bundle (no installation)
+        run: |
+          bash -n gateway/macos/build.sh
+          bash gateway/macos/build.sh "$RUNNER_TEMP/DvirWorkflow-Candidate.app"
+          /usr/bin/codesign --verify --strict "$RUNNER_TEMP/DvirWorkflow-Candidate.app"
+          test -x "$RUNNER_TEMP/DvirWorkflow-Candidate.app/Contents/MacOS/DvirWorkflow"
   browser:
     name: Evidence browser integration (synthetic only)
     # Match the supported OS of the pinned Playwright distribution.
