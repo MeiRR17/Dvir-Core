@@ -125,3 +125,13 @@ python3 gateway/workflow_backup.py recover "$HOME/dvir-backups/workflow.zip" --d
 ```
 
 The backup covers plan JSON, evidence artifacts, and the evidence, handoff, remediation and delivery-history SQLite ledgers. It excludes agent sessions, work directories, billing attestations, account configuration, and code releases. Included plan prose and evidence may themselves contain private information; the archive is not encrypted or safe for public sharing. The 768 MiB source data and 10,000 file limits fail closed. Existing backups and recovery destinations are never overwritten. Recovery validates file hashes and SQLite quick_check in a separate directory; it does not activate recovered data, prove semantic consistency across ledgers, or restore the original runtime. Internal hashes do not authenticate the backup creator.
+
+### Synthetic screenshot bundle verification
+
+For CI runs with the four-image bundle enabled, download the artifact ZIP from the exact GitHub Actions run and retain its GitHub-reported SHA-256 separately. Validate without extracting:
+
+```sh
+python3 gateway/screenshot_bundle.py downloaded.zip --commit FULL_COMMIT_SHA --run-id RUN_ID --archive-sha256 EXPECTED_ZIP_SHA256
+```
+
+The validator requires exactly the full dashboard, overview, evidence, and mobile PNG files plus their two manifests, checks bounded ZIP members, the run and commit metadata, individual image digests and header dimensions. A matching externally obtained archive digest establishes consistency with that digest, not independent authentication of the creator or proof of a successful owner Mac deployment. PNG header validation is not full image decoding. The files depict isolated synthetic fixtures, not the owner's project data.
