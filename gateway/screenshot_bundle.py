@@ -9,9 +9,12 @@ import struct
 import zipfile
 from delivery_validator import strict_json
 
-IMAGES={"dashboard-synthetic.png","workspace-overview-synthetic.png",
+LEGACY_IMAGES={"dashboard-synthetic.png","workspace-overview-synthetic.png",
         "workspace-evidence-synthetic.png","workspace-mobile-synthetic.png"}
-MEMBERS=IMAGES|{"manifest.json","workspace-previews.json"}
+IMAGES=LEGACY_IMAGES|{"workspace-quality-synthetic.png","workspace-continuity-synthetic.png",
+        "workspace-delivery-synthetic.png","workspace-diagnostics-synthetic.png"}
+MANIFESTS={"manifest.json","workspace-previews.json"}
+MEMBERS=IMAGES|MANIFESTS
 MAX_ZIP=32*1024*1024
 MAX_IMAGE=16*1024*1024
 MAX_META=128*1024
@@ -33,7 +36,8 @@ def inspect(path,commit,run_id,archive_sha256=None):
         stream.seek(0)
         with zipfile.ZipFile(stream) as z:
             infos=z.infolist()
-            if len(infos)!=len(MEMBERS) or {i.filename for i in infos}!=MEMBERS:
+            names={i.filename for i in infos}
+            if len(infos)!=len(names) or names not in (MEMBERS,LEGACY_IMAGES|MANIFESTS):
                 raise ValueError("Unexpected or duplicate members")
             for i in infos:
                 limit=MAX_IMAGE if i.filename in IMAGES else MAX_META
@@ -47,8 +51,13 @@ def inspect(path,commit,run_id,archive_sha256=None):
                 if (manifest["classification"]!="synthetic_ci_fixture" or manifest["owner_data"] is not False or
                     manifest["commit_sha"]!=commit or str(manifest["workflow_run_id"])!=str(run_id)):
                     raise ValueError("Manifest identity mismatch")
+            version=workspace.get("schema_version",1)
+            if type(version) is not int or version not in (1,2):
+                raise ValueError("Unknown screenshot schema")
+            images=LEGACY_IMAGES if version==1 else IMAGES
+            if names!=images|MANIFESTS:raise ValueError("Schema member mismatch")
             entries=[main,*workspace["images"]]
-            if len(entries)!=len(IMAGES) or {e["filename"] for e in entries}!=IMAGES:
+            if len(entries)!=len(images) or {e["filename"] for e in entries}!=images:
                 raise ValueError("Manifest members mismatch")
             verified=[]
             for entry in entries:
@@ -63,7 +72,7 @@ def inspect(path,commit,run_id,archive_sha256=None):
                     (width,height)!=(entry["width"],entry["height"])):
                     raise ValueError("Screenshot digest or dimensions mismatch")
                 verified.append({"filename":name,"width":width,"height":height,"sha256":entry["sha256"]})
-    return {"state":"consistent","commit":commit,"workflow_run_id":str(run_id),
+    return {"state":"consistent","bundle_schema_version":version,"commit":commit,"workflow_run_id":str(run_id),
             "archive_sha256":actual,"expected_archive_digest_matched":archive_sha256 is not None,
             "images":sorted(verified,key=lambda i:i["filename"]),
             "classification":"synthetic_ci_fixture","owner_data_claim":False,
