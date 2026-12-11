@@ -121,9 +121,15 @@ def stop():
     response=request(root,"stop")
     if response["state"]=="not_running":return response
     for _ in range(50):
-        state=request(root,"status")
-        if state["state"]=="not_running":return {"state":"not_running"}
-        if state.get("instance")!=response.get("instance"):raise ValueError("Instance changed")
+        try:
+            state=request(root,"status")
+        except (OSError,ValueError):
+            # The listener may close an accepted connection while shutting down.
+            time.sleep(.1)
+            continue
+        if state["state"]=="not_running":
+            if not control_path(root).exists():return {"state":"not_running"}
+        elif state.get("instance")!=response.get("instance"):raise ValueError("Instance changed")
         time.sleep(.1)
     return {"state":"stop_requested_not_confirmed"}
 
