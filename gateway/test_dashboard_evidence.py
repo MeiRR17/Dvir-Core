@@ -271,6 +271,47 @@ class DashboardEvidenceTests(unittest.TestCase):
                     registry.register(root,context,[context])
             self.assertEqual(len(registry.history(root)["records"]),1)
 
+    def test_handoff_lifecycle_order_and_evidence_gate(self):
+        import handoff_registry as registry
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            context={"project":"A","plan_id":"plan","plan_hash":"a"*64,
+                     "step_id":"step","state":"ready","evidence_state":"available",
+                     "execution_authorized":False,"requires_fresh_plan_and_permission_check":True}
+            draft=registry.register(root,context,[context])
+            pid=draft["handoff_id"]
+            with self.assertRaises(ValueError):
+                registry.advance(root,pid,"draft_registered","execution_reported")
+            state="draft_registered"
+            for next_state in ("delivery_reported","receipt_reported","execution_reported","results_reported"):
+                event=registry.advance(root,pid,state,next_state)
+                self.assertEqual(event["source"],"manual_owner_report")
+                self.assertFalse(event["attribution_verified"])
+                self.assertFalse(event["execution_authorized"])
+                with self.assertRaises(ValueError):
+                    registry.advance(root,pid,state,next_state)
+                state=next_state
+            plan={"project":"A","id":"plan","resume_metadata":{"plan_hash":"a"*64},
+                  "step_details":[{"id":"step","status":"pending"}]}
+            record={"project":"A","plan_id":"plan","step_id":"step","link_state":"matched",
+                    "status":"verified","run_id":"r","evidence_id":"e","commit_sha":None}
+            snap={"plans":[plan],"evidence":{"state":"available","records":[record]}}
+            with self.assertRaises(ValueError):
+                registry.advance(root,pid,state,"evidence_review_recorded",snap)
+            plan["step_details"][0]["status"]="done"
+            snap["evidence"]["records"]=[dict(record,project="B")]
+            with self.assertRaises(ValueError):
+                registry.advance(root,pid,state,"evidence_review_recorded",snap)
+            snap["evidence"]["records"]=[record]
+            final=registry.advance(root,pid,state,"evidence_review_recorded",snap)
+            self.assertEqual(final["source"],"local_ledger_observation")
+            self.assertFalse(final["evidence_review"]["artifact_reverified"])
+            self.assertFalse(final["attribution_verified"])
+            history=registry.history(root)
+            self.assertEqual(history["records"],[draft])
+            self.assertEqual(len(history["lifecycles"][pid]),5)
+            self.assertEqual(history["lifecycles"][pid][-1],final)
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
