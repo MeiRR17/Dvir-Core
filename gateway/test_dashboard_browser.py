@@ -760,6 +760,37 @@ class DashboardBrowserTests(unittest.TestCase):
         expect(self.page.locator("#remediation-state")).to_contain_text("הממצאים השתנו")
         self.assertEqual(plans.plan_get(plan["plan_id"])["status"],"draft")
 
+    def test_remediation_baseline_browser_persists_and_reassesses(self):
+        plan=plans.plan_create({"goal":"Synthetic baseline","steps":[
+            {"id":"baseline-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        self.page.reload()
+        for route in ("/remediation-preview","/remediation-register"):
+            self.page.route(self.url+route,
+                lambda route: route.continue_() if route.request.method=="POST" else route.abort())
+        self.page.locator("#quality-project").select_option("Dvir-Core")
+        self.page.locator("#remediation-build").click()
+        save=self.page.locator("#remediation-save")
+        expect(save).to_be_enabled()
+        self.page.on("dialog",lambda dialog: dialog.accept())
+        save.click()
+        expect(self.page.locator("#remediation-history")).to_contain_text("Dvir-Core")
+        expect(self.page.locator("#remediation-history tr")).to_have_count(2)
+        self.page.reload()
+        self.page.locator("#remediation-baseline").select_option("1")
+        row=self.page.locator("#remediation-reassessment tr").filter(has_text="missing_decisive_record")
+        expect(row).to_contain_text("עדיין מופיע")
+        self.store.append(dict(run_id="baseline-run",step_id="baseline-a",evidence_id="baseline-e",
+            observed_at_utc="2026-12-11T00:00:00Z",project="Dvir-Core",plan_id=plan["plan_id"],
+            source="controller",claim="Synthetic",status="verified",acceptance_criterion="test"))
+        self.page.evaluate("() => refresh()")
+        expect(row).to_contain_text("לא הוכח תיקון")
+        row.get_by_role("button",name="ראיות המקור").click()
+        expect(self.page.locator("#evidence-scope")).to_contain_text("baseline-a")
+        self.assertEqual(plans.plan_get(plan["plan_id"])["status"],"draft")
+        self.assertEqual(len(list((self.root/"plans").glob("*.json"))),1)
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
