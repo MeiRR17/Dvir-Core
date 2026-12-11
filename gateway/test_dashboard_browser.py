@@ -1126,6 +1126,23 @@ class DashboardBrowserTests(unittest.TestCase):
         self.page.locator("#refresh-now").click()
         expect(self.page.locator("#updated")).to_contain_text("עודכן")
 
+    def test_system_diagnostics_explicit_request_and_clear(self):
+        self.page.route(self.url+"/system-diagnostics",
+                        lambda route: route.continue_() if route.request.method=="GET" else route.abort())
+        nav=self.page.locator("#workspace-nav")
+        nav.locator('[data-view="settings"]').click()
+        expect(self.page.locator("#diagnostics-panel")).to_be_visible()
+        denied=self.page.evaluate("async () => (await fetch('/system-diagnostics')).status")
+        self.assertEqual(denied,403)
+        self.page.locator("#diagnostics-check").click()
+        expect(self.page.locator("#diagnostics-state")).to_contain_text("תצפית בלבד")
+        expect(self.page.locator("#diagnostics-ledgers")).to_contain_text("evidence.sqlite")
+        expect(self.page.locator("#diagnostics-ledgers")).to_contain_text("לא נבדק")
+        expect(self.page.locator("#diagnostics-backup")).to_contain_text("אין רישום מאומת")
+        self.page.locator("#diagnostics-clear").click()
+        expect(self.page.locator("#diagnostics-state")).to_have_text("")
+        expect(self.page.locator("#diagnostics-ledgers tr")).to_have_count(1)
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
