@@ -1369,6 +1369,49 @@ class DashboardEvidenceTests(unittest.TestCase):
             self.assertFalse((root/"evidence.sqlite").exists())
             self.assertEqual(git("status","--porcelain"),"")
 
+    def test_candidate_verification_rejects_dirty_and_wrong_checkout(self):
+        import subprocess
+        import commissioning_candidate as candidate
+        with tempfile.TemporaryDirectory(prefix="candidate-test-") as tmp:
+            repo=Path(tmp)
+            def git(*args):
+                return subprocess.run(["/usr/bin/git","-C",str(repo),*args],check=True,
+                    capture_output=True,text=True).stdout.strip()
+            git("init")
+            git("config","user.name","Synthetic fixture")
+            git("config","user.email","fixture@example.invalid")
+            git("config","commit.gpgsign","false")
+            git("remote","add","origin","https://github.com/MeiRR17/Dvir-Core.git")
+            gateway=repo/"gateway"
+            gateway.mkdir()
+            (gateway/"dashboard.py").write_text("# synthetic source")
+            (repo/".gitignore").write_text("__pycache__/\n")
+            git("add",".")
+            git("commit","-m","candidate")
+            commit=git("rev-parse","HEAD")
+            git("update-ref",candidate.REF,commit)
+            with mock.patch.object(candidate.commissioning_preflight,"assess",return_value={"blocking_checks":0}), \
+                 mock.patch.object(candidate.commissioning_smoke,"run_smoke",return_value={"state":"synthetic_smoke_passed"}) as smoke:
+                report=candidate.candidate_report(repo,commit,run_smoke=True)
+                self.assertTrue(report["local_candidate_checks_passed"])
+                self.assertFalse(report["production_ready"])
+                self.assertFalse(report["ci_verified"])
+                self.assertFalse(report["installation_performed"])
+                smoke.assert_called_once()
+                (gateway/"unexpected.py").write_text("# unexpected")
+                self.assertFalse(candidate.candidate_report(repo,commit,run_smoke=True)["local_candidate_checks_passed"])
+                (gateway/"unexpected.py").unlink()
+                cache=gateway/"__pycache__"
+                cache.mkdir()
+                (cache/"unexpected.pyc").write_bytes(b"synthetic")
+                self.assertFalse(candidate.candidate_report(repo,commit,run_smoke=True)["local_candidate_checks_passed"])
+                (cache/"unexpected.pyc").unlink()
+                cache.rmdir()
+                (gateway/"dashboard.py").write_text("# changed")
+                self.assertFalse(candidate.candidate_report(repo,commit,run_smoke=True)["local_candidate_checks_passed"])
+                self.assertFalse(candidate.candidate_report(repo,"0"*40,run_smoke=True)["local_candidate_checks_passed"])
+                smoke.assert_called_once()
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
