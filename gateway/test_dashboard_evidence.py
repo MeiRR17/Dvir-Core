@@ -312,6 +312,53 @@ class DashboardEvidenceTests(unittest.TestCase):
             self.assertEqual(len(history["lifecycles"][pid]),5)
             self.assertEqual(history["lifecycles"][pid][-1],final)
 
+    def test_handoff_result_reconciliation_exact_criteria_and_conflicts(self):
+        import handoff_registry as registry
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with mock.patch.object(dashboard.r,"ROOT",root):
+                plan=plans.plan_create({"goal":"PRIVATE GOAL","steps":[
+                    {"id":"step","action":"PRIVATE ACTION","dependencies":[],
+                     "acceptance_tests":["PRIVATE A","PRIVATE B","PRIVATE C","PRIVATE D"],
+                     "expected_files":["private/a.txt","private/b.txt"],"rollback":"None"}]},
+                     "fixture-planner","Dvir-Core")
+            ctx={"project":"Dvir-Core","plan_id":plan["plan_id"],"plan_hash":plan["plan_hash"],
+                 "step_id":"step","evidence_state":"available","execution_authorized":False,
+                 "requires_fresh_plan_and_permission_check":True}
+            draft=registry.register(root,ctx,[ctx])
+            report={"handoff_id":draft["handoff_id"],"plan_hash":plan["plan_hash"],"step_id":"step",
+                    "tests":[{"index":1,"status":"passed"},{"index":2,"status":"passed"},
+                             {"index":3,"status":"failed"}],"files":[1]}
+            store=EvidenceStore(root/"evidence.sqlite")
+            base=dict(run_id="r",step_id="step",observed_at_utc="2026-12-11T00:00:00Z",
+                      project="Dvir-Core",plan_id=plan["plan_id"],source="controller",
+                      claim="PRIVATE CLAIM",status="verified",acceptance_criterion="PRIVATE A")
+            for i, changes in enumerate(({},{"acceptance_criterion":"PRIVATE B","status":"failed"},
+                    {"acceptance_criterion":"PRIVATE C"},{"acceptance_criterion":"PRIVATE C","status":"failed"},
+                    {"acceptance_criterion":"PRIVATE D","project":"Other"},
+                    {"acceptance_criterion":"PRIVATE D","step_id":"other"})):
+                store.append(dict(base,evidence_id="e"+str(i),**changes))
+            evidence=dashboard.evidence_snapshot(root/"evidence.sqlite")
+            before=registry.history(root)
+            out=registry.reconcile_result(root,report,evidence)
+            self.assertEqual([t["comparison"] for t in out["tests"]],
+                 ["consistent_record","contradictory_record","mixed_records","unreported"])
+            self.assertEqual(out["tests"][3]["ledger"],"no_decisive_record")
+            self.assertEqual(out["unreported_file_indices"],[2])
+            self.assertEqual(out["ledger_step_status"],"pending")
+            self.assertFalse(out["artifacts_reverified"])
+            self.assertFalse(out["attribution_verified"])
+            self.assertNotIn("PRIVATE",str(out))
+            self.assertNotIn("private/",str(out))
+            self.assertEqual(registry.history(root),before)
+            self.assertEqual(registry.reconcile_result(root,report,{"state":"unavailable","records":[]})["tests"][0]["comparison"],"ledger_unavailable")
+            for bad in (dict(report,plan_hash="b"*64),dict(report,step_id="other"),
+                        dict(report,files=[True]),dict(report,tests=[{"index":1,"status":"passed"}]*2),
+                        dict(report,tests=[{"index":5,"status":"passed"}]),
+                        dict(report,execution_authorized=True)):
+                with self.assertRaises(ValueError):
+                    registry.reconcile_result(root,bad,evidence)
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
