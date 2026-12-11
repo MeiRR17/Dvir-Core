@@ -6,7 +6,11 @@ BASE=pathlib.Path.home()/"Documents/Projects"
 APPROVED={"Dvir-Core":BASE/"Dvir-Core"}
 def project_inventory():
     rows=[]
-    for path in sorted(BASE.iterdir()):
+    try:
+        paths=sorted(BASE.iterdir())
+    except FileNotFoundError:
+        paths=[]
+    for path in paths:
         if path.is_dir() and not path.is_symlink() and (path/".git").exists():
             rows.append({"name":path.name,"gateway_access":"read_only_audit" if path.name in APPROVED else "not_granted"})
     return {"projects":rows,"note":"Existing terminal permissions are separate; no external-model private data access."}
