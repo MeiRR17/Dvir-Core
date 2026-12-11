@@ -1494,6 +1494,42 @@ class DashboardEvidenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):compare(older,older)
         with self.assertRaises(ValueError):compare(older,dict(newer,state="rejected"))
 
+    def test_visual_comparison_offline_html_from_verified_archives(self):
+        import hashlib,json,struct,zipfile
+        import screenshot_bundle as bundle
+        import visual_comparison as visual
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            commit="a"*40
+            image=b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"+struct.pack(">II",2,3)
+            def create(run,version):
+                path=root/(str(run)+".zip")
+                names=bundle.LEGACY_IMAGES if version==1 else bundle.IMAGES
+                identity={"classification":"synthetic_ci_fixture","owner_data":False,
+                          "commit_sha":commit,"workflow_run_id":str(run)}
+                entries={name:{"filename":name,"width":2,"height":3,"byte_length":len(image),
+                               "sha256":hashlib.sha256(image).hexdigest()} for name in names}
+                with zipfile.ZipFile(path,"w") as z:
+                    for name in names:z.writestr(name,image)
+                    z.writestr("manifest.json",json.dumps(dict(identity,**entries["dashboard-synthetic.png"])))
+                    z.writestr("workspace-previews.json",json.dumps(dict(identity,schema_version=version,images=[
+                        entry for name,entry in entries.items() if name!="dashboard-synthetic.png"])))
+                return path,bundle.inspect(path,commit,str(run),hashlib.sha256(path.read_bytes()).hexdigest())
+            older,a=create(123,1)
+            newer,b=create(124,2)
+            data=visual.build(older,newer,a,b)
+            self.assertEqual(data.count(b"data:image/png;base64,"),12)
+            self.assertEqual(data.count(b'class="missing"'),4)
+            self.assertIn(b"default-src 'none'",data)
+            self.assertNotIn(b"<script",data)
+            output=root/"comparison.html"
+            visual.save(output,data)
+            self.assertEqual(output.read_bytes(),data)
+            with self.assertRaises(FileExistsError):visual.save(output,b"replacement")
+            with self.assertRaises(ValueError):visual.build(older,newer,dict(a,expected_archive_digest_matched=False),b)
+            newer.write_bytes(newer.read_bytes()+b"changed")
+            with self.assertRaises(ValueError):visual.build(older,newer,a,b)
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
