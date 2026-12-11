@@ -24,6 +24,31 @@ jobs:
         run: |
           python3 -B -m unittest -v test_evidence test_evidence_artifacts test_evidence_store test_dashboard_evidence test_evidence_screenshots test_evidence_gallery test_evidence_http
           python3 -B -c 'import pathlib; [compile(p.read_bytes(),str(p),"exec") for p in pathlib.Path(".").glob("*.py")]'
+      - name: Package exact tested gateway sources for independent local launch
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          bash -n gateway/macos/build.sh
+          bash -n gateway/macos/build-reviewed.sh
+          bash -n "gateway/macos/Launch Dvir Workflow.command"
+          python3 -B gateway/commissioning_smoke.py
+          bundle="$RUNNER_TEMP/dvir-workflow-source"
+          mkdir -p "$bundle"
+          git archive "$GITHUB_SHA" gateway | tar -x -C "$bundle"
+          chmod +x "$bundle/gateway/macos/Launch Dvir Workflow.command"
+          printf '%s\n' "$GITHUB_SHA" > "$bundle/SOURCE_COMMIT.txt"
+          printf '%s\n' 'Source candidate only; not a compiled or installed macOS application.' > "$bundle/STATUS.txt"
+          (cd "$bundle" && zip -qr "$RUNNER_TEMP/DvirWorkflow-Source.zip" gateway SOURCE_COMMIT.txt STATUS.txt)
+          (cd "$RUNNER_TEMP" && sha256sum DvirWorkflow-Source.zip > DvirWorkflow-Source.zip.sha256)
+      - name: Upload tested source candidate
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dvir-workflow-source-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/DvirWorkflow-Source.zip
+            ${{ runner.temp }}/DvirWorkflow-Source.zip.sha256
+          if-no-files-found: error
+          retention-days: 7
   native-candidate:
     name: macOS native candidate build
     runs-on: macos-14
