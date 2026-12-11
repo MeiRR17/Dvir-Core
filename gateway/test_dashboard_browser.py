@@ -97,6 +97,16 @@ class DashboardBrowserTests(unittest.TestCase):
         expect(self.page.locator("#image-state")).to_contain_text("נכשלה באימות")
         expect(self.page.locator("#evidence-image")).to_be_hidden()
 
+    def test_undecodable_registered_png_never_shows_success(self):
+        # A matching hash establishes byte integrity, not valid image decoding.
+        archive_png(self.archive, self.store, "invalid-image", "fixture",
+                    b"\x89PNG\r\n\x1a\n" + b"\x00"*64, owner_approved=True)
+        self.page.reload()
+        row = self.page.locator("#evidence tr").filter(has_text="invalid-image")
+        row.get_by_role("button", name="הצג תמונה").click()
+        expect(self.page.locator("#image-state")).to_contain_text("נכשלה באימות")
+        expect(self.page.locator("#evidence-image")).to_be_hidden()
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
