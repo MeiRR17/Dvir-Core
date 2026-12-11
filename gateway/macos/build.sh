@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build an unsigned local candidate; no installation or service changes.
+# Build a self-contained source bundle, ad-hoc signed; no installation or service changes.
 set -euo pipefail
 umask 077
 [[ "$(uname -s)" == Darwin ]] || { echo "macOS required" >&2; exit 1; }
@@ -28,6 +28,17 @@ cat > "$bundle/Contents/Info.plist" <<'PLIST'
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>
 PLIST
+# Bundle reviewed first-party gateway sources, not checkout state, ledgers or secrets.
+resources="$bundle/Contents/Resources/gateway"
+mkdir -p "$resources"
+for source in "$here"/../*.py; do
+    [[ -f "$source" && ! -L "$source" ]] || { echo "Unsafe gateway source" >&2; exit 1; }
+    case "$(basename "$source")" in test_*) continue ;; esac
+    /bin/cp "$source" "$resources/"
+done
+test -f "$resources/workflow_lifecycle.py"
+test -f "$resources/dashboard.py"
+test -f "$resources/runtime.py"
 /usr/bin/plutil -lint "$bundle/Contents/Info.plist"
 /usr/bin/xcrun swiftc -swift-version 5 -framework AppKit -framework WebKit "$here/DvirWorkflow.swift" -o "$bundle/Contents/MacOS/DvirWorkflow"
 /usr/bin/codesign --force --sign - "$bundle"
