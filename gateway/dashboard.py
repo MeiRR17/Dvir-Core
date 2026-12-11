@@ -92,6 +92,7 @@ def plan_progress_snapshot(directory, evidence):
                               "recent_screenshots":tally["screenshots"] if evidence["state"]=="available" else None})
             result.append({"id":d["plan_id"],"project":d["project"],"status":d["status"],
                            "timeline":plan_timeline(d),"next_actions":plan_next_actions(d),
+                           "resume_metadata":{"plan_hash":d["plan_hash"],"acceptance_test_counts":{s["id"]:len(s["acceptance_tests"]) for s in d["plan"]["steps"]}},
                            "steps":len(steps),"done":sum(s["status"]=="done" for s in steps),
                            "step_details":steps})
         except (OSError,ValueError,KeyError,TypeError,AttributeError):
@@ -203,6 +204,35 @@ def project_continuity_snapshot(overview, plans):
         result.append(row)
     return result
 
+def project_resume_contexts(continuity, plans, evidence):
+    """Bounded metadata handoff; never export plan prose, evidence claims or authority."""
+    indexed={(p["project"],p["id"]):p for p in plans}
+    contexts=[]
+    for target in continuity:
+        project,pid,sid=target["project"],target["plan_id"],target["step_id"]
+        plan=indexed.get((project,pid))
+        action=next((a for a in plan["next_actions"] if a["step_id"]==sid),None) if plan else None
+        matched=[e for e in evidence["records"] if e["link_state"]=="matched"
+                 and e["project"]==project and e["plan_id"]==pid and e["step_id"]==sid] if action else []
+        refs=[{k:e[k] for k in ("run_id","evidence_id","observed_at_utc","status","commit_sha","screenshot_registered")}
+              for e in matched[:10]]
+        metadata=plan["resume_metadata"] if plan else {}
+        contexts.append({"schema_version":1,"project":project,"state":target["state"],
+                         "plan_id":pid,"plan_hash":metadata.get("plan_hash"),"step_id":sid,
+                         "plan_status":plan["status"] if plan else None,
+                         "step_status":action["status"] if action else None,
+                         "unmet_dependencies":action["unmet_dependencies"] if action else [],
+                         "failed_dependencies":action["failed_dependencies"] if action else [],
+                         "acceptance_test_count":metadata.get("acceptance_test_counts",{}).get(sid),
+                         "visible_action_counts":{k:target[k] for k in ("ready","running","blocked")},
+                         "evidence_state":evidence["state"],"evidence_references":refs,
+                         "matching_recent_evidence":len(matched) if evidence["state"]=="available" else None,
+                         "references_truncated":len(matched)>len(refs),
+                         "coverage":{"max_visible_plans":30,"recent_evidence_limit":100,"reference_limit":10},
+                         "execution_authorized":False,
+                         "requires_fresh_plan_and_permission_check":True})
+    return contexts
+
 TOKEN=secrets.token_urlsafe(32)
 def snapshot():
     r.setup()
@@ -211,10 +241,11 @@ def snapshot():
     plans=plan_progress_snapshot(r.ROOT/"plans",evidence)
     inventory=projects.project_inventory()["projects"]
     overview=project_progress_snapshot(inventory,plans,evidence["state"])
-    return {"evidence":evidence,"tasks":tasks,"plans":plans,"projects":inventory,"project_overview":overview,"continuity":project_continuity_snapshot(overview,plans),"timeline":activity_timeline(plans,evidence,tasks),"billing_attestation":{"claude":r.billing("claude"),"codex":r.billing("codex")},"models":r.MODEL,"checked_at":time.time()}
+    continuity=project_continuity_snapshot(overview,plans)
+    return {"evidence":evidence,"tasks":tasks,"plans":plans,"projects":inventory,"project_overview":overview,"continuity":continuity,"resume_contexts":project_resume_contexts(continuity,plans,evidence),"timeline":activity_timeline(plans,evidence,tasks),"billing_attestation":{"claude":r.billing("claude"),"codex":r.billing("codex")},"models":r.MODEL,"checked_at":time.time()}
 PAGE="""<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dvir Agent Gateway</title>
 <style>body{background:#f5f6f8;color:#172333;font:15px system-ui;margin:0}main{max-width:1100px;margin:auto;padding:28px}h1{margin:0}h2{font-size:19px}small{color:#566579}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.card,section{background:white;border:1px solid #dce1e8;border-radius:12px;padding:16px;margin:12px 0}.value{font-size:28px;font-weight:650}table{border-collapse:collapse;width:100%;text-align:right;font-size:13px}td,th{padding:10px;border-bottom:1px solid #e6e9ef;word-break:break-word}button{border:1px solid #b4c0cf;border-radius:6px;background:white;padding:7px 12px;cursor:pointer}.scroll{overflow:auto}.evidence-controls{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:12px 0}.evidence-controls input[type=search]{padding:8px;border:1px solid #b4c0cf;border-radius:6px;min-width:180px;max-width:100%}.ok{color:#15744c}.warn{color:#a46215}</style>
-<main><h1>Dvir Agent Gateway</h1><small>מערכת ניהול מקומית • ללא חשיפה לרשת • נתוני מצב בלבד</small><p id="updated"></p><div class="cards" id="cards"></div><section><h2>סקירת פרויקטים</h2><small>התקדמות לפי תוכניות מוצגות בלבד • ללא שיוך משימות סוכן שאין להן מזהה פרויקט • ראיות מתוך 100 רשומות אחרונות</small><div class="scroll"><table id="project-overview"></table></div></section><section><h2>המשך עבודה לפי פרויקט</h2><small>ניווט בלבד • עדיפות לשלב פעיל, אחריו שלב מוכן לפי היומן • סדר מזהי תוכניות ושלבים, לא תעדוף עסקי • עד 30 תוכניות מוצגות • ללא הרשאת ביצוע</small><div class="scroll"><table id="continuity"></table></div></section><section><h2>פעולות הבאות וחסמים</h2><small>מוכנות לפי יומן התוכנית בלבד • אינה הרשאת ביצוע • עד 30 תוכניות מוצגות</small><div class="evidence-controls"><label for="action-filter">מצב</label><select id="action-filter"><option value="">הכל</option><option value="ready">מוכן לפי התוכנית</option><option value="blocked">חסמים ואישורים</option><option value="running">בביצוע</option></select><small id="action-count" aria-live="polite"></small></div><div class="scroll"><table id="next-actions"></table></div></section><section><h2>ציר זמן פעילות</h2><small>עד 200 אירועים מתועדים מתוך המידע המוצג • לא יומן מלא • אירועי סוכן ללא שיוך לפרויקט</small><div class="evidence-controls"><label for="timeline-search">סינון פעילות</label><input id="timeline-search" type="search" placeholder="פרויקט, מזהה או סוג אירוע"><small id="timeline-count" aria-live="polite"></small></div><div class="scroll"><table id="timeline"></table></div></section><section><h2>משימות סוכנים</h2><div class="scroll"><table id="tasks"></table></div></section><section><h2>תוכניות ביצוע</h2><small>עד 30 תוכניות • ספירת ראיות מתוך 100 הרשומות האחרונות בלבד</small><div class="scroll"><table id="plans"></table><table id="plan-steps"></table></div></section><section><h2>ראיות ביצוע</h2><small id="evidence-state"></small><div class="evidence-controls"><label for="evidence-search">חיפוש ראיות</label><input id="evidence-search" type="search" placeholder="פרויקט, תוכנית, שלב או commit"><label><input id="evidence-images-only" type="checkbox"> תמונות בלבד</label><small id="evidence-count" aria-live="polite"></small><button id="evidence-scope-clear" hidden>נקה שיוך לשלב</button><small id="evidence-scope"></small></div><div class="scroll"><table id="evidence"></table></div><h3>תמונות שמורות</h3><p id="image-state" role="status"></p><button id="image-close" hidden>סגור תמונה</button><img id="evidence-image" hidden alt="צילום מסך שמור" style="max-width:100%;height:auto"></section><section><h2>הרשאות פרויקטים</h2><div class="scroll"><table id="projects"></table></div></section></main>
+<main><h1>Dvir Agent Gateway</h1><small>מערכת ניהול מקומית • ללא חשיפה לרשת • נתוני מצב בלבד</small><p id="updated"></p><div class="cards" id="cards"></div><section><h2>סקירת פרויקטים</h2><small>התקדמות לפי תוכניות מוצגות בלבד • ללא שיוך משימות סוכן שאין להן מזהה פרויקט • ראיות מתוך 100 רשומות אחרונות</small><div class="scroll"><table id="project-overview"></table></div></section><section><h2>המשך עבודה לפי פרויקט</h2><small>ניווט בלבד • עדיפות לשלב פעיל, אחריו שלב מוכן לפי היומן • סדר מזהי תוכניות ושלבים, לא תעדוף עסקי • עד 30 תוכניות מוצגות • ללא הרשאת ביצוע</small><div class="scroll"><table id="continuity"></table></div><div id="resume-panel" hidden><h3>חבילת הקשר להעברה</h3><small>מטא-נתונים בלבד • ללא הוראות ביצוע או תוכן בדיקות • בדוק הרשאות ותוכנית מחדש לפני ביצוע</small><p><button id="resume-select">בחר טקסט להעתקה</button> <button id="resume-close">סגור</button></p><textarea id="resume-json" readonly dir="ltr" aria-label="חבילת הקשר JSON" style="width:100%;box-sizing:border-box;min-height:240px;font:13px monospace"></textarea></div></section><section><h2>פעולות הבאות וחסמים</h2><small>מוכנות לפי יומן התוכנית בלבד • אינה הרשאת ביצוע • עד 30 תוכניות מוצגות</small><div class="evidence-controls"><label for="action-filter">מצב</label><select id="action-filter"><option value="">הכל</option><option value="ready">מוכן לפי התוכנית</option><option value="blocked">חסמים ואישורים</option><option value="running">בביצוע</option></select><small id="action-count" aria-live="polite"></small></div><div class="scroll"><table id="next-actions"></table></div></section><section><h2>ציר זמן פעילות</h2><small>עד 200 אירועים מתועדים מתוך המידע המוצג • לא יומן מלא • אירועי סוכן ללא שיוך לפרויקט</small><div class="evidence-controls"><label for="timeline-search">סינון פעילות</label><input id="timeline-search" type="search" placeholder="פרויקט, מזהה או סוג אירוע"><small id="timeline-count" aria-live="polite"></small></div><div class="scroll"><table id="timeline"></table></div></section><section><h2>משימות סוכנים</h2><div class="scroll"><table id="tasks"></table></div></section><section><h2>תוכניות ביצוע</h2><small>עד 30 תוכניות • ספירת ראיות מתוך 100 הרשומות האחרונות בלבד</small><div class="scroll"><table id="plans"></table><table id="plan-steps"></table></div></section><section><h2>ראיות ביצוע</h2><small id="evidence-state"></small><div class="evidence-controls"><label for="evidence-search">חיפוש ראיות</label><input id="evidence-search" type="search" placeholder="פרויקט, תוכנית, שלב או commit"><label><input id="evidence-images-only" type="checkbox"> תמונות בלבד</label><small id="evidence-count" aria-live="polite"></small><button id="evidence-scope-clear" hidden>נקה שיוך לשלב</button><small id="evidence-scope"></small></div><div class="scroll"><table id="evidence"></table></div><h3>תמונות שמורות</h3><p id="image-state" role="status"></p><button id="image-close" hidden>סגור תמונה</button><img id="evidence-image" hidden alt="צילום מסך שמור" style="max-width:100%;height:auto"></section><section><h2>הרשאות פרויקטים</h2><div class="scroll"><table id="projects"></table></div></section></main>
 <script>
 const token="__TOKEN__";const esc=x=>String(x??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function table(id,headers,rows){document.getElementById(id).innerHTML="<tr>"+headers.map(x=>"<th>"+esc(x)+"</th>").join("")+"</tr>"+rows.map(r=>"<tr>"+r.map(x=>"<td>"+esc(x)+"</td>").join("")+"</tr>").join("");}
@@ -249,10 +280,20 @@ finally{if(candidate)URL.revokeObjectURL(candidate);}
 let lastEvidence={state:"not_initialized",records:[]},evidenceScope=null;
 let lastTimeline=[],lastActions=[];
 const actionLabels={ready:"מוכן לפי התוכנית",running:"בביצוע",step_failed:"שלב נכשל",dependency_failed:"תלות נכשלה",waiting_dependencies:"ממתין לתלויות",review_required:"נדרשת סקירה",revision_required:"נדרש תיקון תוכנית",approval_required:"נדרש אישור",plan_blocked:"תוכנית חסומה",plan_completed:"תוכנית הושלמה",unknown_plan_state:"מצב תוכנית לא מוכר"};
+let resumeContexts=[],selectedResume=null;
+function renderResume(){
+const context=resumeContexts.find(c=>c.project===selectedResume);
+const panel=document.getElementById("resume-panel"),field=document.getElementById("resume-json");
+panel.hidden=!context;
+const value=context?JSON.stringify(context,null,2):"";
+if(field.value!==value)field.value=value;
+}
+document.getElementById("resume-select").onclick=()=>{const field=document.getElementById("resume-json");field.focus();field.select();};
+document.getElementById("resume-close").onclick=()=>{selectedResume=null;renderResume();};
 function renderContinuity(rows){
 const labels={...actionLabels,no_visible_plan:"אין תוכנית מוצגת",completed_visible_plans:"התוכניות המוצגות הושלמו",no_visible_action:"אין פעולה מוצגת"};
 table("continuity",["פרויקט","נקודת המשך","תוכנית","שלב","פעילים","מוכנים","חסומים / ממתינים","פעולה"],rows.map(c=>[c.project,labels[c.state]??c.state,c.plan_id,c.step_id,c.running,c.ready,c.blocked,""]));
-rows.forEach((c,i)=>{if(c.plan_id===null||c.step_id===null)return;const b=document.createElement("button");b.textContent="ראיות לנקודת ההמשך";b.onclick=()=>selectStep({project:c.project,id:c.plan_id},{id:c.step_id});document.getElementById("continuity").rows[i+1].cells[7].append(b);});
+rows.forEach((c,i)=>{const cell=document.getElementById("continuity").rows[i+1].cells[7];if(c.plan_id!==null&&c.step_id!==null){const b=document.createElement("button");b.textContent="ראיות לנקודת ההמשך";b.onclick=()=>selectStep({project:c.project,id:c.plan_id},{id:c.step_id});cell.append(b," ");}const context=document.createElement("button");context.textContent="חבילת הקשר";context.onclick=()=>{selectedResume=c.project;renderResume();};cell.append(context);});
 }
 function renderActions(){
 const filter=document.getElementById("action-filter").value;
@@ -316,10 +357,10 @@ const cards=[["משימות פעילות",active.length],["משימות מתוע
 document.getElementById("cards").innerHTML=cards.map(([a,b])=>'<div class="card"><small>'+esc(a)+'</small><div class="value">'+esc(b)+'</div></div>').join("");
 table("tasks",["סוכן","מודל מבוקש","מצב","מאמץ","פעולה"],d.tasks.map(t=>[t.provider,t.requested_model,t.status,t.effort,""]));
 d.tasks.forEach((t,i)=>{if(["queued","running"].includes(t.status)){const b=document.createElement("button");b.textContent="עצור";b.onclick=async()=>{if(!confirm("לבקש ביטול של המשימה?"))return;await fetch("/cancel",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF":token},body:JSON.stringify({task_id:t.task_id})});refresh()};document.getElementById("tasks").rows[i+1].cells[4].append(b);}});
-renderProjectOverview(d.project_overview);renderContinuity(d.continuity);renderPlans(d.plans);lastActions=d.plans.flatMap(p=>p.next_actions.map(a=>({p,a})));renderActions();lastTimeline=d.timeline;renderTimeline();
+resumeContexts=d.resume_contexts;renderResume();renderProjectOverview(d.project_overview);renderContinuity(d.continuity);renderPlans(d.plans);lastActions=d.plans.flatMap(p=>p.next_actions.map(a=>({p,a})));renderActions();lastTimeline=d.timeline;renderTimeline();
 lastEvidence=d.evidence;renderEvidence();
 table("projects",["פרויקט","הרשאת Gateway"],d.projects.map(p=>[p.name,p.gateway_access]));
-}catch(e){document.getElementById("updated").textContent="לא ניתן לקרוא את השרת המקומי";}}
+}catch(e){resumeContexts=[];selectedResume=null;renderResume();document.getElementById("updated").textContent="לא ניתן לקרוא את השרת המקומי";}}
 refresh();setInterval(refresh,4000);
 </script></html>"""
 class Handler(http.server.BaseHTTPRequestHandler):
