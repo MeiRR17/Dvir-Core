@@ -584,14 +584,14 @@ class DashboardBrowserTests(unittest.TestCase):
             observed_at_utc="2026-12-11T00:00:00Z",project="Dvir-Core",plan_id=plan["plan_id"],
             source="controller",claim="Synthetic",status="verified",acceptance_criterion="test",commit_sha=sha)
         self.store.append(record)
-        self.store.append(dict(record,evidence_id="wrong",project="Other"))
+        self.store.append(dict(record,run_id="wrong-commit-run",evidence_id="wrong",project="Other"))
         self.page.reload()
         self.page.route(self.url+"/evidence-commit",
                         lambda route: route.continue_() if route.request.method=="POST" else route.abort())
-        row=self.page.locator("#evidence tr").filter(has_text="commit-e")
+        row=self.page.locator("#evidence tr").filter(has_text="commit-run").filter(has_not_text="wrong-commit-run")
         button=row.get_by_role("button",name="אמת Commit")
         expect(button).to_be_visible()
-        expect(self.page.locator("#evidence tr").filter(has_text="wrong").get_by_role("button",name="אמת Commit")).to_have_count(0)
+        expect(self.page.locator("#evidence tr").filter(has_text="wrong-commit-run").get_by_role("button",name="אמת Commit")).to_have_count(0)
         with mock.patch.object(cv,"compare_public",return_value={"status":"ahead","base_commit":{"sha":sha},"merge_base_commit":{"sha":sha}}) as api:
             denied=self.page.evaluate("async () => (await fetch('/evidence-commit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({run_id:'commit-run',evidence_id:'commit-e'})})).status")
             self.assertEqual(denied,403)
@@ -632,7 +632,7 @@ class DashboardBrowserTests(unittest.TestCase):
             self.assertEqual(denied,403)
             api.assert_not_called()
             self.page.on("dialog",lambda dialog: dialog.accept())
-            self.page.locator("#evidence tr").filter(has_text="ci-e").get_by_role("button",name="אמת CI").click()
+            self.page.locator("#evidence tr").filter(has_text="ci-run").get_by_role("button",name="אמת CI").click()
             expect(self.page.locator("#ci-check-state")).to_contain_text("לא כל משימות החובה עברו")
             expect(self.page.locator("#ci-jobs")).to_contain_text("cancelled")
             expect(self.page.locator("#ci-artifacts")).to_contain_text("synthetic-capture")
