@@ -145,3 +145,7 @@ python3 gateway/visual_history.py --older older.zip --older-commit OLD_SHA --old
 ```
 
 Use full commit hashes, exact run IDs, and the independently obtained GitHub artifact digests. The report distinguishes identical bytes, changed bytes, changed dimensions, newly captured views and views not captured in the newer bundle. Changes may reflect timestamps, fixture differences, rendering environment or layout; they do not establish UX improvement or regression. The report does not compare decoded pixels or authorize release.
+
+### Offline visual comparison
+
+Use the same six commit/run/archive-digest arguments and two archive paths as visual_history.py, but call `python3 gateway/visual_comparison.py ... --output comparison.html`. The HTML embeds the verified PNG bytes and provides side-by-side collapsible workspace comparisons, including explicitly absent historical captures. It requires both expected archive hashes, never overwrites the output, contains no executable script, and requests no external resources. Open the output locally. Byte differences are not visual regression or quality scores.
