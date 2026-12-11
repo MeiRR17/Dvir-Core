@@ -1442,17 +1442,19 @@ class DashboardEvidenceTests(unittest.TestCase):
                       "commit_sha":commit,"workflow_run_id":"123"}
             entries={name:{"filename":name,"width":2,"height":3,"byte_length":len(image),
                            "sha256":hashlib.sha256(image).hexdigest()} for name in bundle.IMAGES}
-            def write(*,tamper=False,extra=False):
+            def write(*,tamper=False,extra=False,version=2):
+                selected=bundle.IMAGES if version==2 else bundle.LEGACY_IMAGES
                 with zipfile.ZipFile(path,"w",compression=zipfile.ZIP_DEFLATED) as z:
-                    for name in entries:
+                    for name in selected:
                         z.writestr(name,image+b"x" if tamper and name=="dashboard-synthetic.png" else image)
                     z.writestr("manifest.json",json.dumps(dict(identity,**entries["dashboard-synthetic.png"])))
-                    z.writestr("workspace-previews.json",json.dumps(dict(identity,images=[
-                        entry for name,entry in entries.items() if name!="dashboard-synthetic.png"])))
+                    z.writestr("workspace-previews.json",json.dumps(dict(identity,schema_version=version,images=[
+                        entry for name,entry in entries.items() if name in selected and name!="dashboard-synthetic.png"])))
                     if extra:z.writestr("unexpected.txt","synthetic")
             write()
             report=bundle.inspect(path,commit,"123",hashlib.sha256(path.read_bytes()).hexdigest())
-            self.assertEqual(len(report["images"]),4)
+            self.assertEqual(len(report["images"]),8)
+            self.assertEqual(report["bundle_schema_version"],2)
             self.assertTrue(report["expected_archive_digest_matched"])
             self.assertFalse(report["png_decoding_verified"])
             self.assertFalse(report["authenticity_independently_verified"])
@@ -1462,6 +1464,10 @@ class DashboardEvidenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):bundle.inspect(path,commit,"123")
             write(extra=True)
             with self.assertRaises(ValueError):bundle.inspect(path,commit,"123")
+            write(version=1)
+            legacy=bundle.inspect(path,commit,"123")
+            self.assertEqual(legacy["bundle_schema_version"],1)
+            self.assertEqual(len(legacy["images"]),4)
 
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
