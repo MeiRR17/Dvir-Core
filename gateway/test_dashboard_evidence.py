@@ -1130,6 +1130,58 @@ class DashboardEvidenceTests(unittest.TestCase):
                         try:proc.wait(timeout=5)
                         except subprocess.TimeoutExpired:proc.kill();proc.wait(timeout=5)
 
+    def test_release_manager_stages_exact_git_commits_and_rolls_back_selection(self):
+        import os,subprocess
+        import release_manager as releases
+        with tempfile.TemporaryDirectory(prefix="release-test-") as tmp:
+            root=Path(tmp)/"state"
+            root.mkdir(mode=0o700)
+            repo=Path(tmp)/"repo"
+            repo.mkdir()
+            def git(*args):
+                return subprocess.run(["/usr/bin/git","-C",str(repo),*args],check=True,
+                    capture_output=True,text=True).stdout.strip()
+            git("init")
+            git("config","user.name","Synthetic fixture")
+            git("config","user.email","fixture@example.invalid")
+            git("config","commit.gpgsign","false")
+            git("remote","add","origin","https://github.com/MeiRR17/Dvir-Core.git")
+            gateway=repo/"gateway"
+            gateway.mkdir()
+            (gateway/"workflow_lifecycle.py").write_text("# synthetic lifecycle")
+            (gateway/"commissioning_smoke.py").write_text('print(\'{"state":"synthetic_smoke_passed","provider_calls":false}\')')
+            (gateway/"dashboard.py").write_text("# one")
+            git("add","gateway")
+            git("commit","-m","one")
+            first=git("rev-parse","HEAD")
+            (gateway/"dashboard.py").write_text("# two")
+            git("add","gateway")
+            git("commit","-m","two")
+            second=git("rev-parse","HEAD")
+            git("update-ref",releases.REF,second)
+            self.assertEqual(releases.stage(root,repo,first)["state"],"staged")
+            self.assertEqual(releases.stage(root,repo,first)["state"],"already_staged")
+            self.assertEqual(releases.stage(root,repo,second)["state"],"staged")
+            self.assertEqual(releases.switch(root,first)["active"],first)
+            self.assertEqual(releases.switch(root,second)["previous"],first)
+            with mock.patch.object(releases.lifecycle,"request",return_value={"state":"running"}):
+                with self.assertRaises(ValueError):releases.switch(root,rollback=True)
+            rollback=releases.switch(root,rollback=True)
+            self.assertEqual(rollback["active"],first)
+            self.assertFalse(rollback["data_rollback_performed"])
+            directory=releases.release_root(root)
+            (directory/second/"gateway/dashboard.py").write_text("# tampered")
+            with self.assertRaises(ValueError):releases.switch(root,second)
+            self.assertEqual(releases.selection(directory)["active"],first)
+            (gateway/"unsafe").symlink_to("/etc/passwd")
+            git("add","gateway")
+            git("commit","-m","unsafe")
+            third=git("rev-parse","HEAD")
+            git("update-ref",releases.REF,third)
+            with self.assertRaises(ValueError):releases.stage(root,repo,third)
+            self.assertFalse((directory/third).exists())
+            self.assertEqual(git("status","--porcelain"),"")
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
