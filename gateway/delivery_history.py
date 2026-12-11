@@ -11,6 +11,7 @@ from contextlib import closing
 from datetime import datetime,timezone
 from delivery_archive import build_archive
 from delivery_validator import inspect_archive,strict_json,MAX_ARCHIVE
+from development_cycles import compare_cycles
 
 MAX_RECORDS=20
 MAX_STORAGE=512*1024*1024
@@ -102,8 +103,9 @@ def compare(root,project,older,newer):
             manifest=strict_json(z.read("manifest.json"))
             idx=strict_json(z.read("artifact-index.json"))
         if manifest["project"]!=project:raise ValueError("Project mismatch")
-        return {(e["run_id"],e["evidence_id"]):e for e in idx["entries"]}
-    a,b=entries(older),entries(newer)
+        return manifest,{(e["run_id"],e["evidence_id"]):e for e in idx["entries"]}
+    old_manifest,a=entries(older)
+    new_manifest,b=entries(newer)
     rows=[]
     for key in sorted(a.keys()|b.keys()):
         old,new=a.get(key),b.get(key)
@@ -118,4 +120,4 @@ def compare(root,project,older,newer):
     return {"project":project,"older":older,"newer":newer,"rows":rows,
             "archive_digests_rechecked":True,"semantic_validation":False,
             "delivery_authorized":False,"execution_authorized":False,
-            "absence_proves_removal":False}
+            "absence_proves_removal":False,"cycle_analysis":compare_cycles(old_manifest,new_manifest)}
