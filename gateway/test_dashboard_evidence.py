@@ -698,6 +698,71 @@ class DashboardEvidenceTests(unittest.TestCase):
                 self.assertFalse(updated["execution_authorized"])
                 self.assertEqual(plans.plan_get(plan["plan_id"])["status"],"draft")
 
+    def test_remediation_resolution_requires_post_completion_exact_criteria(self):
+        import remediation_resolution as rr
+        import remediation_registry as registry
+        from remediation import build_remediation
+        from datetime import datetime,timezone,timedelta
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with mock.patch.object(dashboard.r,"ROOT",root):
+                original=plans.plan_create({"goal":"Synthetic source","steps":[
+                    {"id":"source-a","action":"Test","dependencies":[],
+                     "acceptance_tests":["original-test"],"expected_files":[],"rollback":"None"}]},
+                    "fixture-planner","Dvir-Core")
+                pid=original["plan_id"]
+                plans.plan_review(pid,"fixture-reviewer","accepted","Synthetic")
+                plans.plan_approve(pid,original["plan_hash"],"Synthetic")
+                plans.plan_claim(pid,"source-a","fixture-executor")
+                plans.plan_finish_step(pid,"source-a","done",{"original-test":"reported"})
+                finding={"code":"missing_decisive_record","level":"gap","count":1,"plan_id":pid,"step_id":"source-a"}
+                q={"policy_version":1,"coverage":{"max_visible_plans":30,"recent_evidence_limit":100},
+                   "projects":[{"project":"Dvir-Core","findings":[finding]}]}
+                visible=[{"id":pid,"project":"Dvir-Core","resume_metadata":{"plan_hash":original["plan_hash"]},
+                          "step_details":[{"id":"source-a"}]}]
+                evidence={"state":"available","records":[]}
+                snap={"quality_gates":q,"plans":visible,"evidence":evidence}
+                draft=build_remediation(q,"Dvir-Core")
+                baseline=registry.register(root,snap,"Dvir-Core",0,draft["finding_fingerprint"],draft["plan_hash"])
+                link=registry.create_execution_draft(root,snap,baseline["baseline_id"])
+                def assess():
+                    out=rr.assess(root,baseline,snap,link)
+                    self.assertFalse(out["resolution_verified"])
+                    self.assertFalse(out["attribution_verified"])
+                    return out["rows"][0]
+                self.assertEqual(assess()["state"],"remediation_not_completed")
+                rid=link["plan_id"]
+                plans.plan_review(rid,"fixture-reviewer","accepted","Synthetic")
+                plans.plan_approve(rid,draft["plan_hash"],"Synthetic")
+                spec=plans.plan_claim(rid,"rem-0001","fixture-executor")
+                done=plans.plan_finish_step(rid,"rem-0001","done",{c:"reported" for c in spec["acceptance_tests"]})
+                finish=datetime.fromtimestamp(done["steps"]["rem-0001"]["finished_at"],timezone.utc)
+                def evidence_row(plan_id,step,criterion,when,ident,**extra):
+                    return dict({"project":"Dvir-Core","plan_id":plan_id,"step_id":step,
+                                 "acceptance_criterion":criterion,"observed_at_utc":when.isoformat().replace("+00:00","Z"),
+                                 "source":"controller","link_state":"matched","status":"verified",
+                                 "run_id":"r","evidence_id":ident},**extra)
+                early=finish-timedelta(seconds=1)
+                late=finish+timedelta(microseconds=1)
+                future=finish+timedelta(days=1)
+                # Freeze observation time beyond the synthetic post-completion timestamps.
+                with mock.patch.object(rr,"datetime",wraps=datetime) as clock:
+                    clock.now.return_value=finish+timedelta(seconds=1)
+                    evidence["records"]=[evidence_row(pid,"source-a","original-test",early,"old"),
+                         evidence_row(pid,"source-a","original-test",late,"other",project="Other"),
+                         evidence_row(pid,"source-a","original-test",future,"future")]
+                    self.assertEqual(assess()["state"],"post_completion_coverage_missing")
+                    evidence["records"].append(evidence_row(pid,"source-a","original-test",late,"new"))
+                    for i,c in enumerate(spec["acceptance_tests"]):
+                        evidence["records"].append(evidence_row(rid,"rem-0001",c,late,"repair"+str(i)))
+                    out=assess()
+                    self.assertEqual(out["state"],"post_completion_support")
+                    self.assertEqual([r["evidence_id"] for r in out["original_acceptance"]["references"]],["new"])
+                    evidence["records"].append(evidence_row(pid,"source-a","original-test",late,"failed",status="failed"))
+                    self.assertEqual(assess()["state"],"post_completion_conflict_or_failure")
+                    visible[0]["resume_metadata"]["plan_hash"]="b"*64
+                    self.assertEqual(assess()["state"],"original_scope_changed")
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
