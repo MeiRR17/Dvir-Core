@@ -1085,7 +1085,7 @@ class DashboardEvidenceTests(unittest.TestCase):
         result=run_smoke()
         self.assertEqual(result["state"],"synthetic_smoke_passed")
         self.assertEqual(len(result["checks"]),10)
-            self.assertIn("shared_menu_snapshot", result["checks"])
+        self.assertIn("shared_menu_snapshot", result["checks"])
         self.assertIn("stored_zip_reverified",result["checks"])
         self.assertTrue(result["temporary_home"])
         self.assertFalse(result["actual_owner_mac_commissioned"])
