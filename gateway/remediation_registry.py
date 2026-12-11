@@ -48,7 +48,11 @@ def register(root, snapshot, project, offset, fingerprint, plan_hash):
         db.execute("BEGIN IMMEDIATE")
         db.execute("CREATE TABLE IF NOT EXISTS baselines (id INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL, offset INTEGER NOT NULL, payload TEXT NOT NULL, UNIQUE(fingerprint,offset))")
         old=db.execute("SELECT id,payload FROM baselines WHERE fingerprint=? AND offset=?",(fingerprint,offset)).fetchone()
-        if old:return dict(json.loads(old[1]),baseline_id=old[0])
+        if old:
+            previous=json.loads(old[1])
+            if previous["original_plan_hashes"]!=identities or previous["plan_hash"]!=plan_hash:
+                raise ValueError("Original plan identity changed")
+            return dict(previous,baseline_id=old[0])
         if db.execute("SELECT count(*) FROM baselines").fetchone()[0]>=LIMIT:
             raise ValueError("Registry capacity reached")
         cursor=db.execute("INSERT INTO baselines(fingerprint,offset,payload) VALUES (?,?,?)",(fingerprint,offset,canonical(record)))
