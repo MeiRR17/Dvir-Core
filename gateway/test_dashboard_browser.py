@@ -639,6 +639,43 @@ class DashboardBrowserTests(unittest.TestCase):
             expect(self.page.locator("#ci-check-state")).to_contain_text("לא אומתו מחדש")
             self.assertEqual(api.call_count,3)
 
+    def test_unified_report_local_and_explicit_github(self):
+        import verification_report as vr
+        plan=plans.plan_create({"goal":"Synthetic unified verification","steps":[
+            {"id":"unified-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        self.store.append(dict(run_id="unified-run",step_id="unified-a",evidence_id="unified-e",
+            observed_at_utc="2026-12-11T00:00:00Z",project="Dvir-Core",plan_id=plan["plan_id"],
+            source="controller",claim="Synthetic",status="verified",acceptance_criterion="test",commit_sha="a"*40))
+        self.page.reload()
+        self.page.route(self.url+"/evidence-report",
+                        lambda route: route.continue_() if route.request.method=="POST" else route.abort())
+        row=self.page.locator("#evidence tr").filter(has_text="unified-run")
+        field=self.page.locator("#unified-json")
+        with mock.patch.object(vr,"verify_registered_commit",return_value={"state":"reachable"}) as commit, \
+             mock.patch.object(vr,"verify_registered_ci",return_value={"state":"not_all_required_passed"}) as ci:
+            row.get_by_role("button",name="דוח מקומי").click()
+            expect(self.page.locator("#unified-state")).to_contain_text("תצפיות נאספו")
+            report=json.loads(field.input_value())
+            self.assertEqual(report["checks"]["commit"]["state"],"not_requested")
+            self.assertFalse(report["overall_certified"])
+            commit.assert_not_called()
+            ci.assert_not_called()
+            self.page.on("dialog",lambda dialog: dialog.accept())
+            row.get_by_role("button",name="דוח כולל GitHub").click()
+            expect(self.page.locator("#unified-checks")).to_contain_text("not_all_required_passed")
+            report=json.loads(field.input_value())
+            self.assertEqual(report["checks"]["commit"]["state"],"reachable")
+            self.assertFalse(report["overall_certified"])
+            commit.assert_called_once()
+            ci.assert_called_once()
+            self.page.locator("#unified-select").click()
+            self.assertTrue(field.evaluate("(e) => e.selectionStart===0 && e.selectionEnd===e.value.length"))
+            self.page.locator("#unified-clear").click()
+            expect(field).to_have_value("")
+            expect(self.page.locator("#unified-select")).to_be_disabled()
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
