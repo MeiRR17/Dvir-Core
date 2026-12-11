@@ -40,3 +40,24 @@ Claude native /usage was retried without sending an inference request; no reliab
 Anthropic's official documentation (https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans and https://support.claude.com/en/articles/12466728-troubleshoot-claude-error-messages) states that disabling usage credits limits Claude and Claude Code to included subscription usage, with an error at exhaustion. On the owner's personal Pro account, credit use and auto-reload were confirmed disabled. The trusted controller retains the 24-hour local billing attestation; it is not automatic provider-side verification. Reconfirm after expiry or any account settings change. Unknown preflight percentages remain unknown; the runtime may issue a bounded native Claude Pro turn relying on the provider-enforced hard stop, not on invented telemetry. Known adverse evidence is never waived. API credentials, alternate providers, fast mode, automatic retries and model fallback are not allowed. Codex retains its existing fresh native quota gate.
 
 Commissioning on the Mac after official Claude Code update to 2.1.341: exact requested and assistant-reported model claude-opus-5-5; exit 0; expected synthetic response received through MCP; native rate_limit_event status allowed, isUsingOverage false, overageStatus rejected. Eight offline policy tests passed. The provider's allowance of included usage and rejection of overage were observed for this turn, not a permanent guarantee if the account settings change. Unknown quota percentages are not presented as measured. No automatic retries on quota rejection. This is personal consultation only, not a public inference proxy.
+
+## Dvir Workflow dashboard — commissioning candidate
+
+Run the read-only preflight from the repository checkout with Python 3.11+:
+
+```sh
+cd ~/Documents/Projects/Dvir-Core
+python3 gateway/commissioning_preflight.py
+```
+
+A missing state directory or ledger is reported as uninitialized, not as an installed or commissioned system. Resolve any blocked checks before proceeding. Review the checkout and branch independently. With explicit owner permission to initialize the local gateway state, start:
+
+```sh
+python3 gateway/dashboard.py
+```
+
+Open http://127.0.0.1:18766 locally. Stop the foreground process with Ctrl+C. Do not bind to a public address, expose via tunnel, or deploy to Vercel. No agent invocation is required to view the dashboard. The preflight does not establish provider authentication, free quota, port availability, or macOS commissioning. No automatic launch agent or package installation is included.
+
+The dashboard exposes workspaces for overview, tasks, continuity, evidence, quality, delivery and access settings. Keep the private state directory outside the repository. Archive export and version registration require explicit local interaction. Never publish private screenshots or delivery packages. Synthetic CI screenshots are not owner data.
+
+Release gates: Linux regression and Chromium integration, actual owner-authorized macOS commissioning, end-to-end local evidence/ZIP validation, and separate approval before any merge. A cancelled macOS job is not a pass. 
