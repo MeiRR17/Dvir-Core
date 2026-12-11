@@ -239,6 +239,22 @@ class DashboardBrowserTests(unittest.TestCase):
         expect(self.page.locator("#evidence-scope")).to_contain_text("step-b")
         expect(self.page.locator("#evidence tr")).to_have_count(1)
 
+    def test_project_continuity_navigation_after_approval(self):
+        plan = plans.plan_create({"goal":"Synthetic continuity", "steps":[
+            {"id":"resume-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        self.page.reload()
+        row=self.page.locator("#continuity tr").filter(has_text=plan["plan_id"])
+        expect(row).to_have_count(1)
+        expect(row).to_contain_text("נדרשת סקירה")
+        plans.plan_review(plan["plan_id"],"fixture-reviewer","accepted","Synthetic review")
+        plans.plan_approve(plan["plan_id"],plan["plan_hash"],"Synthetic approval")
+        self.page.evaluate("() => refresh()")
+        expect(row).to_contain_text("מוכן לפי התוכנית")
+        row.get_by_role("button",name="ראיות לנקודת ההמשך").click()
+        expect(self.page.locator("#evidence-scope")).to_contain_text("resume-a")
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
