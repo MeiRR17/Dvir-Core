@@ -883,6 +883,34 @@ class DashboardBrowserTests(unittest.TestCase):
         self.page.locator("#delivery-project").select_option("Other")
         expect(field).to_have_value("")
 
+    def test_delivery_archive_browser_requires_consent(self):
+        plan=plans.plan_create({"goal":"Synthetic archive export","steps":[
+            {"id":"archive-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        archive_png(self.archive,self.store,"archive-run","archive-a",fixture_png(),
+                    owner_approved=True,project="Dvir-Core",plan_id=plan["plan_id"])
+        self.page.reload()
+        self.page.route(self.url+"/delivery-archive",
+                        lambda route: route.continue_() if route.request.method=="POST" else route.abort())
+        self.page.locator("#delivery-project").select_option("Dvir-Core")
+        denied=self.page.evaluate("async () => (await fetch('/delivery-archive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:'Dvir-Core'})})).status")
+        self.assertEqual(denied,403)
+        button=self.page.locator("#delivery-archive")
+        with mock.patch.object(dashboard,"build_archive",wraps=dashboard.build_archive) as build:
+            button.click()
+            build.assert_not_called()
+            self.page.on("dialog",lambda dialog: dialog.accept())
+            with self.page.expect_response(lambda r:r.url==self.url+"/delivery-archive" and r.status==200) as response:
+                button.click()
+            import io,zipfile
+            with zipfile.ZipFile(io.BytesIO(response.value.body())) as z:
+                idx=json.loads(z.read("artifact-index.json"))
+                self.assertEqual(idx["included_files"],1)
+                self.assertEqual(z.read(idx["entries"][0]["archive_path"]),fixture_png())
+            expect(self.page.locator("#delivery-state")).to_contain_text("ללא אישור מסירה")
+            build.assert_called_once()
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
