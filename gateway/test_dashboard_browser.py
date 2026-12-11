@@ -573,6 +573,37 @@ class DashboardBrowserTests(unittest.TestCase):
         self.page.locator("#evidence-search").fill("not-a-record")
         expect(status).to_have_text("")
 
+    def test_commit_verification_browser_explicit_confirmation_and_scope(self):
+        import commit_verification as cv
+        plan=plans.plan_create({"goal":"Synthetic commit verification","steps":[
+            {"id":"commit-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+             "fixture-planner","Dvir-Core")
+        sha="a"*40
+        record=dict(run_id="commit-run",step_id="commit-a",evidence_id="commit-e",
+            observed_at_utc="2026-12-11T00:00:00Z",project="Dvir-Core",plan_id=plan["plan_id"],
+            source="controller",claim="Synthetic",status="verified",acceptance_criterion="test",commit_sha=sha)
+        self.store.append(record)
+        self.store.append(dict(record,evidence_id="wrong",project="Other"))
+        self.page.reload()
+        self.page.route(self.url+"/evidence-commit",
+                        lambda route: route.continue_() if route.request.method=="POST" else route.abort())
+        row=self.page.locator("#evidence tr").filter(has_text="commit-e")
+        button=row.get_by_role("button",name="אמת Commit")
+        expect(button).to_be_visible()
+        expect(self.page.locator("#evidence tr").filter(has_text="wrong").get_by_role("button",name="אמת Commit")).to_have_count(0)
+        with mock.patch.object(cv,"compare_public",return_value={"status":"ahead","base_commit":{"sha":sha},"merge_base_commit":{"sha":sha}}) as api:
+            denied=self.page.evaluate("async () => (await fetch('/evidence-commit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({run_id:'commit-run',evidence_id:'commit-e'})})).status")
+            self.assertEqual(denied,403)
+            api.assert_not_called()
+            button.click()
+            api.assert_not_called()
+            self.page.on("dialog",lambda dialog: dialog.accept())
+            button.click()
+            expect(self.page.locator("#commit-check-state")).to_contain_text("נמצא בהיסטוריית הענף")
+            expect(self.page.locator("#commit-check-state")).to_contain_text("לא אומתו בדיקות")
+            api.assert_called_once_with("MeiRR17/Dvir-Core","feature/agent-gateway-subscription-only",sha)
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
