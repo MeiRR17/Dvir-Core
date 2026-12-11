@@ -11,6 +11,9 @@ from datetime import datetime, timezone
 MAX_RECORDS=10000
 HISTORY_LIMIT=100
 MAX_CONTEXT_BYTES=65536
+TRANSITIONS={"draft_registered":"delivery_reported","delivery_reported":"receipt_reported",
+             "receipt_reported":"execution_reported","execution_reported":"results_reported",
+             "results_reported":"evidence_review_recorded"}
 
 def canonical(value):
     return json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False)
@@ -61,6 +64,74 @@ def register(root, context, current_contexts):
         db.execute("INSERT INTO handoffs VALUES (?,?)",(record["handoff_id"],canonical(record)))
     return record
 
+def lifecycle(db, handoff_id):
+    """Replay a bounded append-only sequence. Older registries have no events."""
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='handoff_events'").fetchone():
+        return []
+    rows=db.execute("SELECT payload FROM handoff_events WHERE handoff_id=? ORDER BY rowid LIMIT 6",
+                    (handoff_id,)).fetchall()
+    events=[]
+    state="draft_registered"
+    for (raw,) in rows:
+        if len(raw.encode())>32768:
+            raise ValueError("Oversized lifecycle event")
+        e=json.loads(raw)
+        if (not isinstance(e,dict) or e.get("handoff_id")!=handoff_id or
+            e.get("state")!=TRANSITIONS.get(state) or
+            e.get("execution_authorized") is not False or e.get("attribution_verified") is not False):
+            raise ValueError("Invalid lifecycle sequence")
+        events.append(e)
+        state=e["state"]
+    return events
+
+def evidence_review(context, snapshot):
+    """Record the observed ledger state, not a proof of causation or test validity."""
+    plan=next((p for p in snapshot["plans"] if p["project"]==context["project"]
+               and p["id"]==context["plan_id"]),None)
+    if not plan or plan["resume_metadata"]["plan_hash"]!=context["plan_hash"]:
+        raise ValueError("Original plan unavailable or changed")
+    step=next((s for s in plan["step_details"] if s["id"]==context["step_id"]),None)
+    evidence=snapshot["evidence"]
+    if not step or step["status"]!="done" or evidence["state"]!="available":
+        raise ValueError("Completed step and available evidence required")
+    rows=[e for e in evidence["records"] if e["link_state"]=="matched"
+          and e["project"]==context["project"] and e["plan_id"]==context["plan_id"]
+          and e["step_id"]==context["step_id"] and e["status"]=="verified"]
+    if not rows:
+        raise ValueError("No matching verified evidence record in current window")
+    return {"ledger_step_status":"done","matching_verified_records":len(rows),
+            "references":[{k:e[k] for k in ("run_id","evidence_id","commit_sha")} for e in rows[:10]],
+            "coverage_limit":100,"references_truncated":len(rows)>10,
+            "artifact_reverified":False,"acceptance_criteria_reverified":False}
+
+def advance(root, handoff_id, expected_state, next_state, snapshot=None):
+    """Explicit owner report, or a bounded server-observed evidence review."""
+    if str(uuid.UUID(handoff_id))!=handoff_id or TRANSITIONS.get(expected_state)!=next_state or not next_state:
+        raise ValueError("Invalid transition")
+    path=checked_path(root)
+    if not path.exists():
+        raise ValueError("Registry unavailable")
+    with closing(sqlite3.connect(path,timeout=3)) as db,db:
+        db.execute("BEGIN IMMEDIATE")
+        row=db.execute("SELECT payload FROM handoffs WHERE handoff_id=?",(handoff_id,)).fetchone()
+        if not row:
+            raise ValueError("Unknown handoff")
+        draft=json.loads(row[0])
+        if draft.get("handoff_id")!=handoff_id or draft.get("state")!="draft_registered":
+            raise ValueError("Invalid draft")
+        events=lifecycle(db,handoff_id)
+        state=events[-1]["state"] if events else "draft_registered"
+        if state!=expected_state:
+            raise ValueError("Stale transition")
+        review=evidence_review(draft["context"],snapshot) if next_state=="evidence_review_recorded" else None
+        event={"handoff_id":handoff_id,"state":next_state,
+               "recorded_at_utc":datetime.now(timezone.utc).isoformat().replace("+00:00","Z"),
+               "source":"local_ledger_observation" if review else "manual_owner_report",
+               "execution_authorized":False,"attribution_verified":False,"evidence_review":review}
+        db.execute("CREATE TABLE IF NOT EXISTS handoff_events (handoff_id TEXT NOT NULL, state TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(handoff_id,state))")
+        db.execute("INSERT INTO handoff_events VALUES (?,?,?)",(handoff_id,next_state,canonical(event)))
+    return event
+
 def history(root):
     """Read-only bounded history; missing storage never creates a database."""
     try:
@@ -69,6 +140,8 @@ def history(root):
             return {"state":"not_initialized","records":[],"truncated":False}
         with closing(sqlite3.connect(path.absolute().as_uri()+"?mode=ro",uri=True,timeout=2)) as db:
             rows=db.execute("SELECT payload FROM handoffs ORDER BY rowid DESC LIMIT ?",(HISTORY_LIMIT+1,)).fetchall()
+            histories={json.loads(raw)["handoff_id"]:lifecycle(db,json.loads(raw)["handoff_id"])
+                       for (raw,) in rows[:HISTORY_LIMIT]}
         records=[]
         for (raw,) in rows[:HISTORY_LIMIT]:
             if len(raw.encode())>MAX_CONTEXT_BYTES+4096:
@@ -79,7 +152,7 @@ def history(root):
                 str(uuid.UUID(d["handoff_id"]))!=d["handoff_id"] or not isinstance(d["context"],dict)):
                 raise ValueError("Invalid registry record")
             records.append(d)
-        return {"state":"available","records":records,"truncated":len(rows)>HISTORY_LIMIT}
+        return {"state":"available","records":records,"truncated":len(rows)>HISTORY_LIMIT,"lifecycles":histories}
     except FileNotFoundError:
         return {"state":"not_initialized","records":[],"truncated":False}
     except (OSError,ValueError,TypeError,KeyError,AttributeError,sqlite3.Error):
