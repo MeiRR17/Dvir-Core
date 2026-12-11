@@ -46,9 +46,21 @@ function table(id,headers,rows){document.getElementById(id).innerHTML="<tr>"+hea
 let imageURL=null,imageRequest=0;
 async function showImage(e){
 const request=++imageRequest;const state=document.getElementById("image-state"),img=document.getElementById("evidence-image");
-img.hidden=true;if(imageURL){URL.revokeObjectURL(imageURL);imageURL=null;}
+img.hidden=true;img.removeAttribute("src");if(imageURL){URL.revokeObjectURL(imageURL);imageURL=null;}
 state.textContent="טוען תמונה...";
-try{const res=await fetch("/evidence-image?"+new URLSearchParams({run:e.run_id,id:e.evidence_id}),{headers:{"X-CSRF":token},cache:"no-store"});if(!res.ok)throw Error("unavailable");const blob=await res.blob();if(request!==imageRequest)return;imageURL=URL.createObjectURL(blob);img.src=imageURL;img.hidden=false;state.textContent="צילום היסטורי • "+e.run_id+" / "+e.step_id+" • "+e.observed_at_utc;}catch(err){if(request===imageRequest)state.textContent="התמונה חסרה, אינה מורשית או נכשלה באימות.";}
+let candidate=null;
+try{
+const res=await fetch("/evidence-image?"+new URLSearchParams({run:e.run_id,id:e.evidence_id}),{headers:{"X-CSRF":token},cache:"no-store"});
+if(!res.ok)throw Error("unavailable");
+const blob=await res.blob();if(request!==imageRequest)return;
+if(blob.type!=="image/png")throw Error("invalid media type");
+candidate=URL.createObjectURL(blob);
+const probe=new Image();probe.src=candidate;await probe.decode();
+if(request!==imageRequest)return;
+img.src=candidate;imageURL=candidate;candidate=null;img.hidden=false;
+state.textContent="צילום היסטורי • "+e.run_id+" / "+e.step_id+" • "+e.observed_at_utc;
+}catch(err){if(request===imageRequest)state.textContent="התמונה חסרה, אינה מורשית או נכשלה באימות.";}
+finally{if(candidate)URL.revokeObjectURL(candidate);}
 }
 async function refresh(){try{const d=await (await fetch("/snapshot",{cache:"no-store"})).json();
 document.getElementById("updated").textContent="עודכן: "+new Date(d.checked_at*1000).toLocaleString();
