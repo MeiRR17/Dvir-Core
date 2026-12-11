@@ -457,6 +457,45 @@ class DashboardEvidenceTests(unittest.TestCase):
             self.assertEqual(cv.verify_registered_ci({"state":"available","records":[dict(row,project="Other")]},"r","e")["state"],"not_approved")
             api.assert_not_called()
 
+    def test_unified_report_separates_local_evidence_from_github_and_certification(self):
+        import verification_report as vr
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with mock.patch.object(dashboard.r,"ROOT",root):
+                plan=plans.plan_create({"goal":"PRIVATE GOAL","steps":[
+                    {"id":"step","action":"PRIVATE ACTION","dependencies":[],
+                     "acceptance_tests":["PRIVATE A","PRIVATE B"],"expected_files":[],"rollback":"None"}]},
+                    "fixture-planner","Dvir-Core")
+            base={"run_id":"r","evidence_id":"e","project":"Dvir-Core",
+                  "plan_id":plan["plan_id"],"step_id":"step","source":"controller",
+                  "link_state":"matched","status":"verified","acceptance_criterion":"PRIVATE A",
+                  "artifact_registered":True,"commit_sha":"a"*40}
+            evidence={"state":"available","records":[base,dict(base,evidence_id="f",status="failed"),
+                         dict(base,evidence_id="other",project="Other",acceptance_criterion="PRIVATE B")]}
+            with mock.patch.object(vr,"recheck_registered_artifact",return_value={"state":"digest_matches"}) as artifact, \
+                 mock.patch.object(vr,"verify_registered_commit",return_value={"state":"reachable"}) as commit, \
+                 mock.patch.object(vr,"verify_registered_ci",return_value={"state":"not_all_required_passed"}) as ci:
+                report=vr.build_report(root,evidence,"r","e")
+                self.assertEqual(report["checks"]["acceptance"]["counts"],
+                    {"verified_record":0,"failed_record":0,"mixed_records":1,"no_decisive_record":1})
+                self.assertEqual(report["checks"]["artifact"]["state"],"digest_matches")
+                self.assertEqual(report["checks"]["commit"]["state"],"not_requested")
+                commit.assert_not_called()
+                ci.assert_not_called()
+                self.assertNotIn("PRIVATE",str(report))
+                self.assertFalse(report["overall_certified"])
+                self.assertFalse(report["execution_authorized"])
+                report=vr.build_report(root,evidence,"r","e",include_github=True)
+                self.assertEqual(report["checks"]["commit"]["state"],"reachable")
+                self.assertEqual(report["checks"]["ci"]["state"],"not_all_required_passed")
+                self.assertFalse(report["overall_certified"])
+                commit.assert_called_once_with(evidence,"r","e")
+                ci.assert_called_once_with(evidence,"r","e")
+                self.assertEqual(artifact.call_count,2)
+                self.assertEqual(vr.build_report(root,evidence,"r","missing")["state"],"not_visible")
+                with self.assertRaises(ValueError):
+                    vr.build_report(root,evidence,"r","e",include_github="true")
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
