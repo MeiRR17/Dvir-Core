@@ -791,6 +791,40 @@ class DashboardBrowserTests(unittest.TestCase):
         self.assertEqual(plans.plan_get(plan["plan_id"])["status"],"draft")
         self.assertEqual(len(list((self.root/"plans").glob("*.json"))),1)
 
+    def test_remediation_execution_draft_browser_links_without_approval(self):
+        source=plans.plan_create({"goal":"Synthetic execution integration","steps":[
+            {"id":"source-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        self.page.reload()
+        for route in ("/remediation-preview","/remediation-register","/remediation-execution-draft"):
+            self.page.route(self.url+route,
+                lambda route: route.continue_() if route.request.method=="POST" else route.abort())
+        self.page.locator("#quality-project").select_option("Dvir-Core")
+        self.page.locator("#remediation-build").click()
+        expect(self.page.locator("#remediation-save")).to_be_enabled()
+        self.page.on("dialog",lambda dialog: dialog.accept())
+        self.page.locator("#remediation-save").click()
+        expect(self.page.locator("#remediation-history")).to_contain_text("Dvir-Core")
+        self.page.locator("#remediation-baseline").select_option("1")
+        create=self.page.locator("#remediation-execution-create")
+        expect(create).to_be_enabled()
+        create.click()
+        expect(self.page.locator("#remediation-execution-state")).to_contain_text("מצב ביומן: draft")
+        expect(create).to_be_disabled()
+        expect(self.page.locator("#remediation-execution-steps")).to_contain_text("rem-0001")
+        records=[plans.read(p) for p in (self.root/"plans").glob("*.json")]
+        self.assertEqual(len(records),2)
+        generated=next(p for p in records if p.get("remediation_origin"))
+        self.assertEqual(generated["status"],"draft")
+        self.assertEqual(plans.plan_get(source["plan_id"])["status"],"draft")
+        self.page.reload()
+        self.page.locator("#remediation-baseline").select_option("1")
+        expect(self.page.locator("#remediation-execution-state")).to_contain_text(generated["plan_id"])
+        expect(self.page.locator("#quality-findings")).not_to_contain_text(generated["plan_id"])
+        self.page.locator("#remediation-execution-steps tr").filter(has_text="rem-0001").get_by_role("button",name="ראיות משימת התיקון").click()
+        expect(self.page.locator("#evidence-scope")).to_contain_text("rem-0001")
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
