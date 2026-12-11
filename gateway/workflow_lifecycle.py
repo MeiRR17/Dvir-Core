@@ -2,6 +2,7 @@
 import argparse
 import fcntl
 import http.server
+import http.client
 import json
 import os
 import pathlib
@@ -133,9 +134,21 @@ def stop():
         time.sleep(.1)
     return {"state":"stop_requested_not_confirmed"}
 
+def health():
+    before=request(runtime.ROOT,"status")
+    if before["state"]!="running":return dict(before,dashboard_responding=False)
+    with closing(http.client.HTTPConnection("127.0.0.1",PORT,timeout=5)) as conn:
+        conn.request("GET","/")
+        response=conn.getresponse()
+        data=response.read(1024*1024+1)
+        responding=response.status==200 and len(data)<=1024*1024 and b"Dvir Workflow" in data
+    after=request(runtime.ROOT,"status")
+    if after!=before:raise ValueError("Instance changed during health check")
+    return dict(after,dashboard_responding=responding)
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action",choices=("start","status","stop","_worker"))
+    parser.add_argument("action",choices=("start","status","health","stop","_worker"))
     parser.add_argument("instance",nargs="?")
     args=parser.parse_args()
     try:
@@ -144,9 +157,9 @@ def main():
             worker(args.instance)
             return 0
         if args.instance is not None:raise ValueError("Unexpected argument")
-        result={"start":start,"status":lambda:request(runtime.ROOT,"status"),"stop":stop}[args.action]()
+        result={"start":start,"status":lambda:request(runtime.ROOT,"status"),"health":health,"stop":stop}[args.action]()
         print(json.dumps({k:v for k,v in result.items() if k!="instance"}))
-        return 0 if result["state"]!="stop_requested_not_confirmed" else 1
+        return 0 if result["state"]!="stop_requested_not_confirmed" and (args.action!="health" or result.get("dashboard_responding")) else 1
     except (OSError,ValueError,KeyError,TypeError,AttributeError,RuntimeError):
         print(json.dumps({"state":"unavailable","detail":"Check local preflight, socket and port; no other process was killed."}))
         return 1
