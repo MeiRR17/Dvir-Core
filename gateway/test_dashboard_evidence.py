@@ -1091,6 +1091,45 @@ class DashboardEvidenceTests(unittest.TestCase):
         self.assertFalse(result["provider_calls"])
         self.assertFalse(result["production_ready"])
 
+    def test_managed_workflow_lifecycle_real_private_socket(self):
+        import os,socket,subprocess,sys,time
+        import workflow_lifecycle as lifecycle
+        with tempfile.TemporaryDirectory(prefix="dw-",dir="/tmp") as tmp:
+            root=Path(tmp)/".local/share/dvir-agent-gateway"
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1",0))
+                port=probe.getsockname()[1]
+            env={"HOME":tmp,"PATH":os.defpath,"PYTHONNOUSERSITE":"1","PYTHONDONTWRITEBYTECODE":"1"}
+            script="import sys,workflow_lifecycle as w;w.PORT=int(sys.argv[1]);w.worker('synthetic-instance')"
+            with mock.patch.object(lifecycle.runtime,"ROOT",root),mock.patch.object(lifecycle,"PORT",port):
+                self.assertEqual(lifecycle.request(root,"status")["state"],"not_running")
+                self.assertFalse(root.exists())
+                proc=subprocess.Popen([sys.executable,"-s","-c",script,str(port)],cwd=Path(lifecycle.__file__).parent,
+                    env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                try:
+                    for _ in range(100):
+                        if proc.poll() is not None:self.fail("Managed worker exited early")
+                        state=lifecycle.request(root,"status")
+                        if state["state"]=="running":break
+                        time.sleep(.05)
+                    else:self.fail("Managed worker did not start")
+                    self.assertEqual(state["instance"],"synthetic-instance")
+                    self.assertEqual(lifecycle.control_path(root).lstat().st_mode&0o777,0o600)
+                    self.assertTrue(lifecycle.health()["dashboard_responding"])
+                    self.assertEqual(lifecycle.start()["instance"],"synthetic-instance")
+                    self.assertEqual(lifecycle.stop()["state"],"not_running")
+                    self.assertEqual(proc.wait(timeout=5),0)
+                    self.assertFalse(lifecycle.control_path(root).exists())
+                    self.assertFalse(lifecycle.health()["dashboard_responding"])
+                    lifecycle.control_path(root).write_text("unrelated file")
+                    with self.assertRaises(ValueError):lifecycle.request(root,"stop")
+                    self.assertEqual(lifecycle.control_path(root).read_text(),"unrelated file")
+                finally:
+                    if proc.poll() is None:
+                        proc.terminate()
+                        try:proc.wait(timeout=5)
+                        except subprocess.TimeoutExpired:proc.kill();proc.wait(timeout=5)
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
