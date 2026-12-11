@@ -1412,6 +1412,25 @@ class DashboardEvidenceTests(unittest.TestCase):
                 self.assertFalse(candidate.candidate_report(repo,"0"*40,run_smoke=True)["local_candidate_checks_passed"])
                 smoke.assert_called_once()
 
+    def test_macos_launcher_syntax_and_review_gate(self):
+        import subprocess,sys
+        path=Path(dashboard.__file__).with_name("macos_candidate_check.sh")
+        if not path.is_file():
+            self.skipTest("Launcher absent in staged Python-only synthetic fixture")
+        def run(*args):
+            return subprocess.run(["/bin/bash",*args],capture_output=True,text=True,timeout=5)
+        self.assertEqual(run("-n",str(path)).returncode,0)
+        help_result=run(str(path),"--help")
+        self.assertEqual(help_result.returncode,0)
+        self.assertIn("--full-regression",help_result.stdout)
+        self.assertEqual(run(str(path),"--reviewed-sha","wrong","--full-regression").returncode,2)
+        self.assertEqual(run(str(path),"--reviewed-sha","cc0cad10ce8b3d4e6e2e1500bcbfbc41223cb691","--unknown").returncode,2)
+        if sys.platform!="darwin":
+            self.assertEqual(run(str(path),"--reviewed-sha","cc0cad10ce8b3d4e6e2e1500bcbfbc41223cb691","--full-regression").returncode,1)
+        # Compile the embedded reporting program without running any network operations.
+        embedded=path.read_text().split("<<'PY'\n",1)[1].split("\nPY\n",1)[0]
+        compile(embedded,"<macos-regression-report>","exec")
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
