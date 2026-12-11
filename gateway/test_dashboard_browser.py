@@ -393,6 +393,70 @@ class DashboardBrowserTests(unittest.TestCase):
         expect(field).to_have_value("")
         expect(field).to_be_hidden()
 
+    def test_handoff_tracking_original_identity_and_evidence_scope(self):
+        plan=plans.plan_create({"goal":"Synthetic tracking","steps":[
+            {"id":"track-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        self.page.reload()
+        row=self.page.locator("#continuity tr").filter(has_text=plan["plan_id"])
+        row.get_by_role("button",name="חבילת הקשר").click()
+        original=json.loads(self.page.locator("#resume-json").input_value())
+        d=self.page.evaluate("async () => (await fetch('/snapshot')).json()")
+        record={"project":"Dvir-Core","plan_id":plan["plan_id"],"step_id":"track-a",
+                "link_state":"matched","run_id":"run","evidence_id":"e1",
+                "status":"verified","observed_at_utc":"2026-12-11T00:00:00Z",
+                "commit_sha":"a"*40,"screenshot_registered":True}
+        d["evidence"]={"state":"available","records":[record,dict(record,evidence_id="e2"),
+            dict(record,project="Other"),dict(record,step_id="other"),
+            dict(record,plan_id="other"),dict(record,link_state="unresolved")]}
+        original["evidence_references"]=[{k:record[k] for k in (
+            "run_id","evidence_id","status","observed_at_utc","commit_sha","screenshot_registered")}]
+        d["resume_contexts"]=[]
+        def track(c,snapshot):
+            return self.page.evaluate("([raw,d]) => trackOriginalStep(raw,d)",[json.dumps(c),snapshot])
+        out=track(original,d)
+        self.assertEqual(out["state"],"located")
+        self.assertEqual([r["evidence_id"] for r in out["rows"]],["e1","e2"])
+        self.assertEqual([r["in_exported_references"] for r in out["rows"]],[True,False])
+        self.assertFalse(out["attribution_verified"])
+        self.assertFalse(out["execution_authorized"])
+        self.assertEqual(track(dict(original,plan_hash="b"*64),d)["state"],"hash_mismatch")
+        self.assertEqual(track(dict(original,project="Other"),d)["state"],"not_visible")
+        self.assertEqual(track(dict(original,execution_authorized=True),d)["state"],"invalid")
+        self.assertEqual(track(dict(original,step_id=None),d)["state"],"no_target")
+        d["evidence"]={"state":"unavailable","records":[]}
+        out=track(original,d)
+        self.assertEqual(out["evidence_state"],"unavailable")
+        self.assertEqual(out["rows"],[])
+
+    def test_handoff_tracking_ui_approval_and_original_step_navigation(self):
+        plan=plans.plan_create({"goal":"Synthetic tracking refresh","steps":[
+            {"id":"track-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        self.page.reload()
+        row=self.page.locator("#continuity tr").filter(has_text=plan["plan_id"])
+        row.get_by_role("button",name="חבילת הקשר").click()
+        original=self.page.locator("#resume-json").input_value()
+        field=self.page.locator("#resume-import")
+        field.fill(original)
+        plans.plan_review(plan["plan_id"],"fixture-reviewer","accepted","Synthetic review")
+        plans.plan_approve(plan["plan_id"],plan["plan_hash"],"Synthetic approval")
+        self.page.locator("#track-check").click()
+        status=self.page.locator("#track-status")
+        expect(status).to_contain_text("מצב נוכחי ביומן: pending")
+        expect(status).to_contain_text("שיוך לביצוע המודל לא אומת")
+        self.page.locator("#track-evidence").click()
+        expect(self.page.locator("#evidence-scope")).to_contain_text("track-a")
+        field.fill("{}")
+        expect(self.page.locator("#track-evidence")).to_be_disabled()
+        expect(status).to_have_text("")
+        self.page.locator("#track-check").click()
+        expect(status).to_contain_text("חבילה לא תקינה")
+        self.page.locator("#resume-reset").click()
+        expect(status).to_have_text("")
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
