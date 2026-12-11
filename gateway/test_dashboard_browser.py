@@ -553,6 +553,26 @@ class DashboardBrowserTests(unittest.TestCase):
         self.page.locator("#result-check").click()
         expect(self.page.locator("#result-state")).to_contain_text("הדיווח נדחה")
 
+    def test_artifact_recheck_browser_tampering_and_access_guard(self):
+        from urllib.parse import urlencode
+        query=urlencode({"run":self.record["run_id"],"id":self.record["evidence_id"]})
+        denied=self.page.evaluate("async q => (await fetch('/evidence-artifact?'+q)).status",query)
+        self.assertEqual(denied,403)
+        row=self.page.locator("#evidence tr").filter(has_text=self.record["run_id"])
+        check=row.get_by_role("button",name="אמת תוצר")
+        status=self.page.locator("#artifact-check-state")
+        check.click()
+        expect(status).to_contain_text("החתימה וגודל הקובץ תואמים")
+        expect(status).to_contain_text("Commit ותוכן הבדיקות לא אומתו")
+        self.target.write_bytes(b"x"*self.target.stat().st_size)
+        check.click()
+        expect(status).to_contain_text("חתימה או גודל אינם תואמים")
+        self.target.unlink()
+        check.click()
+        expect(status).to_contain_text("הקובץ חסר")
+        self.page.locator("#evidence-search").fill("not-a-record")
+        expect(status).to_have_text("")
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
