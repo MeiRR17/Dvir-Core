@@ -1106,6 +1106,26 @@ class DashboardBrowserTests(unittest.TestCase):
                 "commit_sha":os.environ["GITHUB_SHA"],"workflow_run_id":os.environ["GITHUB_RUN_ID"],
                 "images":refs},indent=2),encoding="utf-8")
 
+    def test_snapshot_refresh_coalesces_explicit_requests(self):
+        # Finish initial refresh, then substitute a deterministic delayed fetch.
+        self.page.evaluate("async () => {await refresh();}")
+        result=self.page.evaluate("""async () => {
+            const original=window.fetch;
+            let calls=0,active=0,peak=0;
+            window.fetch=async (...args)=>{
+                if(args[0]!=="/snapshot")return original(...args);
+                calls++;active++;peak=Math.max(peak,active);
+                try{await new Promise(resolve=>setTimeout(resolve,100));return await original(...args);}
+                finally{active--;}
+            };
+            try{await Promise.all([refresh(),refresh(),refresh()]);return {calls,peak};}
+            finally{window.fetch=original;}
+        }""")
+        self.assertEqual(result,{"calls":2,"peak":1})
+        expect(self.page.locator("#updated")).to_contain_text("עודכן")
+        self.page.locator("#refresh-now").click()
+        expect(self.page.locator("#updated")).to_contain_text("עודכן")
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
