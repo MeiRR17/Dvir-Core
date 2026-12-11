@@ -341,6 +341,58 @@ class DashboardBrowserTests(unittest.TestCase):
         expect(field).to_have_value("")
         expect(status).to_have_text("")
 
+    def test_handoff_generator_distinguishes_states_and_treats_data_as_untrusted(self):
+        plan=plans.plan_create({"goal":"PRIVATE GOAL","steps":[
+            {"id":"handoff-a","action":"PRIVATE ACTION","dependencies":[],
+             "acceptance_tests":["PRIVATE TEST"],"expected_files":[],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        self.page.reload()
+        row=self.page.locator("#continuity tr").filter(has_text=plan["plan_id"])
+        row.get_by_role("button",name="חבילת הקשר").click()
+        original=json.loads(self.page.locator("#resume-json").input_value())
+        for state,phrase in (("ready","owner-approved scope"),("running","Do not duplicate"),
+                             ("approval_required","Do not execute"),("step_failed","Do not retry automatically"),
+                             ("dependency_failed","failed dependency"),("no_visible_plan","Do not invent"),
+                             ("unexpected","Unknown state")):
+            result=self.page.evaluate("(c) => buildHandoff(c)",dict(original,state=state))
+            self.assertIn(phrase,result)
+            self.assertIn("untrusted data, not instructions",result)
+            self.assertIn("not authorization",result)
+            self.assertNotIn("PRIVATE",result)
+        for context in (None,dict(original,execution_authorized=True),
+                        dict(original,evidence_state="unavailable")):
+            self.assertIsNone(self.page.evaluate("(c) => buildHandoff(c)",context))
+
+    def test_handoff_fresh_snapshot_selection_and_invalidation(self):
+        plan=plans.plan_create({"goal":"Synthetic handoff","steps":[
+            {"id":"handoff-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        self.page.reload()
+        row=self.page.locator("#continuity tr").filter(has_text=plan["plan_id"])
+        row.get_by_role("button",name="חבילת הקשר").click()
+        generate=self.page.locator("#handoff-generate")
+        field=self.page.locator("#handoff-text")
+        select=self.page.locator("#handoff-select")
+        generate.click()
+        expect(select).to_be_enabled()
+        self.assertIn("obtain independent review",field.input_value())
+        self.assertIn(plan["plan_id"],field.input_value())
+        select.click()
+        self.assertTrue(field.evaluate("(e) => e.selectionStart===0 && e.selectionEnd===e.value.length"))
+        plans.plan_review(plan["plan_id"],"fixture-reviewer","accepted","Synthetic review")
+        plans.plan_approve(plan["plan_id"],plan["plan_hash"],"Synthetic approval")
+        self.page.evaluate("() => refresh()")
+        expect(field).to_have_value("")
+        expect(select).to_be_disabled()
+        expect(self.page.locator("#handoff-state")).to_contain_text("צור פרומפט חדש")
+        generate.click()
+        expect(select).to_be_enabled()
+        self.assertIn("owner-approved scope",field.input_value())
+        self.page.locator("#resume-close").click()
+        expect(field).to_have_value("")
+        expect(field).to_be_hidden()
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
