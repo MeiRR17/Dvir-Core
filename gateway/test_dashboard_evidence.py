@@ -189,6 +189,40 @@ class DashboardEvidenceTests(unittest.TestCase):
         data.reverse()
         self.assertEqual(rows()["A"]["step_id"],"first")
 
+    def test_resume_context_is_scoped_bounded_and_never_authorizes(self):
+        targets=[{"project":"A","state":"ready","plan_id":"p","step_id":"s",
+                  "ready":1,"running":0,"blocked":0},
+                 {"project":"B","state":"no_visible_plan","plan_id":None,"step_id":None,
+                  "ready":0,"running":0,"blocked":0}]
+        plan={"project":"A","id":"p","status":"approved",
+              "resume_metadata":{"plan_hash":"a"*64,"acceptance_test_counts":{"s":2}},
+              "goal":"PRIVATE PLAN TEXT",
+              "next_actions":[{"step_id":"s","status":"pending","reason":"ready",
+                               "unmet_dependencies":[],"failed_dependencies":[]}]}
+        record={"project":"A","plan_id":"p","step_id":"s","link_state":"matched",
+                "run_id":"r","evidence_id":"e","observed_at_utc":"2026-12-11T00:00:00Z",
+                "status":"verified","commit_sha":None,"screenshot_registered":False,
+                "claim":"PRIVATE CLAIM"}
+        evidence={"state":"available","records":[dict(record,evidence_id=str(i)) for i in range(12)]+[
+            dict(record,project="B"),dict(record,plan_id="wrong"),
+            dict(record,step_id="wrong"),dict(record,link_state="unresolved")]}
+        result=dashboard.project_resume_contexts(targets,[plan],evidence)
+        a,b=result
+        self.assertEqual(a["acceptance_test_count"],2)
+        self.assertEqual(a["plan_hash"],"a"*64)
+        self.assertEqual(a["matching_recent_evidence"],12)
+        self.assertTrue(a["references_truncated"])
+        self.assertEqual([e["evidence_id"] for e in a["evidence_references"]],
+                         [str(i) for i in range(10)])
+        self.assertNotIn("PRIVATE",str(result))
+        self.assertTrue(all(c["execution_authorized"] is False and
+                            c["requires_fresh_plan_and_permission_check"] is True for c in result))
+        self.assertIsNone(b["plan_id"])
+        self.assertEqual(b["evidence_references"],[])
+        missing=dashboard.project_resume_contexts(targets,[plan],{"state":"unavailable","records":[]})
+        self.assertIsNone(missing[0]["matching_recent_evidence"])
+        self.assertEqual(missing[0]["evidence_references"],[])
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
