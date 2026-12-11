@@ -66,7 +66,7 @@ class DashboardBrowserTests(unittest.TestCase):
         self.addCleanup(playwright.stop)
         browser = playwright.chromium.launch(headless=True)
         self.addCleanup(browser.close)
-        context = browser.new_context(service_workers="block", accept_downloads=False)
+        context = browser.new_context(service_workers="block", accept_downloads=True)
         self.addCleanup(context.close)
         context.route("**/*", lambda route: route.continue_()
                       if route.request.method == "GET" and route.request.url.startswith(self.url + "/")
@@ -901,15 +901,63 @@ class DashboardBrowserTests(unittest.TestCase):
             button.click()
             build.assert_not_called()
             self.page.on("dialog",lambda dialog: dialog.accept())
-            with self.page.expect_response(lambda r:r.url==self.url+"/delivery-archive" and r.status==200) as response:
+            with self.page.expect_download() as downloaded:
                 button.click()
-            import io,zipfile
-            with zipfile.ZipFile(io.BytesIO(response.value.body())) as z:
+            import zipfile
+            path=self.root/"synthetic-delivery.zip"
+            downloaded.value.save_as(path)
+            with zipfile.ZipFile(path) as z:
                 idx=json.loads(z.read("artifact-index.json"))
                 self.assertEqual(idx["included_files"],1)
                 self.assertEqual(z.read(idx["entries"][0]["archive_path"]),fixture_png())
             expect(self.page.locator("#delivery-state")).to_contain_text("ללא אישור מסירה")
             build.assert_called_once()
+
+    def test_delivery_viewer_opens_offline_and_filters_scoped_gallery(self):
+        import io,zipfile
+        plan=plans.plan_create({"goal":"Synthetic offline viewer","steps":[
+            {"id":"viewer-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        for run,data in (("viewer-valid",fixture_png()),("viewer-invalid",b"\x89PNG\r\n\x1a\n"+b"\x00"*64)):
+            archive_png(self.archive,self.store,run,"viewer-a",data,owner_approved=True,
+                        project="Dvir-Core",plan_id=plan["plan_id"])
+        self.store.append(dict(run_id="viewer-text",step_id="viewer-a",evidence_id="text-e",
+            observed_at_utc="2026-12-11T00:00:00Z",project="Dvir-Core",plan_id=plan["plan_id"],
+            source="controller",claim="Synthetic",status="verified",acceptance_criterion="test"))
+        from delivery_archive import build_archive
+        target=self.root/"offline-viewer"
+        target.mkdir()
+        with zipfile.ZipFile(io.BytesIO(build_archive(self.root,dashboard.snapshot(),"Dvir-Core"))) as z:
+            for name in z.namelist():
+                self.assertTrue(name in ("index.html","manifest.json","artifact-index.json") or
+                                name.startswith("artifacts/") and "/" not in name[len("artifacts/"):])
+                dest=target/name
+                dest.parent.mkdir(exist_ok=True)
+                dest.write_bytes(z.read(name))
+        context=self.page.context.browser.new_context(service_workers="block")
+        self.addCleanup(context.close)
+        context.route("http**",lambda route: route.abort())
+        page=context.new_page()
+        page.goto((target/"index.html").as_uri())
+        expect(page.locator("#visible-count")).to_have_text("3 references shown")
+        valid=page.locator("article").filter(has_text="viewer-valid")
+        invalid=page.locator("article").filter(has_text="viewer-invalid")
+        expect(valid.locator("img")).to_be_visible()
+        page.wait_for_function("() => Array.from(document.images).some(i=>i.naturalWidth===32)")
+        expect(invalid.locator(".image-error")).to_be_visible()
+        page.locator("#gallery-only").check()
+        expect(page.locator("#visible-count")).to_have_text("2 references shown")
+        page.locator("#search").fill("viewer-valid")
+        expect(page.locator("#visible-count")).to_have_text("1 references shown")
+        expect(valid).to_be_visible()
+        expect(invalid).to_be_hidden()
+        page.locator("#reset").click()
+        expect(page.locator("#visible-count")).to_have_text("3 references shown")
+        page.locator("#state-filter").select_option("not_registered")
+        expect(page.locator("#visible-count")).to_have_text("1 references shown")
+        expect(page.locator("article").filter(has_text="viewer-text")).to_be_visible()
+        expect(page.locator("#quality")).to_contain_text("full_scope_unverified")
 
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
