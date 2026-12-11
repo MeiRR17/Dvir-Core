@@ -8,6 +8,8 @@ final class WorkflowApp: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     private var window: NSWindow!
     private var web: WKWebView!
     private var stateItem: NSMenuItem!
+    private var progressItem: NSMenuItem!
+    private var evidenceItem: NSMenuItem!
     private var requestGeneration = 0
     private var timer: Timer?
 
@@ -39,6 +41,10 @@ final class WorkflowApp: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         stateItem = NSMenuItem(title: "Checking local server…", action: nil, keyEquivalent: "")
         stateItem.isEnabled = false
         menu.addItem(stateItem)
+        progressItem = NSMenuItem(title: "Workflow summary unavailable", action: nil, keyEquivalent: "")
+        evidenceItem = NSMenuItem(title: "Evidence unavailable", action: nil, keyEquivalent: "")
+        menu.addItem(progressItem)
+        menu.addItem(evidenceItem)
         menu.addItem(.separator())
         add("Open Dvir Workflow", #selector(showDashboard), to: menu)
         add("Open in browser", #selector(openBrowser), to: menu)
@@ -74,18 +80,52 @@ final class WorkflowApp: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         checkServer()
     }
 
+    private struct Summary: Decodable {
+        let schema_version: Int
+        let service: String
+        let projects: Int
+        let running_steps: Int
+        let blocked_plans: Int
+        let quality_blockers: Int
+        let evidence_state: String
+        let recent_screenshots: Int?
+        let coverage: String
+        let execution_authorized: Bool
+        var valid: Bool {
+            schema_version == 1 && service == "dvir-workflow" &&
+            coverage == "bounded_snapshot" && !execution_authorized &&
+            [projects, running_steps, blocked_plans, quality_blockers].allSatisfy { $0 >= 0 } &&
+            (recent_screenshots.map { $0 >= 0 } ?? true)
+        }
+    }
+
     private func checkServer() {
         requestGeneration += 1
         let generation = requestGeneration
-        let request = URLRequest(url: dashboard, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3)
+        let endpoint = dashboard.appendingPathComponent("menu-summary")
+        let request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3)
         URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
             let http = response as? HTTPURLResponse
-            let ready = error == nil && http?.statusCode == 200 &&
-                http?.url == self?.dashboard && data.map { $0.count <= 1048576 && String(decoding: $0, as: UTF8.self).contains("Dvir Workflow") } == true
+            var summary: Summary?
+            if error == nil, http?.statusCode == 200, http?.url == endpoint,
+               let data = data, data.count <= 8192,
+               let decoded = try? JSONDecoder().decode(Summary.self, from: data), decoded.valid {
+                summary = decoded
+            }
             DispatchQueue.main.async {
                 guard let self = self, generation == self.requestGeneration else { return }
-                self.stateItem.title = ready ? "Dashboard responding · local" : "Dashboard unavailable · local"
-                self.statusItem.button?.title = ready ? "Dvir •" : "Dvir –"
+                if let value = summary {
+                    self.stateItem.title = "Dvir Workflow · local snapshot"
+                    self.statusItem.button?.title = "Dvir " + String(value.running_steps)
+                    self.progressItem.title = "\(value.projects) projects · \(value.running_steps) active steps"
+                    let screenshots = value.recent_screenshots.map { String($0) } ?? "unknown"
+                    self.evidenceItem.title = "\(value.blocked_plans) blocked plans · \(value.quality_blockers) quality blockers · \(screenshots) recent images"
+                } else {
+                    self.stateItem.title = "Workflow summary unavailable · local"
+                    self.statusItem.button?.title = "Dvir –"
+                    self.progressItem.title = "Project counts unavailable"
+                    self.evidenceItem.title = "Evidence unavailable"
+                }
                 self.statusItem.button?.toolTip = self.stateItem.title
             }
         }.resume()
