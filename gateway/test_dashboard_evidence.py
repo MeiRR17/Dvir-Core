@@ -985,6 +985,42 @@ class DashboardEvidenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):history.load(root,"Dvir-Core",1)
             with self.assertRaises(ValueError):history.compare(root,"Dvir-Core",1,2)
 
+    def test_cycle_comparison_distinguishes_scope_and_observation_changes(self):
+        from copy import deepcopy
+        from development_cycles import compare_cycles
+        old={"project":"Dvir-Core","plans":[{"plan_id":"p","plan_hash":"a"*64,
+             "steps":[{"id":"s","status":"pending"}]}],
+             "overview":{"plans":1,"steps":1,"done":0,"running":0,"failed":0,"pending":1},
+             "quality":{"findings":[{"code":"missing_decisive_record","plan_id":"p",
+                 "step_id":"s","level":"gap","count":1}]},
+             "evidence_state":"available","coverage":{"recent_evidence_limit":100},
+             "acceptance_summary":{"required_criteria":1,"completed_with_gaps":0,
+                 "artifact_records":0,"screenshot_records":0,"criterion_counts":{
+                     "verified_record":0,"failed_record":0,"mixed_records":0,"no_decisive_record":1}}}
+        new=deepcopy(old)
+        new["plans"][0]["steps"][0]["status"]="done"
+        new["overview"].update(done=1,pending=0)
+        new["quality"]["findings"]=[]
+        new["acceptance_summary"]["criterion_counts"].update(verified_record=1,no_decisive_record=0)
+        result=compare_cycles(old,new)
+        self.assertTrue(result["scope_equal"])
+        self.assertEqual(result["steps"][0]["state"],"ledger_status_changed")
+        self.assertEqual(result["findings"][0]["state"],"not_observed_in_newer")
+        self.assertEqual(next(m for m in result["metrics"] if m["metric"]=="done")["delta"],1)
+        self.assertFalse(result["resolution_verified"])
+        self.assertFalse(result["progress_causality_verified"])
+        new["evidence_state"]="unavailable"
+        self.assertFalse(compare_cycles(old,new)["evidence_scope_comparable"])
+        new["plans"][0]["plan_hash"]="b"*64
+        changed=compare_cycles(old,new)
+        self.assertFalse(changed["scope_equal"])
+        self.assertEqual(changed["changed_plan_identities"],["p"])
+        self.assertEqual(changed["steps"],[])
+        self.assertTrue(all(m["delta"] is None for m in changed["metrics"]))
+        self.assertEqual(changed["findings"][0]["state"],"scope_changed")
+        new["project"]="Other"
+        with self.assertRaises(ValueError):compare_cycles(old,new)
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
