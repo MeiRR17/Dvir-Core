@@ -539,6 +539,41 @@ class DashboardEvidenceTests(unittest.TestCase):
             self.assertIsNone(unknown["artifact_records"])
             self.assertEqual(unknown["completed_with_unknown_coverage"],1)
 
+    def test_quality_gates_never_certify_and_distinguish_blockers_gaps_unknowns(self):
+        from quality_gates import quality_gates
+        step={"plan_id":"p","step_id":"a","step_status":"done","expected_files":2,
+              "artifact_records":0,"acceptance":{"required":3,"counts":{
+                  "verified_record":1,"failed_record":0,"mixed_records":1,"no_decisive_record":1}}}
+        verification={"coverage":{"max_visible_plans":30,"recent_evidence_limit":100},
+                      "projects":[{"project":"A","steps":[step]},{"project":"B","steps":[]}]}
+        plans=[{"project":"A","id":"p","status":"completed"}]
+        def project():
+            return quality_gates(verification,plans)["projects"][0]
+        report=quality_gates(verification,plans)
+        a,b=report["projects"]
+        self.assertEqual(a["state"],"blocked")
+        self.assertEqual(a["counts"]["blocker"],1)
+        self.assertEqual(a["counts"]["gap"],2)
+        self.assertEqual(b["state"],"verification_incomplete")
+        self.assertFalse(report["delivery_authorized"])
+        self.assertFalse(a["delivery_ready"])
+        self.assertFalse(a["execution_authorized"])
+        self.assertTrue(any(f["code"]=="conflicting_acceptance_records" and f["step_id"]=="a" for f in a["findings"]))
+        step["acceptance"]["counts"]=None
+        step["artifact_records"]=None
+        self.assertEqual(project()["state"],"verification_incomplete")
+        self.assertEqual(project()["counts"]["gap"],0)
+        self.assertTrue(any(f["code"]=="acceptance_coverage_unknown" for f in project()["findings"]))
+        step["acceptance"]["counts"]={"verified_record":3,"failed_record":0,"mixed_records":0,"no_decisive_record":0}
+        step["artifact_records"]=2
+        a=project()
+        self.assertEqual(a["state"],"verification_incomplete")
+        self.assertFalse(a["delivery_ready"])
+        self.assertTrue(any(f["code"]=="expected_file_mapping_unverified" for f in a["findings"]))
+        step["step_status"]="running"
+        plans[0]["status"]="executing"
+        self.assertEqual(project()["counts"]["blocker"],2)
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
