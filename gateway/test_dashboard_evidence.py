@@ -86,6 +86,28 @@ class DashboardEvidenceTests(unittest.TestCase):
             self.assertIsNone(unavailable[0]["step_details"][0]["recent_evidence"])
             self.assertIsNone(unavailable[0]["step_details"][0]["recent_screenshots"])
 
+    def test_project_progress_aggregation_and_unknowns(self):
+        inventory = [{"name":"A","gateway_access":"read_only_audit"},
+                     {"name":"B","gateway_access":"not_granted"}]
+        steps = [{"id":"a","status":"done","recent_evidence":2,"recent_screenshots":1},
+                 {"id":"b","status":"running","recent_evidence":1,"recent_screenshots":0},
+                 {"id":"c","status":"failed","recent_evidence":0,"recent_screenshots":0},
+                 {"id":"d","status":"pending","recent_evidence":0,"recent_screenshots":0}]
+        plans_data = [{"project":"A","status":"blocked","step_details":steps},
+                      {"project":"C","status":"draft","step_details":[steps[-1]]}]
+        rows = {r["project"]:r for r in dashboard.project_progress_snapshot(
+            inventory, plans_data, "available")}
+        self.assertEqual(rows["A"]["completion_percent"], 25.0)
+        self.assertEqual(rows["A"]["blocked_plans"], 1)
+        self.assertEqual([rows["A"][k] for k in ("done","running","failed","pending")], [1,1,1,1])
+        self.assertEqual(rows["A"]["recent_evidence"], 3)
+        self.assertEqual(rows["A"]["recent_screenshots"], 1)
+        self.assertIsNone(rows["B"]["completion_percent"])
+        self.assertEqual(rows["C"]["gateway_access"], "not_in_inventory")
+        missing = dashboard.project_progress_snapshot(inventory, plans_data, "unavailable")
+        self.assertTrue(all(r["recent_evidence"] is None and r["recent_screenshots"] is None
+                            for r in missing))
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
