@@ -1431,6 +1431,38 @@ class DashboardEvidenceTests(unittest.TestCase):
         embedded=path.read_text().split("<<'PY'\n",1)[1].split("\nPY\n",1)[0]
         compile(embedded,"<macos-regression-report>","exec")
 
+    def test_screenshot_bundle_validates_exact_run_and_rejects_tampering(self):
+        import hashlib,json,struct,zipfile
+        import screenshot_bundle as bundle
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"screenshots.zip"
+            commit="a"*40
+            image=b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"+struct.pack(">II",2,3)
+            identity={"classification":"synthetic_ci_fixture","owner_data":False,
+                      "commit_sha":commit,"workflow_run_id":"123"}
+            entries={name:{"filename":name,"width":2,"height":3,"byte_length":len(image),
+                           "sha256":hashlib.sha256(image).hexdigest()} for name in bundle.IMAGES}
+            def write(*,tamper=False,extra=False):
+                with zipfile.ZipFile(path,"w",compression=zipfile.ZIP_DEFLATED) as z:
+                    for name in entries:
+                        z.writestr(name,image+b"x" if tamper and name=="dashboard-synthetic.png" else image)
+                    z.writestr("manifest.json",json.dumps(dict(identity,**entries["dashboard-synthetic.png"])))
+                    z.writestr("workspace-previews.json",json.dumps(dict(identity,images=[
+                        entry for name,entry in entries.items() if name!="dashboard-synthetic.png"])))
+                    if extra:z.writestr("unexpected.txt","synthetic")
+            write()
+            report=bundle.inspect(path,commit,"123",hashlib.sha256(path.read_bytes()).hexdigest())
+            self.assertEqual(len(report["images"]),4)
+            self.assertTrue(report["expected_archive_digest_matched"])
+            self.assertFalse(report["png_decoding_verified"])
+            self.assertFalse(report["authenticity_independently_verified"])
+            for args in ((commit,"124"),("b"*40,"123"),(commit,"123","0"*64)):
+                with self.assertRaises(ValueError):bundle.inspect(path,*args)
+            write(tamper=True)
+            with self.assertRaises(ValueError):bundle.inspect(path,commit,"123")
+            write(extra=True)
+            with self.assertRaises(ValueError):bundle.inspect(path,commit,"123")
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
