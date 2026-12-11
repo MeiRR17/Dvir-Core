@@ -976,6 +976,13 @@ class DashboardEvidenceTests(unittest.TestCase):
                              {"history-one":"same_digest","history-two":"newly_listed"})
             self.assertFalse(diff["absence_proves_removal"])
             self.assertFalse(diff["delivery_authorized"])
+            current=snapshot()
+            current["delivery_history"]=history.history(root)
+            assessment=history.compare_current(root,current,"Dvir-Core",2)
+            self.assertTrue(assessment["saved_archive_reverified"])
+            self.assertFalse(assessment["current_artifact_bytes_reverified"])
+            self.assertTrue(assessment["cycle_analysis"]["scope_equal"])
+            with self.assertRaises(ValueError):history.compare_current(root,current,"Dvir-Core",1)
             with self.assertRaises(ValueError):history.load(root,"Other",1)
             with self.assertRaises(ValueError):history.compare(root,"Dvir-Core",2,1)
             with mock.patch.object(history,"MAX_RECORDS",2):
@@ -1020,6 +1027,36 @@ class DashboardEvidenceTests(unittest.TestCase):
         self.assertEqual(changed["findings"][0]["state"],"scope_changed")
         new["project"]="Other"
         with self.assertRaises(ValueError):compare_cycles(old,new)
+
+    def test_executive_summary_preserves_project_scope_and_unknowns(self):
+        from executive_summary import executive_summary
+        base={"gateway_access":"not_in_inventory","steps":1,"done":0,"running":0,
+              "failed":0,"completion_percent":0}
+        snapshot={"project_overview":[dict(base,project="A"),dict(base,project="B")],
+                  "quality_gates":{"projects":[{"project":"A","counts":{"blocker":1,"gap":0,"unknown":2}}]},
+                  "project_verification":{"projects":[{"project":"A","required_criteria":2,
+                      "criterion_counts":None,"screenshot_records":None,"artifact_records":None}]},
+                  "continuity":[{"project":"A","state":"ready","plan_id":"p","step_id":"s",
+                                 "ready":1,"running":0,"blocked":0}],
+                  "delivery_history":{"state":"available","records":[
+                      {"project":"A","delivery_id":1,"saved_at_utc":"old","included_files":1,"omitted_artifacts":0,"sha256":"a"*64},
+                      {"project":"B","delivery_id":3,"saved_at_utc":"other","included_files":2,"omitted_artifacts":0,"sha256":"b"*64},
+                      {"project":"A","delivery_id":2,"saved_at_utc":"new","included_files":3,"omitted_artifacts":1,"sha256":"c"*64}]},
+                  "evidence":{"state":"unavailable"}}
+        result=executive_summary(snapshot)
+        a,b=result["projects"]
+        self.assertEqual(a["attention"],"blockers_observed")
+        self.assertEqual(a["last_delivery"]["delivery_id"],2)
+        self.assertEqual(b["last_delivery"]["delivery_id"],3)
+        self.assertIsNone(b["next_action"])
+        self.assertIsNone(a["criterion_counts"])
+        self.assertIsNone(a["screenshot_records"])
+        self.assertEqual(b["attention"],"unknown")
+        self.assertFalse(a["delivery_reverified"])
+        self.assertFalse(result["delivery_ready"])
+        self.assertFalse(result["progress_since_delivery_measured"])
+        snapshot["delivery_history"]["state"]="unavailable"
+        self.assertIsNone(executive_summary(snapshot)["projects"][0]["last_delivery"])
 
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
