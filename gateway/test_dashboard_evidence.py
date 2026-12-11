@@ -809,6 +809,61 @@ class DashboardEvidenceTests(unittest.TestCase):
             self.assertEqual(unknown["evidence_references"],[])
             self.assertFalse(unknown["delivery_authorized"])
 
+    def test_delivery_archive_exports_only_verified_scoped_bytes(self):
+        import hashlib,io,json,zipfile
+        from delivery_archive import build_archive
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            archive=root/"evidence-artifacts"
+            archive.mkdir(mode=0o700)
+            with mock.patch.object(dashboard.r,"ROOT",root):
+                plan=plans.plan_create({"goal":"Synthetic archive","steps":[
+                    {"id":"archive-a","action":"Test","dependencies":[],
+                     "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+                    "fixture-planner","Dvir-Core")
+            store=EvidenceStore(root/"evidence.sqlite")
+            for name,data,actual,project in (
+                    ("good",b"hello",b"hello","Dvir-Core"),
+                    ("tampered",b"abc",b"xyz","Dvir-Core"),
+                    ("foreign",b"private",b"private","Other"),
+                    ("linked",b"hello",None,"Dvir-Core")):
+                target=archive/(name+".txt")
+                if actual is not None:
+                    target.write_bytes(actual)
+                    target.chmod(0o600)
+                else:
+                    target.symlink_to(archive/"good.txt")
+                store.append(dict(run_id="r",evidence_id=name,step_id="archive-a",
+                    observed_at_utc="2026-12-11T00:00:00Z",project=project,plan_id=plan["plan_id"],
+                    source="controller",claim="PRIVATE CLAIM",status="verified",acceptance_criterion="test",
+                    artifact={"path":name+".txt","byte_length":len(data),
+                              "sha256":hashlib.sha256(data).hexdigest(),"media_type":"text/plain"}))
+            ev=dashboard.evidence_snapshot(root/"evidence.sqlite")
+            visible=dashboard.plan_progress_snapshot(root/"plans",ev)
+            overview=dashboard.project_progress_snapshot([],visible,ev["state"])
+            verification=dashboard.project_verification_snapshot(overview,visible,ev)
+            snap={"plans":visible,"project_overview":overview,"project_verification":verification,
+                  "quality_gates":dashboard.quality_gates(verification,visible),"evidence":ev}
+            with zipfile.ZipFile(io.BytesIO(build_archive(root,snap,"Dvir-Core"))) as z:
+                idx=json.loads(z.read("artifact-index.json"))
+                entries={e["evidence_id"]:e for e in idx["entries"]}
+                self.assertEqual(idx["included_files"],1)
+                self.assertEqual(entries["good"]["state"],"bytes_verified")
+                self.assertEqual(z.read(entries["good"]["archive_path"]),b"hello")
+                self.assertTrue(entries["good"]["archive_path"].endswith(".bin"))
+                self.assertEqual(entries["tampered"]["state"],"unavailable_or_unsafe")
+                self.assertEqual(entries["linked"]["state"],"unavailable_or_unsafe")
+                self.assertNotIn("foreign",entries)
+                self.assertFalse(idx["delivery_authorized"])
+                self.assertNotIn("PRIVATE CLAIM",z.read("manifest.json").decode())
+                self.assertIn("index.html",z.namelist())
+                self.assertIsNone(z.testzip())
+            with mock.patch("delivery_archive.MAX_TOTAL",2):
+                with zipfile.ZipFile(io.BytesIO(build_archive(root,snap,"Dvir-Core"))) as z:
+                    idx=json.loads(z.read("artifact-index.json"))
+                    self.assertEqual(idx["included_files"],0)
+                    self.assertTrue(all(e["state"]=="size_limit" for e in idx["entries"]))
+
     def test_corrupt_ledger_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "evidence.sqlite"
