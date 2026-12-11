@@ -299,6 +299,19 @@ def snapshot():
     data["delivery_history"]=delivery_history.history(r.ROOT)
     data["executive_summary"]=executive_summary(data)
     return data
+def menu_summary(data):
+    """Aggregate the same bounded snapshot as the browser; no project names or credentials."""
+    rows=data["project_overview"]
+    quality=data["quality_gates"]["projects"]
+    return {"schema_version":1,"service":"dvir-workflow","projects":len(rows),
+            "running_steps":sum(p["running"] for p in rows),
+            "blocked_plans":sum(p["blocked_plans"] for p in rows),
+            "quality_blockers":sum(p["counts"]["blocker"] for p in quality),
+            "evidence_state":data["evidence"]["state"],
+            "recent_screenshots":sum(p["recent_screenshots"] for p in rows)
+                if data["evidence"]["state"]=="available" else None,
+            "coverage":"bounded_snapshot","execution_authorized":False}
+
 PAGE="""<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dvir Agent Gateway</title>
 <style>body{background:#f5f6f8;color:#172333;font:15px system-ui;margin:0}main{max-width:1100px;margin:auto;padding:28px}h1{margin:0}h2{font-size:19px}small{color:#566579}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.card,section{background:white;border:1px solid #dce1e8;border-radius:12px;padding:16px;margin:12px 0}.value{font-size:28px;font-weight:650}table{border-collapse:collapse;width:100%;text-align:right;font-size:13px}td,th{padding:10px;border-bottom:1px solid #e6e9ef;word-break:break-word}button{border:1px solid #b4c0cf;border-radius:6px;background:white;padding:7px 12px;cursor:pointer}.scroll{overflow:auto}.evidence-controls{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:12px 0}.evidence-controls input[type=search]{padding:8px;border:1px solid #b4c0cf;border-radius:6px;min-width:180px;max-width:100%}.ok{color:#15744c}.warn{color:#a46215}[hidden]{display:none!important}
 main{max-width:1480px;padding:28px clamp(16px,3vw,48px)}
@@ -1099,6 +1112,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self.valid_host():return self.send(403,b"Forbidden","text/plain")
         if self.path=="/":return self.send(200,PAGE.replace("__TOKEN__",TOKEN).encode(),"text/html; charset=utf-8")
         if self.path=="/snapshot":return self.send(200,json.dumps(snapshot()).encode(),"application/json")
+        if self.path=="/menu-summary":
+            try:
+                result=menu_summary(snapshot())
+                return self.send(200,json.dumps(result).encode(),"application/json")
+            except (OSError,ValueError,TypeError,KeyError,sqlite3.Error):
+                return self.send(503,b"Summary unavailable","text/plain")
         if self.path=="/system-diagnostics":
             if not secrets.compare_digest(self.headers.get("X-CSRF",""),TOKEN):return self.send(403,b"Forbidden","text/plain")
             try:
