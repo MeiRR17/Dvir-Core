@@ -212,6 +212,33 @@ class DashboardBrowserTests(unittest.TestCase):
         self.page.evaluate("() => refresh()")
         expect(rows).to_have_count(2)
 
+    def test_next_action_filter_and_plan_approval(self):
+        plan = plans.plan_create({"goal":"Synthetic plan", "steps":[
+            {"id":"step-a", "action":"Test", "dependencies":[],
+             "acceptance_tests":["test"], "expected_files":[], "rollback":"None"},
+            {"id":"step-b", "action":"Follow up", "dependencies":["step-a"],
+             "acceptance_tests":["test"], "expected_files":[], "rollback":"None"}]},
+            "fixture-planner", "Dvir-Core")
+        self.page.reload()
+        rows=self.page.locator("#next-actions tr")
+        expect(rows).to_have_count(3)
+        expect(rows.nth(1)).to_contain_text("נדרשת סקירה")
+        selector=self.page.locator("#action-filter")
+        selector.select_option("ready")
+        expect(rows).to_have_count(1)
+        plans.plan_review(plan["plan_id"], "fixture-reviewer", "accepted", "Synthetic review")
+        plans.plan_approve(plan["plan_id"], plan["plan_hash"], "Synthetic ledger approval")
+        self.page.evaluate("() => refresh()")
+        expect(rows).to_have_count(2)
+        expect(rows.nth(1)).to_contain_text("step-a")
+        selector.select_option("blocked")
+        expect(rows).to_have_count(2)
+        expect(rows.nth(1)).to_contain_text("step-b")
+        expect(rows.nth(1)).to_contain_text("ממתין לתלויות")
+        rows.nth(1).get_by_role("button",name="ראיות לפעולה").click()
+        expect(self.page.locator("#evidence-scope")).to_contain_text("step-b")
+        expect(self.page.locator("#evidence tr")).to_have_count(1)
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
