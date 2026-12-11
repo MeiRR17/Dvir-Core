@@ -457,6 +457,40 @@ class DashboardBrowserTests(unittest.TestCase):
         self.page.locator("#resume-reset").click()
         expect(status).to_have_text("")
 
+    def test_handoff_registry_roundtrip_and_request_guards(self):
+        plan=plans.plan_create({"goal":"Synthetic registry", "steps":[
+            {"id":"registry-a","action":"Test","dependencies":[],
+             "acceptance_tests":["test"],"expected_files":[],"rollback":"None"}]},
+            "fixture-planner","Dvir-Core")
+        self.page.reload()
+        row=self.page.locator("#continuity tr").filter(has_text=plan["plan_id"])
+        row.get_by_role("button",name="חבילת הקשר").click()
+        original=self.page.locator("#resume-json").input_value()
+        self.page.locator("#handoff-generate").click()
+        save=self.page.locator("#handoff-register")
+        expect(save).to_be_enabled()
+        # Override the synthetic browser's GET-only policy for this exact local route.
+        self.page.route(self.url+"/handoff-register",
+                        lambda route: route.continue_() if route.request.method=="POST" else route.abort())
+        denied=self.page.evaluate("async raw => (await fetch('/handoff-register',{method:'POST',headers:{'Content-Type':'application/json'},body:raw})).status",original)
+        self.assertEqual(denied,403)
+        self.assertFalse((self.root/"handoffs.sqlite").exists())
+        save.click()
+        expect(self.page.locator("#registry-rows")).to_contain_text(plan["plan_id"])
+        expect(save).to_be_disabled()
+        self.page.reload()
+        saved=self.page.locator("#registry-rows tr").filter(has_text=plan["plan_id"])
+        expect(saved).to_have_count(1)
+        saved.get_by_role("button",name="טען הקשר מקורי").click()
+        self.assertEqual(json.loads(self.page.locator("#resume-import").input_value()),json.loads(original))
+        plans.plan_review(plan["plan_id"],"fixture-reviewer","accepted","Synthetic review")
+        plans.plan_approve(plan["plan_id"],plan["plan_hash"],"Synthetic approval")
+        rejected=self.page.evaluate("async raw => (await fetch('/handoff-register',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF':token},body:raw})).status",original)
+        self.assertEqual(rejected,400)
+        expect(saved).to_have_count(1)
+        self.page.locator("#track-check").click()
+        expect(self.page.locator("#track-status")).to_contain_text("מצב נוכחי ביומן: pending")
+
     def test_capture_archive_gallery_roundtrip(self):
         # The active synchronous browser owns this thread's event loop.
         # Capture uses its own Playwright instance on a separate thread.
