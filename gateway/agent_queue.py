@@ -14,14 +14,23 @@ def recommend(plans):
                 candidates.append((p,step))
     projected=dict(load)
     rows=[]
+    selected=set()
+    deferred=0
     # Stable ordering; rotate tied agents through the least-loaded choice.
-    for p,s in sorted(candidates,key=lambda x:(x[0]["project"],x[0]["id"],x[1]["id"]))[:100]:
+    for p,s in sorted(candidates,key=lambda x:(x[0]["project"],x[0]["id"],x[1]["id"])):
+        conflicts=(s.get("coordination") or {}).get("conflicts",[])
+        if any(c["status"]=="running" or c["assigned"] or (c["plan_id"],c["step_id"]) in selected for c in conflicts):
+            deferred+=1
+            continue
+        if len(rows)>=100:
+            continue
+        selected.add((p["id"],s["id"]))
         agent=min(AGENTS,key=lambda a:(projected[a],AGENTS.index(a)))
         projected[agent]+=1
         rows.append({"project":p["project"],"plan_id":p["id"],"step_id":s["id"],
                      "agent":agent,"expected_revision":(s.get("assignment") or {}).get("revision"),
                      "expected_plan_hash":p["resume_metadata"]["plan_hash"]})
     return {"assigned_load":load,"projected_load":projected,"recommendations":rows,
-            "ready_unassigned":len(candidates),"truncated":len(candidates)>100,
+            "ready_unassigned":len(candidates),"conflict_deferred":deferred,"truncated":len(candidates)-deferred>100,
             "execution_authorized":False,"automatic_assignment":False,
             "coverage":"visible_plans_only"}

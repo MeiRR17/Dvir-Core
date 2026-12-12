@@ -27,6 +27,7 @@ import delivery_history
 from executive_summary import executive_summary
 from project_briefs import briefs
 from agent_queue import recommend
+from coordination import annotate
 from system_diagnostics import diagnostics
 
 def evidence_snapshot(database):
@@ -98,6 +99,7 @@ def plan_progress_snapshot(directory, evidence):
         entry["records"]+=1
         entry["screenshots"]+=int(row["screenshot_registered"])
     result=[]
+    scopes={}
     for f in sorted(pathlib.Path(directory).glob("*.json"),key=lambda x:x.name)[:30]:
         try:
             d=plan_records.read(f)
@@ -105,6 +107,7 @@ def plan_progress_snapshot(directory, evidence):
             verification=[]
             for s in d["plan"]["steps"]:
                 sid=s["id"]
+                scopes[(d["plan_id"],sid)]=s["expected_files"]
                 tally=counts.get((d["project"],d["plan_id"],sid),{"records":0,"screenshots":0})
                 steps.append({"id":sid,"status":d["steps"][sid]["status"],"assignment":d["steps"][sid].get("assignment"),
                               "recent_evidence":tally["records"] if evidence["state"]=="available" else None,
@@ -123,7 +126,7 @@ def plan_progress_snapshot(directory, evidence):
                            "step_details":steps,"verification":verification,"remediation_origin":d.get("remediation_origin")})
         except (OSError,ValueError,KeyError,TypeError,AttributeError):
             continue
-    return result
+    return annotate(result,scopes)
 def project_verification_snapshot(overview, plans, evidence):
     """Aggregate bounded plan/criterion observations; never certify a project."""
     available=evidence["state"]=="available"
@@ -1047,7 +1050,7 @@ for(const key of boardDrafts.keys())if(!keys.has(key))boardDrafts.delete(key);
 const readiness=({p,s})=>p.next_actions.find(a=>a.step_id===s.id)?.reason??"unknown";
 const labels={ready:"מוכן לפי היומן",waiting_dependencies:"ממתין לתלויות",dependency_failed:"תלות נכשלה",running:"פעיל",review_required:"נדרשת ביקורת",approval_required:"נדרש אישור"};
 document.getElementById("agent-board-count").textContent=scoped.length+" שלבים ממתינים • "+scoped.filter(x=>readiness(x)==="ready").length+" מוכנים לפי היומן • "+Object.entries(agentNames).map(([key,name])=>name+": "+scoped.filter(({s})=>(s.assignment?.agent??"none")===key).length).join(" | ");
-table("agent-board",["פרויקט","תוכנית","שלב","מוכנות","סוכן מיועד","פעולה"],rows.map(({p,s})=>[p.project,p.id,s.id,labels[readiness({p,s})]??readiness({p,s}),agentNames[s.assignment?.agent??"none"],""]));
+table("agent-board",["פרויקט","תוכנית","שלב","מוכנות","סוכן מיועד","פעולה","חפיפת עבודה"],rows.map(({p,s})=>[p.project,p.id,s.id,labels[readiness({p,s})]??readiness({p,s}),agentNames[s.assignment?.agent??"none"],"",s.coordination?.conflicts.length? s.coordination.conflicts.length+" שלבים חופפים":s.coordination?.declared_paths?"לא זוהתה חפיפה":"אין נתיבים מוצהרים"]));
 rows.forEach(({p,s},i)=>{const cell=document.getElementById("agent-board").rows[i+1].cells[5];const select=document.createElement("select");select.setAttribute("aria-label","סוכן לשלב "+s.id);
 const key=p.id+"/"+s.id+"/"+(s.assignment?.revision??"");
 Object.entries(agentNames).forEach(([value,name])=>select.add(new Option(name,value)));
@@ -1061,7 +1064,7 @@ cell.append(select," ",button," ",context);});
 boardFilter.onchange=renderAgentBoard;
 boardProject.onchange=renderAgentBoard;
 function renderAgentQueue(q){
-document.getElementById("agent-queue-state").textContent=q?q.ready_unassigned+" שלבים מוכנים ללא שיוך • "+Object.entries(q.assigned_load).map(([a,n])=>agentNames[a]+": "+n+" → "+q.projected_load[a]).join(" | "):"תמונת מצב אינה זמינה";
+document.getElementById("agent-queue-state").textContent=q?q.ready_unassigned+" שלבים מוכנים ללא שיוך • "+q.conflict_deferred+" נדחו עקב חפיפה • "+Object.entries(q.assigned_load).map(([a,n])=>agentNames[a]+": "+n+" → "+q.projected_load[a]).join(" | "):"תמונת מצב אינה זמינה";
 const rows=q?.recommendations??[];
 table("agent-queue",["פרויקט","שלב","הצעת סוכן","פעולה"],rows.map(e=>[e.project,e.step_id,agentNames[e.agent],""]));
 rows.forEach((e,i)=>{const b=document.createElement("button");b.textContent="אשר שיוך";b.onclick=async()=>{if(boardBusy)return;boardBusy=true;b.disabled=true;try{const res=await fetch("/step-assignment",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF":token},body:JSON.stringify({plan_id:e.plan_id,step_id:e.step_id,agent:e.agent,expected_revision:e.expected_revision,expected_plan_hash:e.expected_plan_hash})});if(!res.ok)throw Error("rejected");document.getElementById("agent-board-state").textContent="שיוך נשמר • ללא הפעלת סוכן";}catch(err){document.getElementById("agent-board-state").textContent="השיוך נדחה • רענן את התור";}finally{boardBusy=false;await refresh();}};document.getElementById("agent-queue").rows[i+1].cells[3].append(b);});
