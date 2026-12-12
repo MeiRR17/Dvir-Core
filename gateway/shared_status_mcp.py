@@ -2,12 +2,18 @@
 import json, sys, urllib.request
 from project_briefs import briefs
 import plans as plan_records
+import delegated_work as dw
 import re
 MAX=8*1024*1024
 TOOLS=[{"name":"project_status","description":"Read the same bounded local project briefs as Dvir Workflow. Optional exact project name. No authorization to execute.","inputSchema":{"type":"object","properties":{"project":{"type":"string"}},"additionalProperties":False}}]
 TOOLS.extend([
     {"name":"shared_steps","description":"Read bounded pending/running/finished step metadata from the same local dashboard. No plan prose or execution grant.","inputSchema":{"type":"object","properties":{"project":{"type":"string"},"agent":{"type":"string","enum":["chatgpt","codex","claude"]}},"additionalProperties":False}},
     {"name":"assign_shared_step","description":"Update scheduling assignment only, using exact project, plan hash and last seen assignment revision. Does not claim, approve, execute, or authenticate an agent.","inputSchema":{"type":"object","properties":{"project":{"type":"string"},"plan_id":{"type":"string"},"step_id":{"type":"string"},"agent":{"type":["string","null"],"enum":["chatgpt","codex","claude",None]},"expected_revision":{"type":["string","null"]},"expected_plan_hash":{"type":"string"}},"required":["project","plan_id","step_id","agent","expected_revision","expected_plan_hash"],"additionalProperties":False}}
+])
+TOOLS.extend([
+ {"name":"delegated_inbox","description":"List local delegated task metadata; filter by assigned agent.","inputSchema":{"type":"object","properties":{"agent":{"type":"string","enum":["chatgpt","claude","codex"]}},"additionalProperties":False}},
+ {"name":"delegated_task","description":"Retrieve explicitly selected task, project root and roadmap paths. Respect native trust, scope and billing policy; not an execution grant.","inputSchema":{"type":"object","properties":{"task_id":{"type":"string"}},"required":["task_id"],"additionalProperties":False}},
+ {"name":"delegated_report","description":"Report task receipt, result or blocker using current revision; claims are not verified execution.","inputSchema":{"type":"object","properties":{"task_id":{"type":"string"},"expected_revision":{"type":"string"},"state":{"type":"string","enum":["received","reported","blocked"]},"report":{"type":"string"}},"required":["task_id","expected_revision","state"],"additionalProperties":False}}
 ])
 def read_snapshot():
     opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -56,12 +62,12 @@ def respond(req):
     if rid is None:return None
     try:
         method=req.get("method")
-        if method=="initialize":data={"protocolVersion":req.get("params",{}).get("protocolVersion","2025-03-26"),"capabilities":{"tools":{"listChanged":False}},"serverInfo":{"name":"Dvir Workflow shared status","version":"0.2.0"}}
+        if method=="initialize":data={"protocolVersion":req.get("params",{}).get("protocolVersion","2025-03-26"),"capabilities":{"tools":{"listChanged":False}},"serverInfo":{"name":"Dvir Workflow shared status","version":"0.3.0"}}
         elif method=="ping":data={}
         elif method=="tools/list":data={"tools":TOOLS}
         elif method=="tools/call":
             params=req.get("params",{})
-            handler={"project_status":get_status,"shared_steps":shared_steps,"assign_shared_step":assign_shared_step}.get(params.get("name"))
+            handler={"project_status":get_status,"shared_steps":shared_steps,"assign_shared_step":assign_shared_step,"delegated_inbox":lambda a:dw.inbox(**a),"delegated_task":lambda a:dw.task(**a),"delegated_report":lambda a:dw.transition(**a)}.get(params.get("name"))
             if handler is None:raise ValueError("unknown tool")
             status=handler(params.get("arguments",{}))
             data={"content":[{"type":"text","text":json.dumps(status,ensure_ascii=False)}],"structuredContent":status,"isError":False}

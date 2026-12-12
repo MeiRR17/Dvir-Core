@@ -24,7 +24,7 @@ class BriefsTests(unittest.TestCase):
         self.assertEqual((row["plan_id"],row["step_id"],row["quality_blockers"]),("p","s",1))
     def test_coordination_catalog(self):
         result=m.respond({"id":1,"method":"tools/list"})["result"]
-        self.assertEqual([t["name"] for t in result["tools"]],["project_status","shared_steps","assign_shared_step"])
+        self.assertEqual([t["name"] for t in result["tools"]],["project_status","shared_steps","assign_shared_step","delegated_inbox","delegated_task","delegated_report"])
         self.assertIn("error",m.respond({"id":2,"method":"tools/call","params":{"name":"execute"}}))
     def test_shared_assignment_revisions_and_scope(self):
         spec={"goal":"synthetic shared task","steps":[{"id":"step","action":"fixture","dependencies":[],"acceptance_tests":["test"],"expected_files":[],"rollback":"none"}]}
