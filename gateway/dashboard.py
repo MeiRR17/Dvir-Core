@@ -28,6 +28,7 @@ from executive_summary import executive_summary
 from project_briefs import briefs
 from agent_queue import recommend
 from coordination import annotate
+from step_workspace import observation as workspace_observation
 from system_diagnostics import diagnostics
 
 def evidence_snapshot(database):
@@ -109,7 +110,7 @@ def plan_progress_snapshot(directory, evidence):
                 sid=s["id"]
                 scopes[(d["plan_id"],sid)]=s["expected_files"]
                 tally=counts.get((d["project"],d["plan_id"],sid),{"records":0,"screenshots":0})
-                steps.append({"id":sid,"status":d["steps"][sid]["status"],"assignment":d["steps"][sid].get("assignment"),
+                steps.append({"id":sid,"status":d["steps"][sid]["status"],"assignment":d["steps"][sid].get("assignment"),"workspace":workspace_observation(pathlib.Path(directory).parent,d,sid),
                               "recent_evidence":tally["records"] if evidence["state"]=="available" else None,
                               "recent_screenshots":tally["screenshots"] if evidence["state"]=="available" else None})
                 rows=linked.get((d["project"],d["plan_id"],sid),[])
@@ -1050,7 +1051,7 @@ for(const key of boardDrafts.keys())if(!keys.has(key))boardDrafts.delete(key);
 const readiness=({p,s})=>p.next_actions.find(a=>a.step_id===s.id)?.reason??"unknown";
 const labels={ready:"מוכן לפי היומן",waiting_dependencies:"ממתין לתלויות",dependency_failed:"תלות נכשלה",running:"פעיל",review_required:"נדרשת ביקורת",approval_required:"נדרש אישור"};
 document.getElementById("agent-board-count").textContent=scoped.length+" שלבים ממתינים • "+scoped.filter(x=>readiness(x)==="ready").length+" מוכנים לפי היומן • "+Object.entries(agentNames).map(([key,name])=>name+": "+scoped.filter(({s})=>(s.assignment?.agent??"none")===key).length).join(" | ");
-table("agent-board",["פרויקט","תוכנית","שלב","מוכנות","סוכן מיועד","פעולה","חפיפת עבודה"],rows.map(({p,s})=>[p.project,p.id,s.id,labels[readiness({p,s})]??readiness({p,s}),agentNames[s.assignment?.agent??"none"],"",s.coordination?.conflicts.length? s.coordination.conflicts.length+" שלבים חופפים":s.coordination?.declared_paths?"לא זוהתה חפיפה":"אין נתיבים מוצהרים"]));
+table("agent-board",["פרויקט","תוכנית","שלב","מוכנות","סוכן מיועד","פעולה","חפיפת עבודה","סביבת Git"],rows.map(({p,s})=>[p.project,p.id,s.id,labels[readiness({p,s})]??readiness({p,s}),agentNames[s.assignment?.agent??"none"],"",s.coordination?.conflicts.length? s.coordination.conflicts.length+" שלבים חופפים":s.coordination?.declared_paths?"לא זוהתה חפיפה":"אין נתיבים מוצהרים",s.workspace?.state==="prepared"?"בסיס "+s.workspace.base_sha.slice(0,8):s.workspace?.state==="assignment_changed"?"השיוך השתנה":s.workspace?.state==="unavailable"?"לא זמין":"טרם הוכנה"]));
 rows.forEach(({p,s},i)=>{const cell=document.getElementById("agent-board").rows[i+1].cells[5];const select=document.createElement("select");select.setAttribute("aria-label","סוכן לשלב "+s.id);
 const key=p.id+"/"+s.id+"/"+(s.assignment?.revision??"");
 Object.entries(agentNames).forEach(([value,name])=>select.add(new Option(name,value)));
