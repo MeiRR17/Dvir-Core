@@ -20,3 +20,10 @@ Owner requirements: implement and verify on the Mac first; GitHub records tested
 ## Latest verified local cycle
 
 Base source 2ea025b7d6efbdc2ed57eac774753da5f8167702. 84 regression tests run, 1 skipped, 0 failures after fixing the unsafe-directory test fixture's dependence on umask. Ten isolated commissioning smoke checks passed. Native candidate built, ad-hoc signature verified, installed and gateway health confirmed. Live brief count 34: 32 no_visible_plan, 2 revision_required. These are local ledger observations, not project completion statistics. Codex and Claude MCP registration succeeded; native Claude connection and provider calls not verified. Claude billing attestation false at check, so no inference was launched. Actual Mac screen capture permission not granted at preceding check.
+
+## Collaboration cycle 2026-12-13
+
+- Shared MCP v0.2 exposes project_status, shared_steps and assign_shared_step against the same local ledger as the native dashboard. Assignment is revision-checked scheduling metadata only; it is not an execution grant or agent authentication.
+- Five focused tests passed, including synthetic Codex → Claude → ChatGPT assignment transfer, stale revision rejection, project mismatch rejection and preservation of draft/pending state. Regression: 86 run, 1 skipped, zero failures; ten smoke checks passed.
+- Built, installed and restarted the native candidate and managed launchd gateway. Verified live MCP catalog, 35 project records, 30 visible steps and updated dashboard HTML. No model inference or actual three-model collaboration verified. Both billing attestations currently false; Claude CLI reports folder not trusted. Do not bypass those gates or infer model identity from assignment labels.
+- Next: actual client handshake/trust and subscription admission, bounded joint execution and verified handoffs; roadmap discovery/import; model summaries with approved context.
