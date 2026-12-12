@@ -79,7 +79,7 @@ class DashboardEvidenceTests(unittest.TestCase):
             self.assertEqual(len(progress), 1)
             self.assertEqual(progress[0]["done"], 0)
             self.assertEqual(progress[0]["step_details"], [
-                {"id":"step-a","status":"pending","assignment":None,"recent_evidence":1,"recent_screenshots":0}])
+                {"id":"step-a","status":"pending","assignment":None,"recent_evidence":1,"recent_screenshots":0,"workspace":{"state":"not_prepared"},"coordination":{"declared_paths":0,"conflicts":[]}}])
             self.assertNotIn("Synthetic plan", str(progress))
             unavailable = dashboard.plan_progress_snapshot(
                 root/"plans", {"state":"unavailable","records":[]})
