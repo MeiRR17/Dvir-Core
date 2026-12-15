@@ -1,0 +1,97 @@
+name: A5 CYCLE-002 exact integration qualification
+on:
+  pull_request:
+    branches: [integration/cycle-001-candidate]
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: dashboard
+            paths: dashboard:shared
+          - group: gateway
+            paths: gateway:shared
+          - group: workspaces
+            paths: workspaces:maintenance:maintenance/workspaces-planning:shared
+          - group: workflows
+            paths: .
+          - group: integrations/mcp
+            paths: integrations/mcp:shared:.
+          - group: planning
+            paths: planning
+          - group: integrations/services
+            paths: integrations/services
+          - group: integrations/portfolio
+            paths: integrations/portfolio:.
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 'e9a35dcac650e945e7e45072269c867bd7808bb3'
+          persist-credentials: false
+      - name: Verify exact source and run isolated Python tests
+        env:
+          GROUP: ${{ matrix.group }}
+          PYTHONPATH: ${{ matrix.paths }}
+        run: |
+          test "$(git rev-parse HEAD)" = 'e9a35dcac650e945e7e45072269c867bd7808bb3'
+          python3 --version
+          python3 -m unittest discover -s "$GROUP" -p 'test_*.py' -v
+      - name: Budget policy fixture
+        if: ${{ always() && matrix.group == 'gateway' }}
+        run: python3 gateway/budget_policy.py -v
+      - name: Roadmap validation
+        if: ${{ always() && matrix.group == 'planning' }}
+        run: python3 planning/validate.py
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: harness
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 'e9a35dcac650e945e7e45072269c867bd7808bb3'
+          path: source
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: source/dashboard-refine/package-lock.json
+      - name: Build exact integration
+        working-directory: source/dashboard-refine
+        run: |
+          test "$(git rev-parse HEAD)" = 'e9a35dcac650e945e7e45072269c867bd7808bb3'
+          /usr/bin/time -p npm ci --ignore-scripts --no-audit --no-fund
+          /usr/bin/time -p npm run build
+      - name: Release, SQLite and static PWA qualification
+        run: python3 harness/planning/a5_cycle002_qualification.py source "$RUNNER_TEMP/a5-c002"
+      - name: Install pinned browser test dependencies
+        working-directory: source/integrations/mcp
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Mobile browser fixture (no backend or public endpoint)
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory "$RUNNER_TEMP/a5-c002/preview" > "$RUNNER_TEMP/a5-http.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:4173/refine/manifest.webmanifest >/dev/null; then break; fi
+            sleep 1
+          done
+          A1_PREVIEW=http://127.0.0.1:4173/refine/ A1_SCREENSHOTS="$RUNNER_TEMP/a5-c002/screenshots" node source/dashboard-refine/tests/a1-mobile.cjs
+      - name: Save synthetic evidence and UI-only preview bundle
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: a5-c002-fixture
+          path: ${{ runner.temp }}/a5-c002
+          retention-days: 7
+          if-no-files-found: warn
