@@ -12,14 +12,14 @@ import time
 import uuid
 from .contract import canonical, digest, validate
 from .ledger import Ledger, event, RUN_ID, TOKEN
-from .library import fixture
+from .library import qualified_fixture, fixture_goal_allowed
 
 # Exit statuses are internal to this trusted worker, never parsed from agent text.
 BLOCKED, TRANSIENT, FAILED = 69, 75, 1
 
 def compile_dag(definition, root, run, token, python=None):
     order = validate(definition)
-    if digest(definition) != digest(fixture()):
+    if not qualified_fixture(definition):
         raise PermissionError("no qualified action mapping for template")
     if not RUN_ID.fullmatch(run) or not TOKEN.fullmatch(token):
         raise ValueError("invalid engine identity")
@@ -77,7 +77,7 @@ def execute_step(ledger, run, token, id):
         if r is None or r["token"] != token or r["state"] != "running" or time.time() >= r["deadline"]:
             return BLOCKED
         d = json.loads(r["definition"])
-        if digest(d) != r["definition_digest"] or digest(d) != digest(fixture()):
+        if digest(d) != r["definition_digest"] or not fixture_goal_allowed(d, r["goal"]):
             return BLOCKED
         spec = next((n for n in d["nodes"] if n["id"]==id),None)
         if spec is None:
@@ -104,9 +104,17 @@ def execute_step(ledger, run, token, id):
         goal = r["goal"]
     # Pure bounded action only. The DB commit below is the only side effect.
     try:
-        output = fixture_action(spec["action"],goal,inputs,attempt)
+        if spec["action"] == "research.synthetic@1":
+            # Registered synthetic-only action, no arbitrary command/path/input.
+            # Import lazily so the existing P01 fixture has no research dependency.
+            from integrations.research.workflow_action import execute
+            output = execute(run_id=run, node_id=id, attempt=attempt,
+                             definition_digest=digest(d),
+                             timeout=min(spec["timeout_s"]-5, r["deadline"]-time.time()-5))
+        else:
+            output = fixture_action(spec["action"],goal,inputs,attempt)
         state = "succeeded" if output is not None else ("retry_pending" if attempt<spec["max_attempts"] else "failed")
-    except (ValueError,PermissionError,KeyError,TypeError):
+    except (ValueError,PermissionError,KeyError,TypeError,OSError,RuntimeError,subprocess.SubprocessError,ImportError):
         output, state = None,"failed"
     with ledger.tx() as db:
         current = db.execute("SELECT token,state,deadline FROM runs WHERE id=?",(run,)).fetchone()
@@ -164,7 +172,7 @@ class Dispatcher:
                     return None
                 run=r["id"]
                 definition=json.loads(r["definition"])
-                if digest(definition)!=r["definition_digest"] or digest(definition)!=digest(fixture()):
+                if digest(definition)!=r["definition_digest"] or not fixture_goal_allowed(definition, r["goal"]):
                     db.execute("UPDATE runs SET state='failed',reason='definition not qualified' WHERE id=?",(run,))
                     event(db,run,"failed",{"reason":"definition not qualified"})
                     return run

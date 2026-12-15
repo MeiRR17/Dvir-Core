@@ -3,11 +3,13 @@ on:
   pull_request:
     paths:
       - 'integrations/research/**'
+      - 'workflows/**'
       - '.github/workflows/a7-research-fixture.yml'
   push:
-    branches: ['workstream/dvir-core-a7']
+    branches: ['workstream/dvir-core-a7', 'workstream/dvir-core-a7-cycle-002']
     paths:
       - 'integrations/research/**'
+      - 'workflows/**'
       - '.github/workflows/a7-research-fixture.yml'
 permissions:
   contents: read
@@ -19,10 +21,11 @@ jobs:
       run:
         working-directory: integrations/research
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.11'
       - name: Isolated dependencies
@@ -36,13 +39,32 @@ jobs:
       - name: Execute fixed Snakemake DAG
         run: |
           source .venv/bin/activate
-          snakemake --cores 1 --nolock --rerun-incomplete
+          snakemake --cores 1 --rerun-incomplete
           cat qualification/reproducibility.json
           cat qualification/first/report.md
-      - uses: actions/upload-artifact@v4
+      - name: Qualify pinned Dagu binary
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/a7-dagu"
+          curl --fail --location --retry 3 https://github.com/dagucloud/dagu/releases/download/v2.27.0/dagu_2.27.0_linux_amd64.tar.gz -o "$RUNNER_TEMP/a7-dagu.tar.gz"
+          echo "a9045768c9777d0b938585696e0491bc0ce46fbeb0419989b34fde63a0cc6f85  $RUNNER_TEMP/a7-dagu.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/a7-dagu.tar.gz" -C "$RUNNER_TEMP/a7-dagu"
+          test -x "$RUNNER_TEMP/a7-dagu/dagu"
+          "$RUNNER_TEMP/a7-dagu/dagu" version
+      - name: Shared workflow engine integration and regression
+        working-directory: .
+        run: |
+          set -euo pipefail
+          export DVIR_TEST_DAGU="$RUNNER_TEMP/a7-dagu/dagu"
+          export DVIR_RESEARCH_RECEIPT="$RUNNER_TEMP/research-workflow-receipt.json"
+          source integrations/research/.venv/bin/activate
+          python -m unittest -v integrations.research.test_workflow_integration
+          python -m unittest -v workflows.test_workflows
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: synthetic-research-evidence
           path: |
             integrations/research/qualification/
             integrations/research/environment-freeze.txt
+            ${{ runner.temp }}/research-workflow-receipt.json
           if-no-files-found: error

@@ -5,7 +5,7 @@ Do not turn caller-supplied principal/project IDs into authentication.
 Production dispatch remains denied until A2/A4/A6/A9 admission is integrated.
 """
 from .contract import digest, exact
-from .library import fixture,library
+from .library import registered_fixture,library
 from .graph import graph
 
 class WorkflowAPI:
@@ -23,7 +23,7 @@ class WorkflowAPI:
 
     def graph(self,principal,project,workflow_id):
         self._check(principal,project,"graph",workflow_id)
-        d=fixture() if workflow_id=="P01-fixture" else library().get(workflow_id)
+        d=registered_fixture(workflow_id) or library().get(workflow_id)
         if d is None:
             raise ValueError("unknown workflow")
         return graph(d)
@@ -32,8 +32,8 @@ class WorkflowAPI:
         exact(request,("workflow_id","definition_digest","idempotency_key","inputs"))
         self._check(principal,project,"submit",request["workflow_id"])
         exact(request["inputs"],("goal",))
-        d=fixture()
-        if request["workflow_id"]!=d["id"] or request["definition_digest"]!=digest(d):
+        d=registered_fixture(request["workflow_id"])
+        if d is None or request["definition_digest"]!=digest(d):
             raise PermissionError("provider and resource admission not qualified")
         return {"run_id":self.ledger.submit(principal,project,request["idempotency_key"],request["inputs"]["goal"],d)}
 

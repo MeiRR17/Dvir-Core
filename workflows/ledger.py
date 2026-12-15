@@ -8,7 +8,7 @@ import sqlite3
 import time
 import uuid
 from .contract import canonical, digest, validate
-from .library import fixture
+from .library import qualified_fixture, fixture_goal_allowed
 
 TERMINAL = {"succeeded", "failed", "canceled"}
 RUN_ID = re.compile(r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\Z")
@@ -86,7 +86,7 @@ class Ledger:
     def submit(self, principal, project, key, goal, definition):
         validate(definition)
         # C001 fixture allowlist, not production auth; caller-supplied IDs are not authentication.
-        if principal != "fixture-owner" or project != "fixture" or digest(definition) != digest(fixture()):
+        if principal != "fixture-owner" or project != "fixture" or not fixture_goal_allowed(definition, goal):
             raise PermissionError("unqualified scope or workflow")
         if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", key):
             raise ValueError("invalid request key")
@@ -164,7 +164,7 @@ class Ledger:
                 event(db,run,"outcome_unknown",{"previous":row["state"]})
             exhausted = db.execute("SELECT id,attempts FROM nodes WHERE run_id=? AND state='outcome_unknown'",(run,)).fetchall()
             definition = json.loads(db.execute("SELECT definition FROM runs WHERE id=?",(run,)).fetchone()[0])
-            qualified = digest(definition) == digest(fixture())
+            qualified = qualified_fixture(definition)
             limits = {n["id"]:n["max_attempts"] for n in definition["nodes"]}
             if not qualified:
                 continue
