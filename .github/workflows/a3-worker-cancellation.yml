@@ -1,0 +1,28 @@
+name: A3 Worker cancellation qualification
+on:
+  push:
+    branches: [workstream/dvir-core-a3-cycle-002]
+  pull_request:
+    branches: [integration/cycle-001-candidate]
+    paths:
+      - 'workspaces/worker_adapter.py'
+      - 'workspaces/test_worker_adapter.py'
+      - '.github/workflows/a3-worker-cancellation.yml'
+permissions:
+  contents: read
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Worker cancellation and permission regressions
+        env:
+          PYTHONPATH: workspaces
+        run: python3 -m unittest discover -s workspaces -p 'test_worker_adapter.py' -v
+      - name: Existing Workspaces regression fixtures
+        env:
+          PYTHONPATH: workspaces:maintenance:maintenance/workspaces-planning
+        run: python3 -m unittest discover -s workspaces -p 'test_*.py' -v
