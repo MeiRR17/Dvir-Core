@@ -251,7 +251,12 @@ def run(input_root, out):
 
 def verify(out):
     m=load(out/"manifest.json")
-    if set(m["artifacts"])!=OUTPUTS or {p.name for p in out.iterdir()}!=OUTPUTS|{"manifest.json"}:
+    actual = {p.name for p in out.iterdir()}
+    # Snakemake directory outputs carry an engine-owned timestamp marker.
+    marker = out / ".snakemake_timestamp"
+    if marker.exists() and marker.is_file() and not marker.is_symlink() and marker.stat().st_size == 0:
+        actual.discard(marker.name)
+    if set(m["artifacts"])!=OUTPUTS or actual!=OUTPUTS|{"manifest.json"}:
         raise ValueError("Missing or unexpected artifacts")
     for n,h in m["artifacts"].items():
         if digest(read_bytes(out/n))!=h:
