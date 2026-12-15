@@ -35,4 +35,22 @@ assert.equal(writes,0);assert.deepEqual(errors,[]);
 const manifest=await page.request.get(new URL('manifest.webmanifest',url).href);assert.equal(manifest.status(),200);assert.equal((await manifest.json()).start_url,'/refine/#/command/home');
 assert.deepEqual(await page.evaluate(async()=>await caches.keys()),[]);
 console.log('PASS synthetic lifecycle, reload, download, isolation, blocked live submit, manifest and empty CacheStorage');
+const worker=await page.evaluate(()=>Promise.race([navigator.serviceWorker.ready.then(r=>Boolean(r.active)),new Promise(resolve=>setTimeout(()=>resolve(false),5000))]));
+assert.equal(worker,true);console.log('PASS active network-only service worker');
+const updateContext=await browser.newContext({serviceWorkers:'block'});const updatePage=await updateContext.newPage();let version='1111111111111111';
+await updateContext.route('**/api/**',r=>r.fulfill({status:503,contentType:'application/json',body:'{}'}));
+await updateContext.route('**/refine/version.json',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({version})}));
+await updatePage.goto(url+'#/command/home');await updatePage.getByText('Build 1111111111111111',{exact:true}).waitFor();
+version='2222222222222222';await updatePage.evaluate(()=>window.dispatchEvent(new Event('focus')));
+await updatePage.getByText('גרסה חדשה זמינה',{exact:false}).waitFor();await updatePage.getByRole('button',{name:'טען גרסה'}).click();
+await updatePage.getByText('Build 2222222222222222',{exact:true}).waitFor();await updateContext.close();console.log('PASS version change and reload (intercepted version fixture)');
+if(process.env.A1_LIVE_STATUS){
+ const response=await fetch(process.env.A1_LIVE_STATUS,{cache:'no-store'});assert.equal(response.status,200);const snapshot=await response.json();assert.equal(snapshot.schema_version,'1.0');
+ const live=await browser.newContext({serviceWorkers:'block'});const p=await live.newPage();let calls=0;
+ await live.route('**/api/status',r=>{calls++;assert.equal(r.request().method(),'GET');return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(snapshot)})});
+ await p.goto(url+'#/command/home');await p.getByText('תצפית API מקומי',{exact:false}).waitFor();assert.ok(calls>0);
+ if(snapshot.projects?.available)assert.equal(await p.locator('.dc-metric strong').first().innerText(),String(snapshot.projects.projects.length));
+ await p.getByRole('link',{name:'משימה חדשה'}).click();assert.equal(await p.getByRole('button',{name:'הגש משימה (חסום)'}).isDisabled(),true);
+ await live.close();console.log('PASS observed local v1.0 snapshot projected through isolated browser; no private screenshot or API write');
+}
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});

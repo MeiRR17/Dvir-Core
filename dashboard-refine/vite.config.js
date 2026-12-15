@@ -1,6 +1,7 @@
 import {defineConfig} from 'vite';
 import {deflateSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 function icon(n){
  const u32=x=>{const b=Buffer.alloc(4);b.writeUInt32BE(x>>>0);return b};
  const crc=b=>{let c=0xffffffff;for(const x of b){c^=x;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0)}return (c^0xffffffff)>>>0};
@@ -9,7 +10,7 @@ function icon(n){
  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',Buffer.concat([u32(n),u32(n),Buffer.from([8,2,0,0,0])])),chunk('IDAT',deflateSync(rows)),chunk('IEND',Buffer.alloc(0))]);
 }
 export default defineConfig({base:'/refine/',server:{proxy:{'/api':{target:'http://127.0.0.1:8766',changeOrigin:false}}},build:{sourcemap:false},plugins:[{name:'dvir-pwa-release',generateBundle(_,bundle){
- const hash=createHash('sha256');for(const key of Object.keys(bundle).sort()){const entry=bundle[key];hash.update(key);hash.update(entry.type==='chunk'?entry.code:entry.source)}
+ const hash=createHash('sha256');for(const name of ['manifest.webmanifest','sw.js','icon.svg']){hash.update(name);hash.update(readFileSync(new URL('./public/'+name,import.meta.url)))}for(const key of Object.keys(bundle).sort()){const entry=bundle[key];hash.update(key);hash.update(entry.type==='chunk'?entry.code:entry.source)}
  for(const n of [192,512])this.emitFile({type:'asset',fileName:'icon-'+n+'.png',source:icon(n)});
  this.emitFile({type:'asset',fileName:'version.json',source:JSON.stringify({version:hash.digest('hex').slice(0,16)})});
 }}]});
