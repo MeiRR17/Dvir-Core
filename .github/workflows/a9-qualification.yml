@@ -1,0 +1,26 @@
+name: A9 isolated qualification
+on:
+  push:
+    branches: [workstream/dvir-core-a9-cycle-001]
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Independent A9 policy and broker fixtures
+        env:
+          PYTHONPATH: workspaces:maintenance/workspaces-planning
+        run: python3 -m unittest discover -s workspaces -p 'test_qualification_policy.py' -v
+      - name: Existing Workspaces regression fixtures
+        env:
+          PYTHONPATH: workspaces:maintenance/workspaces-planning
+        run: python3 -m unittest discover -s workspaces -p 'test_*.py' -v
+      - name: Fixed release rollback fixtures
+        run: python3 -m unittest discover -s planning -p 'test_release.py' -v
+      - name: Existing budget policy fixtures
+        run: python3 gateway/budget_policy.py -v
