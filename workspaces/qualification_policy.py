@@ -49,6 +49,7 @@ class Envelope:
     max_parallel: int
     data_class: str
     active: bool = True
+    allowed_external_actions: tuple = ()
 
 @dataclass(frozen=True)
 class Observation:
@@ -148,7 +149,17 @@ def decision(envelope, principal, scope, args, obs, *, now, protected_branches):
     if obs.quota_state != "not_required":
         return "QUOTA_OR_PROVIDER_UNQUALIFIED"
     if (envelope.data_class not in ("public", "synthetic", "internal") or
-        obs.data_class != envelope.data_class or obs.external_transfer is not False):
+        obs.data_class != envelope.data_class):
+        return "DATA_TRANSFER_DENIED"
+    # A Git push is necessarily an external effect. This slice qualifies
+    # only public-source pushes with an explicit owner envelope allowance;
+    # private-target egress requires a commissioned destination adapter.
+    if scope.action == "github.commit_push":
+        if (obs.external_transfer is not True or envelope.data_class != "public" or
+            not isinstance(envelope.allowed_external_actions, tuple) or
+            scope.action not in envelope.allowed_external_actions):
+            return "DATA_TRANSFER_DENIED"
+    elif obs.external_transfer is not False:
         return "DATA_TRANSFER_DENIED"
     try:
         pins = dict(envelope.tools)

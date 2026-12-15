@@ -69,7 +69,24 @@ class QualificationTests(unittest.TestCase):
             self.deny("ARGUMENTS_DENIED",scope=s,args=args,obs=replace(self.o,tool_digest="b"*64))
         args={"expected_base":"a"*40,"desired_sha":"b"*40,"force":True}
         s=replace(self.scope,action="github.commit_push",args_digest=broker.arguments_digest(args))
-        self.deny("ARGUMENTS_DENIED",scope=s,args=args,obs=replace(self.o,tool_digest="c"*64))
+        public=replace(self.e,data_class="public",allowed_external_actions=("github.commit_push",))
+        self.deny("ARGUMENTS_DENIED",scope=s,args=args,envelope=public,obs=replace(self.o,tool_digest="c"*64,data_class="public",external_transfer=True))
+    def test_l2_edit_and_explicit_public_push_admission(self):
+        args={"path":"src/example.py","content_sha256":"d"*64}
+        s=replace(self.scope,action="project.edit",args_digest=broker.arguments_digest(args))
+        g=broker.issue(self.db,s,owner_approval_ref=self.approval,now=100,ttl=60)
+        self.assertTrue(self.check(grant=g,scope=s,args=args,obs=replace(self.o,tool_digest="b"*64))["authorized"])
+        args={"expected_base":"a"*40,"desired_sha":"b"*40}
+        s=replace(self.scope,action="github.commit_push",args_digest=broker.arguments_digest(args))
+        g=broker.issue(self.db,s,owner_approval_ref=self.approval,now=100,ttl=60)
+        o=replace(self.o,tool_digest="c"*64)
+        self.deny("DATA_TRANSFER_DENIED",grant=g,scope=s,args=args,obs=o)
+        self.deny("DATA_TRANSFER_DENIED",grant=g,scope=s,args=args,obs=replace(o,external_transfer=True))
+        public=replace(self.e,data_class="public")
+        e=replace(public,allowed_external_actions=("github.commit_push",))
+        o=replace(o,data_class="public",external_transfer=True)
+        self.deny("DATA_TRANSFER_DENIED",grant=g,scope=s,args=args,envelope=public,obs=o)
+        self.assertTrue(self.check(grant=g,scope=s,args=args,envelope=e,obs=o)["authorized"])
     def test_budget_time_quota_concurrency(self):
         for changes,reason in (({"paid_cost_minor":1},"PAID_COST_DENIED"),({"paid_cost_minor":False},"PAID_COST_DENIED"),({"active_jobs":1},"CONCURRENCY_LIMIT"),({"quota_state":"unknown"},"QUOTA_OR_PROVIDER_UNQUALIFIED"),({"quota_state":"exhausted"},"QUOTA_OR_PROVIDER_UNQUALIFIED"),({"requested_seconds":61},"TIME_LIMIT"),({"elapsed_seconds":55},"TIME_LIMIT"),({"checked_at":80},"OBSERVATION_STALE"),({"checked_at":106},"OBSERVATION_STALE"),({"elapsed_seconds":float("nan")},"INVALID_CLOCK")):
             self.deny(reason,obs=replace(self.o,**changes))
