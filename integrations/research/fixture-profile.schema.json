@@ -1,0 +1,273 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ResearchExperiment fixture execution profile v1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "experiment_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$"
+    },
+    "project_ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$"
+    },
+    "workflow": {
+      "const": "P04"
+    },
+    "mode": {
+      "const": "fixture"
+    },
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+    },
+    "hypotheses": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      }
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$"
+          },
+          "role": {
+            "enum": [
+              "dataset",
+              "literature",
+              "transcript"
+            ]
+          },
+          "classification": {
+            "const": "synthetic-public"
+          },
+          "rights": {
+            "const": "fixture-only"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "file": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$"
+          },
+          "catalog_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "classification",
+          "rights",
+          "sha256",
+          "file",
+          "catalog_ref"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "decision_day": {
+          "const": 7
+        },
+        "train_before": {
+          "const": 40
+        },
+        "validation_before": {
+          "const": 60
+        },
+        "thresholds": {
+          "const": [
+            2,
+            4,
+            6
+          ]
+        },
+        "primary_metric": {
+          "const": "validation_f1"
+        },
+        "unit": {
+          "const": "synthetic_booking_row"
+        }
+      },
+      "required": [
+        "seed",
+        "decision_day",
+        "train_before",
+        "validation_before",
+        "thresholds",
+        "primary_metric",
+        "unit"
+      ],
+      "additionalProperties": false
+    },
+    "policy": {
+      "type": "object",
+      "properties": {
+        "external_transfer": {
+          "const": "denied"
+        },
+        "additional_cost_usd": {
+          "const": 0
+        },
+        "publication_allowed": {
+          "const": false
+        },
+        "max_rows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      },
+      "required": [
+        "external_transfer",
+        "additional_cost_usd",
+        "publication_allowed",
+        "max_rows"
+      ],
+      "additionalProperties": false
+    },
+    "protocol_version": {
+      "const": "1.0"
+    },
+    "methodology": {
+      "type": "object",
+      "properties": {
+        "design": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "unit_of_analysis": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "primary_endpoint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "validation_strategy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "uncertainty_method": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "sensitivity_analyses": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "minItems": 0,
+          "maxItems": 32
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "minItems": 0,
+          "maxItems": 32
+        }
+      },
+      "required": [
+        "design",
+        "unit_of_analysis",
+        "primary_endpoint",
+        "validation_strategy",
+        "uncertainty_method",
+        "sensitivity_analyses",
+        "limitations"
+      ],
+      "additionalProperties": false
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$"
+          },
+          "media_type": {
+            "enum": [
+              "application/json",
+              "text/markdown",
+              "application/x-ipynb+json",
+              "text/csv",
+              "application/pdf",
+              "text/html",
+              "application/vnd.apache.parquet",
+              "application/octet-stream"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "media_type",
+          "required"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 64
+    }
+  },
+  "required": [
+    "schema_version",
+    "experiment_id",
+    "project_ref",
+    "workflow",
+    "mode",
+    "question",
+    "hypotheses",
+    "sources",
+    "parameters",
+    "policy",
+    "protocol_version",
+    "methodology",
+    "outputs"
+  ],
+  "additionalProperties": false
+}

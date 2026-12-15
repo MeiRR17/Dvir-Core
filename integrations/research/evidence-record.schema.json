@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Research claim evidence record v1",
+  "type": "object",
+  "properties": {
+    "claim_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$"
+    },
+    "source_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$"
+    },
+    "source_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "anchor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096
+    },
+    "quotation": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 16384
+    },
+    "verification": {
+      "enum": [
+        "exact-fixture-text",
+        "unverified",
+        "human-reviewed-supported",
+        "human-reviewed-insufficient",
+        "human-reviewed-contradicted"
+      ]
+    }
+  },
+  "required": [
+    "claim_id",
+    "source_id",
+    "source_sha256",
+    "anchor",
+    "quotation",
+    "verification"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,266 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ResearchExperiment v1 proposed portable artifact (not a job definition)",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "protocol_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$"
+    },
+    "experiment_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$"
+    },
+    "project_ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$"
+    },
+    "workflow": {
+      "enum": [
+        "P04",
+        "P05",
+        "P06",
+        "P07",
+        "P08",
+        "P13"
+      ]
+    },
+    "mode": {
+      "enum": [
+        "fixture",
+        "exploratory",
+        "confirmatory",
+        "replication"
+      ]
+    },
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096
+    },
+    "hypotheses": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096
+      },
+      "minItems": 1,
+      "maxItems": 32
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$"
+          },
+          "role": {
+            "enum": [
+              "dataset",
+              "literature",
+              "transcript",
+              "audio",
+              "code",
+              "reference",
+              "artifact"
+            ]
+          },
+          "classification": {
+            "enum": [
+              "synthetic-public",
+              "public",
+              "private",
+              "restricted"
+            ]
+          },
+          "rights": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "file": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$"
+          },
+          "catalog_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "classification",
+          "rights",
+          "sha256",
+          "file",
+          "catalog_ref"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 128
+    },
+    "methodology": {
+      "type": "object",
+      "properties": {
+        "design": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "unit_of_analysis": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "primary_endpoint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "validation_strategy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "uncertainty_method": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "sensitivity_analyses": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "minItems": 0,
+          "maxItems": 32
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "minItems": 0,
+          "maxItems": 32
+        }
+      },
+      "required": [
+        "design",
+        "unit_of_analysis",
+        "primary_endpoint",
+        "validation_strategy",
+        "uncertainty_method",
+        "sensitivity_analyses",
+        "limitations"
+      ],
+      "additionalProperties": false
+    },
+    "parameters": {
+      "type": "object",
+      "maxProperties": 128,
+      "propertyNames": {
+        "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$"
+          },
+          "media_type": {
+            "enum": [
+              "application/json",
+              "text/markdown",
+              "application/x-ipynb+json",
+              "text/csv",
+              "application/pdf",
+              "text/html",
+              "application/vnd.apache.parquet",
+              "application/octet-stream"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "media_type",
+          "required"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 64
+    },
+    "policy": {
+      "type": "object",
+      "properties": {
+        "external_transfer": {
+          "const": "denied"
+        },
+        "additional_cost_usd": {
+          "const": 0
+        },
+        "publication_allowed": {
+          "const": false
+        },
+        "max_rows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000
+        }
+      },
+      "required": [
+        "external_transfer",
+        "additional_cost_usd",
+        "publication_allowed",
+        "max_rows"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "protocol_version",
+    "experiment_id",
+    "project_ref",
+    "workflow",
+    "mode",
+    "question",
+    "hypotheses",
+    "sources",
+    "methodology",
+    "parameters",
+    "outputs",
+    "policy"
+  ],
+  "additionalProperties": false
+}
