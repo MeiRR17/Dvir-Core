@@ -19,4 +19,9 @@ def productivity_resources()->dict:
 def productivity_tool_status(rank:StrictInt)->dict:
     """Read candidate verification metadata for a fixed registry rank 1 through 50."""
     return dispatch("productivity_tool_status",{"rank":rank})
+@mcp.tool()
+def capability_catalog()->dict:
+    """Read public candidate metadata; no authorization or execution is granted."""
+    from capability_registry import catalog_summary
+    return catalog_summary()
 if __name__=="__main__":mcp.run(transport="stdio")
