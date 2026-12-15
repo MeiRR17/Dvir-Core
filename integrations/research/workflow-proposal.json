@@ -53,5 +53,10 @@
     "artifact_digests",
     "scientific_review"
   ],
-  "status": "proposed; A0/A8 shared contract mapping pending; not registered"
+  "status": "proposed; A0/A8 shared contract mapping pending; not registered",
+  "execution_profile": "fixture-profile.schema.json",
+  "output_schemas": [
+    "run-manifest.schema.json",
+    "evidence-record.schema.json"
+  ]
 }

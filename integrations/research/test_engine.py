@@ -18,7 +18,7 @@ class TestFixture(unittest.TestCase):
     def test_repeated_outputs(self):
         a,b=self.root/"a",self.root/"b"
         engine.run(self.inputs,a);engine.run(self.inputs,b)
-        self.assertEqual(engine.compare(a,b)["artifact_count"],5)
+        self.assertEqual(engine.compare(a,b,self.inputs)["artifact_count"],5)
     def test_reference_metrics(self):
         s=engine.statistical(self.data["dataset"],self.protocol["parameters"],1000)
         self.assertEqual(s["selection"]["threshold"],4)
@@ -81,12 +81,55 @@ class TestFixture(unittest.TestCase):
         a=self.root/"a";engine.run(self.inputs,a)
         with self.assertRaises(FileExistsError):engine.run(self.inputs,a)
     def test_catalog_projection(self):
-        r={"id":"a"*32,"source_id":"b"*32,"kind":"file","decision":"LOCAL_ONLY","privacy":"private","sha256":"c"*64,"path":"/not-a-real-path"}
+        r={"id":"a"*32,"source_id":"b"*32,"kind":"file","decision":"LOCAL_ONLY","privacy":"private","rights":"fixture grant","sha256":"c"*64,"path":"/not-a-real-path"}
         out=engine.catalog_reference(r,approved=True,catalog_version="d"*40)
         self.assertEqual(out["external_transfer"],"denied")
         self.assertNotIn("path",out)
         with self.assertRaises(ValueError):engine.catalog_reference(r,approved=False,catalog_version="d"*40)
         r["decision"]="REQUIRES_REVIEW"
+        with self.assertRaises(ValueError):engine.catalog_reference(r,approved=True,catalog_version="d"*40)
+
+
+    def test_general_schema_and_fixture_profile_are_distinct(self):
+        p=copy.deepcopy(self.protocol);p["mode"]="confirmatory";p["workflow"]="P05"
+        p["sources"][0]["classification"]="private"
+        engine.schema_validate(engine.SCHEMA,p)
+        with self.assertRaises(ValidationError):engine.validate(p)
+    def test_required_outputs_are_enforced(self):
+        p=copy.deepcopy(self.protocol);p["outputs"].pop()
+        with self.assertRaises(ValueError):engine.validate(p)
+    def test_manifest_cannot_claim_approval(self):
+        a=self.root/"a";engine.run(self.inputs,a)
+        m=engine.load(a/"manifest.json");m["scientific_review"]="approved"
+        engine.write_json(a/"manifest.json",m)
+        with self.assertRaises(ValidationError):engine.verify(a)
+    def test_manifest_input_binding(self):
+        a=self.root/"a";engine.run(self.inputs,a)
+        m=engine.load(a/"manifest.json");m["protocol_sha256"]="0"*64
+        engine.write_json(a/"manifest.json",m)
+        with self.assertRaises(ValueError):engine.verify(a,self.inputs)
+    def test_manifest_code_binding(self):
+        a=self.root/"a";engine.run(self.inputs,a)
+        m=engine.load(a/"manifest.json");m["code_digests"]["engine.py"]="0"*64
+        engine.write_json(a/"manifest.json",m)
+        with self.assertRaises(ValueError):engine.verify(a)
+    def test_unexpected_artifact_and_engine_marker(self):
+        a=self.root/"a";engine.run(self.inputs,a)
+        (a/".snakemake_timestamp").touch()
+        engine.verify(a,self.inputs)
+        (a/"extra.txt").write_text("unexpected")
+        with self.assertRaises(ValueError):engine.verify(a,self.inputs)
+    def test_rehashed_fabricated_evidence_rejected(self):
+        a=self.root/"a";engine.run(self.inputs,a)
+        claims=engine.load(a/"evidence.json");claims[0]["quotation"]="not the source"
+        engine.write_json(a/"evidence.json",claims)
+        m=engine.load(a/"manifest.json");m["artifacts"]["evidence.json"]=engine.digest(engine.read_bytes(a/"evidence.json"))
+        engine.write_json(a/"manifest.json",m)
+        with self.assertRaises(ValueError):engine.verify(a,self.inputs)
+    def test_catalog_unknown_decision_or_rights(self):
+        r={"id":"a"*32,"source_id":"b"*32,"kind":"file","decision":"unknown","privacy":"private","rights":"fixture grant","sha256":"c"*64}
+        with self.assertRaises(ValueError):engine.catalog_reference(r,approved=True,catalog_version="d"*40)
+        r["decision"]="LOCAL_ONLY";r["rights"]=""
         with self.assertRaises(ValueError):engine.catalog_reference(r,approved=True,catalog_version="d"*40)
 
 if __name__=="__main__": unittest.main()

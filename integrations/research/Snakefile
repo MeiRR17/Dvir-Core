@@ -17,6 +17,6 @@ rule second:
     shell: "python engine.py run {input} {output}"
 
 rule compare:
-    input: a=rules.first.output, b=rules.second.output
+    input: a=rules.first.output, b=rules.second.output, inputs=rules.fixture.output
     output: "qualification/reproducibility.json"
-    shell: "python engine.py compare {input.a} {input.b} > {output}"
+    shell: "python engine.py compare {input.a} {input.b} --inputs {input.inputs} > {output}"

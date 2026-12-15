@@ -1,6 +1,7 @@
 """Offline scientific fixture runner. No scheduler, network, credentials or private-data access."""
 import argparse
 import hashlib
+import importlib.metadata
 import json
 import math
 import platform
@@ -13,6 +14,9 @@ from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parent
 SCHEMA = ROOT / "research-experiment.schema.json"
+PROFILE = ROOT / "fixture-profile.schema.json"
+MANIFEST_SCHEMA = ROOT / "run-manifest.schema.json"
+EVIDENCE_SCHEMA = ROOT / "evidence-record.schema.json"
 MAX_BYTES = 2_000_000
 ALLOWED_FILES = {"dataset.json", "literature.json", "transcript.json"}
 OUTPUTS = {"literature.json", "statistics.json", "learning.json", "evidence.json", "report.md"}
@@ -38,8 +42,14 @@ def read_bytes(path):
 def load(path):
     return json.loads(read_bytes(path))
 
+def schema_validate(path, value):
+    Draft202012Validator(load(path)).validate(value)
+
 def validate(protocol):
-    Draft202012Validator(load(SCHEMA)).validate(protocol)
+    schema_validate(SCHEMA, protocol)
+    schema_validate(PROFILE, protocol)
+    if sorted(x["name"] for x in protocol["outputs"]) != sorted(OUTPUTS) or not all(x["required"] for x in protocol["outputs"]):
+        raise ValueError("Fixture output contract mismatch")
     ids = [s["id"] for s in protocol["sources"]]
     roles = [s["role"] for s in protocol["sources"]]
     if len(set(ids)) != len(ids) or sorted(roles) != ["dataset", "literature", "transcript"]:
@@ -55,9 +65,9 @@ def validate(protocol):
 
 def catalog_reference(record, *, approved, catalog_version):
     """Pure projection of an existing normalized catalog record; never reads a path."""
-    if approved is not True or record.get("decision") == "REQUIRES_REVIEW":
+    if approved is not True or record.get("decision") not in {"LOCAL_ONLY", "DRIVE_ARCHIVE", "GIT_TRACKED", "UPSTREAM_REFERENCE"}:
         raise ValueError("Catalog use requires separately approved scope and rights")
-    if record.get("kind") != "file" or record.get("privacy") not in {"private", "restricted"}:
+    if record.get("kind") != "file" or record.get("privacy") not in {"private", "restricted"} or not isinstance(record.get("rights"), str) or not record["rights"].strip():
         raise ValueError("Unrecognized catalog record")
     if not re.fullmatch(r"[a-f0-9]{64}", str(record.get("sha256", ""))):
         raise ValueError("Catalog content must have a verified digest")
@@ -96,10 +106,12 @@ def fixture(root):
                         "rights":"fixture-only","sha256":digest(read_bytes(root/name)),
                         "file":name,"catalog_ref":None})
     protocol = {"schema_version":"1.0","experiment_id":"synthetic-temporal-v1",
-                "project_ref":"public-fixture","workflow":"P04","mode":"fixture",
+                "protocol_version":"1.0","project_ref":"public-fixture","workflow":"P04","mode":"fixture",
                 "question":"Can a frozen threshold predict an invented binary outcome?",
                 "hypotheses":["A validation-selected threshold will beat a constant-negative baseline."],
                 "sources":sources,
+                "methodology":{"design":"Deterministic synthetic binary outcome fixture","unit_of_analysis":"Synthetic booking row","primary_endpoint":"F1","validation_strategy":"Disjoint chronological train, validation, holdout; threshold selection only on validation","uncertainty_method":"Illustrative Wilson interval for recall","sensitivity_analyses":["Adjacent thresholds on validation"],"limitations":["Artificial label; no causal or empirical conclusion"]},
+                "outputs":[{"name":n,"media_type":"text/markdown" if n.endswith(".md") else "application/json","required":True} for n in sorted(OUTPUTS)],
                 "parameters":{"seed":42,"decision_day":7,"train_before":40,"validation_before":60,
                               "thresholds":[2,4,6],"primary_metric":"validation_f1",
                               "unit":"synthetic_booking_row"},
@@ -137,6 +149,8 @@ def literature(records, source):
             rejected.append(entry)
         else:
             raise ValueError("Missing explicit screening decision")
+    for item in evidence:
+        schema_validate(EVIDENCE_SCHEMA, item)
     return {"search_mode":"provided synthetic corpus; no live discovery",
             "criteria":"decision rules and interpretation of prediction",
             "identified":len(records),"included":selected,"excluded":rejected,
@@ -219,6 +233,15 @@ def learning(transcript, source):
             "exercises":cards,"exam":{"questions":[{"id":i+1,"question":c["question"]} for i,c in enumerate(cards)],
             "answer_key":cards},"review_status":"human_review_required"}
 
+def code_digests():
+    paths = (Path(__file__), SCHEMA, PROFILE, MANIFEST_SCHEMA, EVIDENCE_SCHEMA, ROOT/"Snakefile", ROOT/"requirements.txt")
+    return {p.name:digest(read_bytes(p)) for p in paths}
+
+def environment():
+    packages=sorted((d.metadata["Name"].lower(),d.version) for d in importlib.metadata.distributions() if d.metadata["Name"])
+    return {"python":platform.python_version(),"implementation":platform.python_implementation(),
+            "jsonschema":importlib.metadata.version("jsonschema"),"packages_sha256":digest(canonical(packages))}
+
 def run(input_root, out):
     protocol, protocol_sha, data = input_bundle(input_root)
     source={s["role"]:s for s in protocol["sources"]}
@@ -243,14 +266,26 @@ def run(input_root, out):
     (out/"report.md").write_text(report,encoding="utf-8")
     manifest={"schema_version":"1.0","experiment_id":protocol["experiment_id"],
               "protocol_sha256":protocol_sha,"source_digests":{s["id"]:s["sha256"] for s in protocol["sources"]},
-              "code_digests":{p.name:digest(read_bytes(p)) for p in (Path(__file__),SCHEMA)},
-              "environment":{"python":platform.python_version(),"implementation":platform.python_implementation()},
+              "code_digests":code_digests(),
+              "environment":environment(),
               "parameters":protocol["parameters"],"artifacts":{n:digest(read_bytes(out/n)) for n in sorted(OUTPUTS)},
               "scientific_review":"pending","publication_allowed":False,"external_transfer":"denied"}
+    schema_validate(MANIFEST_SCHEMA, manifest)
     write_json(out/"manifest.json",manifest)
 
-def verify(out):
+def verify(out, inputs=None):
     m=load(out/"manifest.json")
+    schema_validate(MANIFEST_SCHEMA, m)
+    if m["code_digests"] != code_digests():
+        raise ValueError("Code digest mismatch")
+    if inputs is not None:
+        p, h, data = input_bundle(inputs)
+        if m["protocol_sha256"] != h or m["experiment_id"] != p["experiment_id"] or m["parameters"] != p["parameters"] or m["source_digests"] != {s["id"]:s["sha256"] for s in p["sources"]}:
+            raise ValueError("Manifest is not bound to input protocol")
+        source = next(s for s in p["sources"] if s["role"] == "literature")
+        _, expected = literature(data["literature"], source)
+        if load(out/"evidence.json") != expected:
+            raise ValueError("Evidence is not bound to source text")
     actual = {p.name for p in out.iterdir()}
     # Snakemake directory outputs carry an engine-owned timestamp marker.
     marker = out / ".snakemake_timestamp"
@@ -263,8 +298,8 @@ def verify(out):
             raise ValueError("Artifact hash mismatch")
     return m
 
-def compare(a,b):
-    x,y=verify(a),verify(b)
+def compare(a,b,inputs=None):
+    x,y=verify(a,inputs),verify(b,inputs)
     if canonical(x)!=canonical(y):
         raise ValueError("Repeat manifests differ")
     return {"match":True,"artifact_count":len(x["artifacts"]),"artifact_digests":x["artifacts"],
@@ -275,11 +310,11 @@ def main():
     sub=parser.add_subparsers(dest="action",required=True)
     f=sub.add_parser("fixture");f.add_argument("root",type=Path)
     r=sub.add_parser("run");r.add_argument("root",type=Path);r.add_argument("out",type=Path)
-    c=sub.add_parser("compare");c.add_argument("a",type=Path);c.add_argument("b",type=Path)
+    c=sub.add_parser("compare");c.add_argument("a",type=Path);c.add_argument("b",type=Path);c.add_argument("--inputs",type=Path)
     args=parser.parse_args()
     if args.action=="fixture": fixture(args.root)
     elif args.action=="run": run(args.root,args.out)
-    else: print(canonical(compare(args.a,args.b)).decode(),end="")
+    else: print(canonical(compare(args.a,args.b,args.inputs)).decode(),end="")
 
 if __name__=="__main__":
     main()
