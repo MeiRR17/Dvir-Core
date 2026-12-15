@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0-proposal",
+  "workflow_id": "P04",
+  "version": "0.1.0",
+  "scope": "public-synthetic-fixture",
+  "input_schema": "research-experiment.schema.json",
+  "nodes": [
+    {
+      "id": "prepare",
+      "action_ref": "research.fixture@1",
+      "depends_on": [],
+      "timeout_seconds": 60,
+      "max_attempts": 1
+    },
+    {
+      "id": "first",
+      "action_ref": "research.run@1",
+      "depends_on": [
+        "prepare"
+      ],
+      "timeout_seconds": 60,
+      "max_attempts": 1
+    },
+    {
+      "id": "second",
+      "action_ref": "research.run@1",
+      "depends_on": [
+        "prepare"
+      ],
+      "timeout_seconds": 60,
+      "max_attempts": 1
+    },
+    {
+      "id": "compare",
+      "action_ref": "research.compare@1",
+      "depends_on": [
+        "first",
+        "second"
+      ],
+      "timeout_seconds": 30,
+      "max_attempts": 1
+    }
+  ],
+  "limits": {
+    "max_parallel_jobs": 1,
+    "additional_cost_usd": 0,
+    "external_transfer": "denied"
+  },
+  "evidence": [
+    "protocol_sha256",
+    "source_digests",
+    "code_digests",
+    "artifact_digests",
+    "scientific_review"
+  ],
+  "status": "proposed; A0/A8 shared contract mapping pending; not registered"
+}

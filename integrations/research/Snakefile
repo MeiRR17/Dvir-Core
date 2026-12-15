@@ -1,0 +1,22 @@
+# Fixed synthetic DAG only, no daemon or competing scheduling service.
+rule all:
+    input: "qualification/reproducibility.json"
+
+rule fixture:
+    output: directory("qualification/input")
+    shell: "python engine.py fixture {output}"
+
+rule first:
+    input: rules.fixture.output
+    output: directory("qualification/first")
+    shell: "python engine.py run {input} {output}"
+
+rule second:
+    input: rules.fixture.output
+    output: directory("qualification/second")
+    shell: "python engine.py run {input} {output}"
+
+rule compare:
+    input: a=rules.first.output, b=rules.second.output
+    output: "qualification/reproducibility.json"
+    shell: "python engine.py compare {input.a} {input.b} > {output}"
