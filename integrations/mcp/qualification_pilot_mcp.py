@@ -14,6 +14,7 @@ from mcp.client.stdio import stdio_client
 from test_pilot_backend import request
 from pilot_backend import provision_fixture_grant, revoke_fixture_grant
 from workflows.ledger import Ledger
+from workflows.contract import digest
 from workflows.runtime import Dispatcher
 
 async def main(dagu):
@@ -21,7 +22,8 @@ async def main(dagu):
         token=secrets.token_hex(32)
         a=request("success")
         b=request("cancel")
-        for req in (a,b): provision_fixture_grant(tmp,token,req,time.time()+300)
+        c=request("active-cancel")
+        for req in (a,b,c): provision_fixture_grant(tmp,token,req,time.time()+300)
         env={k:os.environ[k] for k in ("HOME","PATH","TMPDIR","LANG") if k in os.environ}
         env["DVIR_PILOT_SESSION_TOKEN"]=token
         env["PYTHONDONTWRITEBYTECODE"]="1"
@@ -55,11 +57,30 @@ async def main(dagu):
                 q=await call("runtime_events",{"run_id":run,"after":p["next_cursor"],"limit":2})
                 assert [e["seq"] for e in p["items"]+q["items"]]==[1,2,3,4]
                 artifacts=await call("runtime_artifacts",{"run_id":run})
-                assert len(artifacts["items"])==6 and all(len(x["sha256"])==64 for x in artifacts["items"])
+                assert len(artifacts["items"])==6
+                finished=await call("runtime_status",{"run_id":run})
+                by_id={n["id"]:n for n in finished["nodes"]}
+                assert all(x["sha256"]==digest(by_id[x["node_id"]]["output"])==by_id[x["node_id"]]["output_digest"] for x in artifacts["items"])
                 second=(await call("runtime_submit",args(b)))["run_id"]
                 assert (await call("runtime_cancel",{"run_id":second}))["state"]=="canceled"
                 assert await asyncio.to_thread(Dispatcher(Ledger(tmp),dagu=dagu).run_next) is None
-                # Reconnect in a separate stdio process, still on the same private DB.
+                active=(await call("runtime_submit",args(c)))["run_id"]
+                dispatched=asyncio.create_task(asyncio.to_thread(Dispatcher(Ledger(tmp),dagu=dagu).run_next))
+                try:
+                    deadline=time.monotonic()+15
+                    while time.monotonic()<deadline:
+                        page=await call("runtime_events",{"run_id":active})
+                        if any(e["kind"]=="node_started" for e in page["items"]):
+                            break
+                        assert not dispatched.done(), "fixture completed before active cancellation"
+                        await asyncio.sleep(.05)
+                    else:
+                        raise AssertionError("no observed running child")
+                    assert (await call("runtime_cancel",{"run_id":active}))["state"]=="cancel_requested"
+                finally:
+                    assert await asyncio.wait_for(dispatched,25)==active
+                assert (await call("runtime_status",{"run_id":active}))["state"]=="canceled"
+                # A second client process reopens the same persisted run.
                 async with stdio_client(params) as (r2,w2):
                     async with ClientSession(r2,w2) as reopened:
                         await reopened.initialize()
@@ -103,7 +124,7 @@ async def main(dagu):
                             assert (await legacy.call_tool(name,payload)).isError, name
                 print(json.dumps({"handshake":True,"protocol":init.protocolVersion,"tools":len(tools),
                     "dagu_real":True,"persistent_run":True,"duplicate_same_id":True,
-                    "event_replay":True,"artifact_receipts":6,"queued_cancel":True,
+                    "event_replay":True,"artifact_receipts":6,"artifact_hashes_verified":True,"queued_cancel":True,"active_cancel":True,
                     "negative_mcp_calls":18,"legacy_denials":6,"reconnect":True,"cross_session_denied":True,"network_calls":0,"provider_calls":0}))
 if __name__=="__main__":
     asyncio.run(main(sys.argv[1]))
