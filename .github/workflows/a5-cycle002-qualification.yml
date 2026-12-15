@@ -33,6 +33,11 @@ jobs:
         with:
           ref: 'e9a35dcac650e945e7e45072269c867bd7808bb3'
           persist-credentials: false
+      - name: Prepare disposable macOS-style temp fixture path (Ubuntu only)
+        if: ${{ matrix.group == 'dashboard' }}
+        run: |
+          sudo install -d -m 1777 /private/tmp
+          test -d /private/tmp && test -w /private/tmp
       - name: Verify exact source and run isolated Python tests
         env:
           GROUP: ${{ matrix.group }}
