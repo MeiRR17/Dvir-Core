@@ -1,0 +1,102 @@
+{
+  "id": "P10",
+  "inputs": {
+    "goal": {
+      "max_length": 2000,
+      "type": "string"
+    }
+  },
+  "kind": "template",
+  "limits": {
+    "incremental_budget_usd": 0,
+    "max_fix_rounds": 2,
+    "max_parallel": 1,
+    "timeout_s": 180
+  },
+  "nodes": [
+    {
+      "action": "oss.upstream@1",
+      "approval_required": true,
+      "capabilities": [
+        "oss.upstream"
+      ],
+      "depends_on": [],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "upstream",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "oss.inspect@1",
+      "approval_required": true,
+      "capabilities": [
+        "oss.inspect"
+      ],
+      "depends_on": [
+        "upstream"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "inspect",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "oss.test@1",
+      "approval_required": true,
+      "capabilities": [
+        "oss.test"
+      ],
+      "depends_on": [
+        "inspect"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "test",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "oss.review@1",
+      "approval_required": true,
+      "capabilities": [
+        "oss.review"
+      ],
+      "depends_on": [
+        "test"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "review",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "oss.update@1",
+      "approval_required": true,
+      "capabilities": [
+        "oss.update"
+      ],
+      "depends_on": [
+        "review"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "update",
+      "max_attempts": 1,
+      "timeout_s": 10
+    }
+  ],
+  "output": "update",
+  "outputs": {
+    "artifact": {
+      "type": "object"
+    },
+    "sha256": {
+      "type": "string"
+    }
+  },
+  "schema_version": "1.0",
+  "version": "1.0.0"
+}

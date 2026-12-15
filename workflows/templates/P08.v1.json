@@ -1,0 +1,87 @@
+{
+  "id": "P08",
+  "inputs": {
+    "goal": {
+      "max_length": 2000,
+      "type": "string"
+    }
+  },
+  "kind": "template",
+  "limits": {
+    "incremental_budget_usd": 0,
+    "max_fix_rounds": 2,
+    "max_parallel": 1,
+    "timeout_s": 180
+  },
+  "nodes": [
+    {
+      "action": "data.ingestion@1",
+      "approval_required": true,
+      "capabilities": [
+        "data.ingestion"
+      ],
+      "depends_on": [],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "ingestion",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "data.transform@1",
+      "approval_required": true,
+      "capabilities": [
+        "data.transform"
+      ],
+      "depends_on": [
+        "ingestion"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "transform",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "data.quality@1",
+      "approval_required": true,
+      "capabilities": [
+        "data.quality"
+      ],
+      "depends_on": [
+        "transform"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "quality",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "data.publish@1",
+      "approval_required": true,
+      "capabilities": [
+        "data.publish"
+      ],
+      "depends_on": [
+        "quality"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "publish",
+      "max_attempts": 1,
+      "timeout_s": 10
+    }
+  ],
+  "output": "publish",
+  "outputs": {
+    "artifact": {
+      "type": "object"
+    },
+    "sha256": {
+      "type": "string"
+    }
+  },
+  "schema_version": "1.0",
+  "version": "1.0.0"
+}

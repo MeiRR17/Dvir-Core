@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ProjectManifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "project_id",
+    "repository",
+    "division",
+    "tags",
+    "status",
+    "maturity",
+    "priority",
+    "workflow_refs",
+    "resources",
+    "data_classification",
+    "allowed_tools",
+    "allowed_workers",
+    "policy",
+    "evidence"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "project_id": {
+      "type": "string",
+      "pattern": "^gh:[0-9]+$"
+    },
+    "repository": {
+      "type": "object",
+      "required": [
+        "id",
+        "full_name",
+        "visibility",
+        "default_branch",
+        "archived",
+        "size_kib"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "full_name": {
+          "type": "string",
+          "pattern": "^[^/]+/[^/]+$"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "private",
+            "internal"
+          ]
+        },
+        "default_branch": {
+          "type": "string",
+          "minLength": 1
+        },
+        "archived": {
+          "type": "boolean"
+        },
+        "size_kib": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "division": {
+      "enum": [
+        "infrastructure",
+        "software",
+        "academia",
+        "research",
+        "knowledge",
+        "data",
+        "creative",
+        "utilities"
+      ]
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "status": {
+      "enum": [
+        "unverified",
+        "active",
+        "paused",
+        "parked"
+      ]
+    },
+    "maturity": {
+      "enum": [
+        "unknown",
+        "concept",
+        "prototype",
+        "validated",
+        "released"
+      ]
+    },
+    "priority": {
+      "enum": [
+        null,
+        "P0",
+        "P1",
+        "P2",
+        "P3"
+      ]
+    },
+    "workflow_refs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "version"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^P(0[1-9]|1[0-4])$"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "required": [
+        "additional_spend_limit",
+        "max_concurrency"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "additional_spend_limit": {
+          "const": 0
+        },
+        "max_concurrency": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "data_classification": {
+      "const": "private"
+    },
+    "allowed_tools": {
+      "type": "array",
+      "maxItems": 0
+    },
+    "allowed_workers": {
+      "type": "array",
+      "maxItems": 0
+    },
+    "policy": {
+      "type": "object",
+      "required": [
+        "execution",
+        "external_publication"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "execution": {
+          "const": "deny"
+        },
+        "external_publication": {
+          "const": "approval_required"
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "ref",
+          "verification"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "verification": {
+            "enum": [
+              "observed",
+              "documented",
+              "proposed"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

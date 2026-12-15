@@ -1,0 +1,48 @@
+name: A7 research fixture
+on:
+  pull_request:
+    paths:
+      - 'integrations/research/**'
+      - '.github/workflows/a7-research-fixture.yml'
+  push:
+    branches: ['workstream/dvir-core-a7']
+    paths:
+      - 'integrations/research/**'
+      - '.github/workflows/a7-research-fixture.yml'
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: integrations/research
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Isolated dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          .venv/bin/python -m pip check
+          .venv/bin/python -m pip freeze > environment-freeze.txt
+      - name: Contract and negative tests
+        run: .venv/bin/python -m unittest -v test_engine
+      - name: Execute fixed Snakemake DAG
+        run: |
+          source .venv/bin/activate
+          snakemake --cores 1 --nolock --rerun-incomplete
+          cat qualification/reproducibility.json
+          cat qualification/first/report.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-research-evidence
+          path: |
+            integrations/research/qualification/
+            integrations/research/environment-freeze.txt
+          if-no-files-found: error

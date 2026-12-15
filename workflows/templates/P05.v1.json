@@ -1,0 +1,102 @@
+{
+  "id": "P05",
+  "inputs": {
+    "goal": {
+      "max_length": 2000,
+      "type": "string"
+    }
+  },
+  "kind": "template",
+  "limits": {
+    "incremental_budget_usd": 0,
+    "max_fix_rounds": 2,
+    "max_parallel": 1,
+    "timeout_s": 180
+  },
+  "nodes": [
+    {
+      "action": "statistics.validation@1",
+      "approval_required": true,
+      "capabilities": [
+        "statistics.validation"
+      ],
+      "depends_on": [],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "validation",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "statistics.eda@1",
+      "approval_required": true,
+      "capabilities": [
+        "statistics.eda"
+      ],
+      "depends_on": [
+        "validation"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "eda",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "statistics.analysis@1",
+      "approval_required": true,
+      "capabilities": [
+        "statistics.analysis"
+      ],
+      "depends_on": [
+        "eda"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "analysis",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "statistics.sensitivity@1",
+      "approval_required": true,
+      "capabilities": [
+        "statistics.sensitivity"
+      ],
+      "depends_on": [
+        "analysis"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "sensitivity",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "statistics.interpretation@1",
+      "approval_required": true,
+      "capabilities": [
+        "statistics.interpretation"
+      ],
+      "depends_on": [
+        "sensitivity"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "interpretation",
+      "max_attempts": 1,
+      "timeout_s": 10
+    }
+  ],
+  "output": "interpretation",
+  "outputs": {
+    "artifact": {
+      "type": "object"
+    },
+    "sha256": {
+      "type": "string"
+    }
+  },
+  "schema_version": "1.0",
+  "version": "1.0.0"
+}

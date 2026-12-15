@@ -1,0 +1,87 @@
+{
+  "id": "P14",
+  "inputs": {
+    "goal": {
+      "max_length": 2000,
+      "type": "string"
+    }
+  },
+  "kind": "template",
+  "limits": {
+    "incremental_budget_usd": 0,
+    "max_fix_rounds": 2,
+    "max_parallel": 1,
+    "timeout_s": 180
+  },
+  "nodes": [
+    {
+      "action": "opportunity.search@1",
+      "approval_required": true,
+      "capabilities": [
+        "opportunity.search"
+      ],
+      "depends_on": [],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "search",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "opportunity.evidence@1",
+      "approval_required": true,
+      "capabilities": [
+        "opportunity.evidence"
+      ],
+      "depends_on": [
+        "search"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "evidence",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "opportunity.comparison@1",
+      "approval_required": true,
+      "capabilities": [
+        "opportunity.comparison"
+      ],
+      "depends_on": [
+        "evidence"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "comparison",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "opportunity.decision@1",
+      "approval_required": true,
+      "capabilities": [
+        "opportunity.decision"
+      ],
+      "depends_on": [
+        "comparison"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "decision",
+      "max_attempts": 1,
+      "timeout_s": 10
+    }
+  ],
+  "output": "decision",
+  "outputs": {
+    "artifact": {
+      "type": "object"
+    },
+    "sha256": {
+      "type": "string"
+    }
+  },
+  "schema_version": "1.0",
+  "version": "1.0.0"
+}
