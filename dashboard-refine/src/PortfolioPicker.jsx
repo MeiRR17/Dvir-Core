@@ -17,7 +17,7 @@ export default function PortfolioPicker({onSelect,refreshKey=0}){
  },[refreshKey]);
  async function choose(id){
   const epoch=++generation.current;active.current?.abort();const c=new AbortController();active.current=c;
-  reset();if(!id||!catalog)return;setSelection(id);setState('selecting');
+  reset();if(!id||!catalog){if(catalog)setState('ready');return}setSelection(id);setState('selecting');
   try{const d=await selectPortfolio(id,catalog,c.signal);if(epoch!==generation.current||c.signal.aborted)return;setDetail(d);setState('ready');notify.current?.(d.project.project_id)}
   catch(e){if(epoch!==generation.current||c.signal.aborted)return;reset();setCatalog(null);setState(e.message==='denied'?'denied':'unavailable')}
  }
