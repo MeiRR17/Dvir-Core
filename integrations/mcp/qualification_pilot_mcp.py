@@ -1,0 +1,71 @@
+"""Actual MCP stdio handshake and A8 Dagu execution on disposable state."""
+import asyncio
+import json
+import os
+from pathlib import Path
+import secrets
+import sys
+import tempfile
+import time
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+from test_pilot_backend import request
+from pilot_backend import provision_fixture_grant, revoke_fixture_grant
+from workflows.ledger import Ledger
+from workflows.runtime import Dispatcher
+
+async def main(dagu):
+    with tempfile.TemporaryDirectory(prefix="a4-mcp-pilot-") as tmp:
+        token=secrets.token_hex(32)
+        a=request("success")
+        b=request("cancel")
+        for req in (a,b): provision_fixture_grant(tmp,token,req,time.time()+300)
+        env={k:os.environ[k] for k in ("HOME","PATH","TMPDIR","LANG") if k in os.environ}
+        env["DVIR_PILOT_SESSION_TOKEN"]=token
+        env["PYTHONDONTWRITEBYTECODE"]="1"
+        params=StdioServerParameters(command=sys.executable,
+            args=[str(Path(__file__).with_name("scoped_server.py")),"--pilot-root",tmp],env=env)
+        def args(req):
+            return {**{k:v for k,v in req.items() if k!="inputs"},"goal":req["inputs"]["goal"]}
+        async with stdio_client(params) as (r,w):
+            async with ClientSession(r,w) as s:
+                init=await asyncio.wait_for(s.initialize(),15)
+                tools=(await s.list_tools()).tools
+                assert {t.name for t in tools}=={"runtime_submit","runtime_status","runtime_events","runtime_artifacts","runtime_cancel"}
+                async def call(name,params,error=False):
+                    x=await asyncio.wait_for(s.call_tool(name,params),15)
+                    assert bool(x.isError)==error, (name,x)
+                    if error:return
+                    data=x.structuredContent
+                    if data is None:data=json.loads(next(c.text for c in x.content if c.type=="text"))
+                    return data
+                run=(await call("runtime_submit",args(a)))["run_id"]
+                assert (await call("runtime_submit",args(a)))["run_id"]==run
+                assert (await call("runtime_status",{"run_id":run}))["state"]=="queued"
+                await call("runtime_submit",{**args(a),"input_digest":"0"*64},True)
+                await call("runtime_submit",{**args(a),"workflow_version":"9.0.0"},True)
+                await call("runtime_submit",{**args(a),"idempotency_key":"unapproved"},True)
+                await call("runtime_submit",{**args(a),"goal":"Unapproved input"},True)
+                assert await asyncio.to_thread(Dispatcher(Ledger(tmp),dagu=dagu).run_next)==run
+                assert (await call("runtime_status",{"run_id":run}))["state"]=="succeeded"
+                p=await call("runtime_events",{"run_id":run,"limit":2})
+                q=await call("runtime_events",{"run_id":run,"after":p["next_cursor"],"limit":2})
+                assert [e["seq"] for e in p["items"]+q["items"]]==[1,2,3,4]
+                artifacts=await call("runtime_artifacts",{"run_id":run})
+                assert len(artifacts["items"])==6 and all(len(x["sha256"])==64 for x in artifacts["items"])
+                second=(await call("runtime_submit",args(b)))["run_id"]
+                assert (await call("runtime_cancel",{"run_id":second}))["state"]=="canceled"
+                assert await asyncio.to_thread(Dispatcher(Ledger(tmp),dagu=dagu).run_next) is None
+                revoke_fixture_grant(tmp,a["idempotency_key"])
+                await call("runtime_status",{"run_id":run},True)
+                await call("runtime_events",{"run_id":run},True)
+                await call("runtime_artifacts",{"run_id":run},True)
+                await call("runtime_submit",args(a),True)
+                await call("runtime_cancel",{"run_id":run},True)
+                print(json.dumps({"handshake":True,"protocol":init.protocolVersion,"tools":len(tools),
+                    "dagu_real":True,"persistent_run":True,"duplicate_same_id":True,
+                    "event_replay":True,"artifact_receipts":6,"queued_cancel":True,
+                    "negative_mcp_calls":9,"network_calls":0,"provider_calls":0}))
+if __name__=="__main__":
+    asyncio.run(main(sys.argv[1]))

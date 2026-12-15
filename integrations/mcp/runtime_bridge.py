@@ -29,7 +29,9 @@ class RuntimeBridge:
         return value
 
     def submit(self, principal, project, request):
-        if type(request) is not dict or set(request) != {"workflow_id","definition_digest","idempotency_key","inputs"}:
+        legacy = {"workflow_id","definition_digest","idempotency_key","inputs"}
+        bound = legacy | {"workflow_version","input_digest"}
+        if type(request) is not dict or set(request) not in (legacy, bound):
             raise ValueError("invalid submission fields")
         import re
         if not isinstance(request["workflow_id"], str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,128}", request["workflow_id"]):
@@ -41,6 +43,11 @@ class RuntimeBridge:
         import json
         if type(request["inputs"]) is not dict or len(json.dumps(request["inputs"], allow_nan=False).encode("utf-8")) > 32768:
             raise ValueError("invalid bounded inputs")
+        if set(request) == bound:
+            if not isinstance(request["workflow_version"], str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", request["workflow_version"]):
+                raise ValueError("invalid workflow version")
+            if not isinstance(request["input_digest"], str) or not re.fullmatch(r"[a-f0-9]{64}", request["input_digest"]):
+                raise ValueError("invalid input digest")
         self._check(principal, project, "submit", request["workflow_id"])
         return self._backend.submit(principal, project, request)
 
