@@ -28,7 +28,7 @@ function useRelease(){
  },[]);
  return {release,next,worker};
 }
-export default function CommandCenter({snapshot,failed,refresh,refreshing,theme,setTheme}){
+export default function CommandCenter({snapshot:rawSnapshot,failed,refresh,refreshing,theme,setTheme}){
  const loc=useLocation(),nav=useNavigate();
  const parts=loc.pathname.split('/'),section=labels[parts[2]]?parts[2]:'home';
  const fixture=new URLSearchParams(loc.search).get('mode')==='fixture';
@@ -36,6 +36,7 @@ export default function CommandCenter({snapshot,failed,refresh,refreshing,theme,
  const [persistError,setPersistError]=useState(false);
  const version=useRelease();
  const live=useLiveCommand(!fixture,section==='session'?parts[3]:null);
+ const snapshot=live.denied?null:rawSnapshot;
  useEffect(()=>{setProject('');setAgent('');setNotice('')},[fixture]);
  useEffect(()=>{const old=document.documentElement.lang;document.documentElement.lang='he';return()=>{document.documentElement.lang=old}},[]);
  const link=(page,id)=>'/command/'+page+(id?'/'+encodeURIComponent(id):'')+(fixture?'?mode=fixture':'');
@@ -51,7 +52,7 @@ export default function CommandCenter({snapshot,failed,refresh,refreshing,theme,
  }
  function decide(run,state){if(!fixture||run.state!=='waiting_approval')return;persist(runs.map(x=>x.id===run.id?{...x,state,decisionAt:new Date().toISOString()}:x))}
  function download(){const data=new Blob(['Synthetic test artifact. No agent execution occurred.\n'],{type:'text/plain'});const url=URL.createObjectURL(data);const a=document.createElement('a');a.href=url;a.download='fixture-output.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
- const origin=!fixture&&live.data?((live.data.execution_mode==='synthetic'?'Backend סינתטי אמיתי · ללא ספק AI':'Backend מאומת · מקור שרת')+(live.error?' · החיבור נכשל, הנתונים אינם עדכניים':'')):fixture?'נתוני בדיקה בלבד · אין הרצת סוכן':failed?'החיבור נכשל · נתונים קודמים עלולים להיות מיושנים':snapshot?'תצפית API מקומי · לא אישור גישה מרחוק':'החיבור ל־API לא זמין';
+ const origin=!fixture&&live.data?((live.data.execution_mode==='synthetic'?'Backend סינתטי אמיתי · ללא ספק AI':'Backend · מקור שרת')+(live.error?' · החיבור נכשל, הנתונים אינם עדכניים':'')):fixture?'נתוני בדיקה בלבד · אין הרצת סוכן':failed?'החיבור נכשל · נתונים קודמים עלולים להיות מיושנים':snapshot?'תצפית API מקומי · לא אישור גישה מרחוק':'החיבור ל־API לא זמין';
  return <div className="dc-shell" dir="rtl" lang="he">
   <div className="dc-top"><div><span className="dc-brand">DVIR CORE</span><small>מרכז שליטה אישי</small></div><div className="dc-actions"><button aria-label="רענון נתונים" onClick={()=>{refresh();live.refresh()}} disabled={refreshing}><RefreshCw size={18}/></button><button aria-label="שינוי ערכת נושא" onClick={()=>setTheme(theme==='dark'?'light':'dark')}>{theme==='dark'?<Sun size={18}/>:<Moon size={18}/>}</button><NavLink className="dc-link" to="/overview">ממשק קיים <ArrowLeft size={15}/></NavLink></div></div>
   <div className="dc-layout"><aside className="dc-nav" aria-label="ניווט מרכז שליטה">{sections.map(([k,Icon])=><NavLink key={k} className={section===k?'selected':''} to={link(k)}><Icon size={20}/><span>{labels[k]}</span></NavLink>)}</aside>

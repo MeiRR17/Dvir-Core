@@ -34,7 +34,7 @@ export function validateBootstrap(x){
 export function validateRun(x,run){require(obj(x)&&x.schema_version==='1.0'&&x.run_id===run&&typeof x.state==='string'&&seq(x.last_event_sequence)&&arr(x.nodes,n=>obj(n)&&id(n.id)&&typeof n.state==='string'&&seq(n.attempts)));return x}
 export function validatePage(x,after,kind){
  require(obj(x)&&arr(x.items,e=>obj(e)&&seq(e.seq)&&(kind==='events'?typeof e.kind==='string':id(e.node_id)&&digest(e.sha256)),50)&&seq(x.next_cursor)&&seq(x.last_event_sequence)&&typeof x.has_more==='boolean');
- let cursor=after;for(const e of x.items){require(e.seq>cursor&&e.seq<=x.last_event_sequence);cursor=e.seq}
+ let cursor=after;for(const e of x.items){require(e.seq>cursor&&e.seq<=x.last_event_sequence&&(kind!=='events'||e.seq===cursor+1));cursor=e.seq}
  require(x.next_cursor===cursor&&(!x.has_more||x.items.length>0)&&x.last_event_sequence>=after);
  return x;
 }

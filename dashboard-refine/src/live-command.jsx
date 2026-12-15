@@ -8,10 +8,10 @@ const pct=x=>Number.isFinite(x)?x+'%':'לא ידוע';
 const empty=()=>({run:null,events:[],artifacts:[],eventCursor:0,artifactCursor:0});
 const errorText=e=>e instanceof api.ApiError?e.message:'החיבור ל־Backend נותק או לא זמין';
 export function useLiveCommand(enabled,runId){
- const [data,setData]=useState(null),[error,setError]=useState(''),[detail,setDetail]=useState(empty),[fresh,setFresh]=useState(false);
+ const [data,setData]=useState(null),[error,setError]=useState(''),[detail,setDetail]=useState(empty),[fresh,setFresh]=useState(false),[denied,setDenied]=useState(false);
  const current=useRef(empty()),trigger=useRef(()=>{});
  useEffect(()=>{
-  setData(null);setDetail(empty());current.current=empty();setFresh(false);setError('');
+  setData(null);setDetail(empty());current.current=empty();setFresh(false);setError('');setDenied(false);
   if(!enabled)return;
   let stopped=false,busy=false,timer,controller;
   async function cycle(){
@@ -27,14 +27,15 @@ export function useLiveCommand(enabled,runId){
      for(let i=0;i<4;i++){const p=await api.page(runId,'artifacts',artifactCursor,controller.signal);artifacts=[...artifacts,...p.items].slice(-400);artifactCursor=p.next_cursor;if(!p.has_more)break}
      d={run,events,artifacts,eventCursor,artifactCursor};
     }
-    if(stopped)return;current.current=d;setDetail(d);setData(x);setError('');setFresh(true);
-   }catch(e){if(stopped)return;setFresh(false);setError(errorText(e));if(e instanceof api.ApiError&&[401,403,404,502].includes(e.status)){current.current=empty();setDetail(empty());setData(null)}}
+    if(stopped)return;current.current=d;setDetail(d);setData(x);setError('');setDenied(false);setFresh(true);
+   }catch(e){if(stopped)return;setFresh(false);setError(errorText(e));if(e instanceof api.ApiError&&[401,403].includes(e.status))setDenied(true);if(e instanceof api.ApiError&&[401,403,404,502].includes(e.status)){current.current=empty();setDetail(empty());setData(null)}}
    finally{busy=false;if(!stopped)timer=setTimeout(cycle,1500)}
   }
-  trigger.current=cycle;cycle();window.addEventListener('online',cycle);window.addEventListener('focus',cycle);
-  return()=>{stopped=true;clearTimeout(timer);controller?.abort();trigger.current=()=>{};window.removeEventListener('online',cycle);window.removeEventListener('focus',cycle)};
+  const offline=()=>{setFresh(false);setError('החיבור ל־Backend נותק או לא זמין');controller?.abort()};
+  trigger.current=cycle;cycle();window.addEventListener('online',cycle);window.addEventListener('offline',offline);window.addEventListener('focus',cycle);
+  return()=>{stopped=true;clearTimeout(timer);controller?.abort();trigger.current=()=>{};window.removeEventListener('online',cycle);window.removeEventListener('offline',offline);window.removeEventListener('focus',cycle)};
  },[enabled,runId]);
- return {data:enabled?data:null,detail:enabled&&detail.run?.run_id===runId?detail:empty(),error:enabled?error:'',fresh:enabled&&fresh,refresh:()=>trigger.current()};
+ return {data:enabled?data:null,detail:enabled&&detail.run?.run_id===runId?detail:empty(),error:enabled?error:'',denied:enabled&&denied,fresh:enabled&&fresh,refresh:()=>trigger.current()};
 }
 function Panel({title,children}){return <section className="dc-panel"><h2>{title}</h2>{children}</section>}
 function Empty({children}){return <p className="dc-muted">{children}</p>}
@@ -67,13 +68,13 @@ export default function LiveCommand({live,section,link,navigate}){
  }
  async function act(fn){if(sending.current)return;sending.current=true;setBusy(true);setNotice('');try{await fn();setNotice('בקשה התקבלה; ממתין למצב הרשמי של השרת.');live.refresh()}catch(e){setNotice(errorText(e))}finally{sending.current=false;setBusy(false)}}
  function runLink(r){return <NavLink key={r.run_id} className="dc-item" to={link('session',r.run_id)}><b dir="ltr">{r.run_id}</b><span dir="ltr">{r.state}</span></NavLink>}
- function approvalRow(a){return <div key={a.id} className="dc-item"><b dir="auto">{a.summary}</b><span>תוקף: {date(a.expires_at)}</span><NavLink to={link('session',a.run_id)}>פרטי הרצה</NavLink><div className="dc-actions"><button disabled={!canApprove(a)} onClick={()=>act(()=>api.approval(a,'approve',data.csrf_token))}>אשר</button><button disabled={!canApprove(a)} onClick={()=>act(()=>api.approval(a,'reject',data.csrf_token))}>דחה</button></div></div>}
+ function approvalRow(a){return <div key={a.id} className="dc-item"><b dir="auto">{a.summary}</b><span>תוקף: {date(a.expires_at)}</span><span dir="ltr" style={{overflowWrap:'anywhere'}}>SHA-256: {a.action_digest}</span><NavLink to={link('session',a.run_id)}>פרטי הרצה</NavLink><div className="dc-actions"><button disabled={!canApprove(a)} onClick={()=>act(()=>api.approval(a,'approve',data.csrf_token))}>אשר</button><button disabled={!canApprove(a)} onClick={()=>act(()=>api.approval(a,'reject',data.csrf_token))}>דחה</button></div></div>}
  return <>{notice&&<p role="status" className="dc-status">{notice}</p>}{!fresh&&<p className="dc-status">הנתונים אינם עדכניים; פעולות שינוי מושבתות.</p>}
  {section==='home'&&<><div className="dc-metrics"><Metric title="פרויקטים" value={projects.length}/><Metric title="משימות" value={runs.length}/><Metric title="סוכנים" value={agents.length}/><Metric title="ממתינות לאישור" value={approvals.length}/></div><div className="dc-grid"><Panel title="משימות אחרונות">{runs.length?runs.slice(0,10).map(runLink):<Empty>אין הרצות שהשרת החזיר</Empty>}</Panel><Panel title="פרויקטים">{projects.slice(0,5).map(p=><Row key={p.project_id} title={p.repository.full_name} value={p.status}/>)}</Panel><Panel title="משאבי מערכת">{data.resources.workers.map(w=><Row key={w.id} title={w.id} value={w.fresh===true?pct(w.cpu_busy_percent):'לא עדכני'}/>)}</Panel><Panel title="דורש תשומת לב">{approvals.length?approvals.map(approvalRow):<Empty>אין אישורים שהשרת החזיר</Empty>}</Panel></div></>}
  {section==='projects'&&<Panel title="קטלוג פרויקטים מורשה"><Empty>מקור A10 · {label(data.projects.observed_date)}</Empty>{projects.map(p=><Row key={p.project_id} title={p.repository.full_name} value={p.status}/>)}{!projects.length&&<Empty>אין פרויקטים שהשרת החזיר</Empty>}</Panel>}
  {section==='agents'&&<Panel title="סוכנים וסשנים">{agents.map(a=><Row key={a.id} title={a.label} value={a.available?'זמין לפי השרת':'לא זמין'}/>)}{runs.map(runLink)}{!agents.length&&<Empty>לא הוחזרו יכולות סוכן</Empty>}</Panel>}
  {section==='inbox'&&<Panel title="בקשות אישור">{approvals.map(approvalRow)}{!approvals.length&&<Empty>{data.capabilities.approve?'אין אישורים שהשרת החזיר':'מנגנון אישורים לא הוכשר'}</Empty>}</Panel>}
- {section==='resources'&&<Panel title="משאבים ומכסות">{data.resources.workers.map(w=><div key={w.id}><Row title={w.id} value={w.fresh===true?'עדכני':'לא עדכני'}/><Row title="CPU" value={pct(w.cpu_busy_percent)}/><Row title="זיכרון פנוי" value={pct(w.memory_free_percent)}/><Row title="דיסק פנוי" value={gb(w.disk_free_bytes)}/><Empty>תצפית: {date(w.observed_at)}</Empty></div>)}{data.resources.providers.map(p=><div key={p.id}><Row title={p.id} value={p.quota_status}/><Row title="חיוב נוסף כבוי ומאומת" value={p.billing_verified_disabled===true?'כן':'לא מאומת'}/></div>)}</Panel>}
+ {section==='resources'&&<Panel title="משאבים ומכסות">{data.resources.workers.map(w=><div key={w.id}><Row title={w.id} value={w.fresh===true?'עדכני':'לא עדכני'}/><Row title="CPU" value={pct(w.cpu_busy_percent)}/><Row title="זיכרון פנוי" value={pct(w.memory_free_percent)}/><Row title="דיסק פנוי" value={gb(w.disk_free_bytes)}/><Empty>תצפית: {date(w.observed_at)}</Empty></div>)}{data.resources.providers.map(p=><div key={p.id}><Row title={p.id} value={p.quota_status??'לא ידוע'}/><Row title="חיוב נוסף כבוי ומאומת" value={p.billing_verified_disabled===true?'כן':'לא מאומת'}/></div>)}</Panel>}
  {section==='new'&&<Panel title="הגשת משימה"><form className="dc-form" onSubmit={submit}>
  <label>פרויקט<select aria-label="פרויקט" value={project} onChange={e=>{setProject(e.target.value);setWorkflow('')}} required>{<option value="">בחר פרויקט</option>}{projects.map(p=><option key={p.project_id} value={p.project_id}>{p.repository.full_name}</option>)}</select></label>
  <label>סוכן<select aria-label="סוכן" value={agent} onChange={e=>{setAgent(e.target.value);setWorkflow('')}} required><option value="">בחר סוכן</option>{agents.map(a=><option key={a.id} value={a.id} disabled={!a.available}>{a.label}</option>)}</select></label>
