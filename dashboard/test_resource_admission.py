@@ -104,6 +104,27 @@ class AdmissionTests(unittest.TestCase):
         self.assertEqual(len(reopened.active()),1)
         self.assertTrue(reopened.settle("a8:crash",{},lambda _:True))
         self.start()
+    @unittest.skipUnless(Path(os.environ.get("DVIR_TEST_DAGU","/opt/homebrew/bin/dagu")).is_file(),"Dagu unavailable")
+    def test_real_dagu_cancel_keeps_slot_until_exit(self):
+        ledger=Ledger(self.root/"a8-real")
+        run=ledger.submit("fixture-owner","fixture","one","Synthetic",fixture())
+        d=ResourceDispatcher(ledger,self.gate,"w",os.environ.get("DVIR_TEST_DAGU","/opt/homebrew/bin/dagu"))
+        with ThreadPoolExecutor(max_workers=1) as ex:
+            future=ex.submit(d.run_next)
+            deadline=time.monotonic()+12
+            while time.monotonic()<deadline:
+                if ledger.state(run)["nodes"][1]["state"]=="retry_pending":break
+                if future.done():self.fail("fixture exited before cancellation test")
+                time.sleep(.02)
+            else:self.fail("no observed Dagu retry")
+            self.assertEqual(len(self.gate.active()),1)
+            with self.assertRaises(AdmissionDenied):self.start()
+            self.assertEqual(ledger.control(run,"cancel"),"cancel_requested")
+            self.assertEqual(future.result(timeout=20),run)
+        self.assertEqual(ledger.state(run)["state"],"canceled")
+        self.assertEqual(self.gate.active(),[])
+        self.start()
+        self.assertEqual(len(self.backend.calls),1)
     def test_view(self):
         self.assertEqual(self.gate.view()["reserved_jobs"],0)
         self.start()
