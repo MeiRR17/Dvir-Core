@@ -28,6 +28,14 @@ CREATE TABLE IF NOT EXISTS events(
  run_id TEXT NOT NULL REFERENCES runs(id), seq INTEGER NOT NULL,
  at REAL NOT NULL, kind TEXT NOT NULL, payload TEXT NOT NULL,
  PRIMARY KEY(run_id,seq));
+CREATE TABLE IF NOT EXISTS integration_links(
+ run_id TEXT PRIMARY KEY REFERENCES runs(id), task_id TEXT UNIQUE NOT NULL,
+ phase TEXT NOT NULL, session_id TEXT UNIQUE, turn_id TEXT UNIQUE, provider_task_id TEXT UNIQUE,
+ lease_id TEXT UNIQUE, policy_digest TEXT, provider_state TEXT, provider_cursor INTEGER NOT NULL DEFAULT 0,
+ result_digest TEXT, release_state TEXT, resource_contract TEXT, stop_requested INTEGER NOT NULL DEFAULT 0, fault TEXT CHECK(fault IS NULL OR fault='lost_ack'));
+CREATE TABLE IF NOT EXISTS synthetic_tasks(
+ task_id TEXT PRIMARY KEY, run_id TEXT UNIQUE NOT NULL REFERENCES runs(id),
+ native_session TEXT NOT NULL, created REAL NOT NULL, state TEXT NOT NULL);
 CREATE TRIGGER IF NOT EXISTS events_no_update BEFORE UPDATE ON events
 BEGIN SELECT RAISE(ABORT,'events append-only'); END;
 CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events
@@ -83,7 +91,7 @@ class Ledger:
                 db.rollback()
                 raise
 
-    def submit(self, principal, project, key, goal, definition):
+    def submit(self, principal, project, key, goal, definition, *, integrated=False):
         validate(definition)
         # C001 fixture allowlist, not production auth; caller-supplied IDs are not authentication.
         if principal != "fixture-owner" or project != "fixture" or digest(definition) != digest(fixture()):
@@ -92,7 +100,10 @@ class Ledger:
             raise ValueError("invalid request key")
         if not isinstance(goal, str) or not 1 <= len(goal.strip()) <= 2000:
             raise ValueError("invalid goal")
-        request = digest({"definition": definition, "goal": goal})
+        if type(integrated) is not bool:
+            raise ValueError("invalid fixture mode")
+        # Preserve old fixture request identity; C002 mode is a distinct request.
+        request = digest({"definition": definition, "goal": goal, **({"mode":"integrated-fixture"} if integrated else {})})
         with self.tx() as db:
             old = db.execute("SELECT id,request_digest FROM runs WHERE principal=? AND project=? AND request_key=?",
                              (principal, project, key)).fetchone()
@@ -107,7 +118,10 @@ class Ledger:
                         goal, "queued", now, now+definition["limits"]["timeout_s"], None, None, None))
             db.executemany("INSERT INTO nodes(run_id,id,state) VALUES(?,?,'queued')",
                            [(run,n["id"]) for n in definition["nodes"]])
-            event(db,run,"submitted",{"definition_digest":digest(definition)})
+            if integrated:
+                tid=str(uuid.uuid5(uuid.UUID(run),"execute"))
+                db.execute("INSERT INTO integration_links(run_id,task_id,phase) VALUES(?,?,'new')",(run,tid))
+            event(db,run,"submitted",{"definition_digest":digest(definition),"execution_mode":"integrated-fixture" if integrated else "fixture"})
             return run
 
     def scoped(self, db, run, principal, project):
@@ -132,10 +146,11 @@ class Ledger:
             for e in events:
                 e["payload"] = json.loads(e["payload"])
             last = db.execute("SELECT COALESCE(MAX(seq),0) FROM events WHERE run_id=?",(run,)).fetchone()[0]
+            integration=db.execute("SELECT task_id,phase,session_id,turn_id,provider_task_id,policy_digest,provider_state,provider_cursor,result_digest,release_state,resource_contract FROM integration_links WHERE run_id=?",(run,)).fetchone()
             return dict(schema_version="1.0",run_id=run,project=row["project"],state=row["state"],
                         definition_id=json.loads(row["definition"])["id"],definition_version=json.loads(row["definition"])["version"],definition_digest=row["definition_digest"],engine_ref=row["engine_ref"],reason=row["reason"],
                         deadline=row["deadline"],nodes=nodes,events=events,last_event_sequence=last,
-                        incremental_budget_usd=0,provider=None)
+                        incremental_budget_usd=0,provider=None,execution_mode="integrated-fixture" if integration else "fixture",integration=dict(integration) if integration else None)
 
     def control(self, run, action, principal="fixture-owner", project="fixture"):
         with self.tx() as db:
@@ -146,6 +161,12 @@ class Ledger:
                            ("paused","cancel"):"canceled",("running","cancel"):"cancel_requested",
                            ("pause_requested","cancel"):"cancel_requested"}
             target = transitions.get((state,action))
+            # A paused/requeued run can retain an acknowledged provider task.
+            # Request cancellation rather than declaring terminal until settled.
+            if action=="cancel" and state in ("queued","paused"):
+                il=db.execute("SELECT phase,release_state FROM integration_links WHERE run_id=?",(run,)).fetchone()
+                if il and il["phase"] not in ("new","denied","completed","stopped"):
+                    target="cancel_requested"
             if target is None:
                 raise ValueError("invalid control transition")
             db.execute("UPDATE runs SET state=? WHERE id=?",(target,run))
@@ -168,7 +189,14 @@ class Ledger:
             limits = {n["id"]:n["max_attempts"] for n in definition["nodes"]}
             if not qualified:
                 continue
+            integration=db.execute("SELECT phase,release_state FROM integration_links WHERE run_id=?",(run,)).fetchone()
             safe = all(n["attempts"] < limits[n["id"]] for n in exhausted)
+            if integration is not None:
+                phase=integration["phase"]
+                if phase in ("admission_started","session_creating","unknown"):
+                    continue
+                if (row["state"]=="cancel_requested" or not safe or time.time()>=row["deadline"]) and phase not in ("new","denied","completed","stopped"):
+                    continue
             if row["state"]=="cancel_requested":
                 target="canceled"
             elif not safe or time.time()>=row["deadline"]:
