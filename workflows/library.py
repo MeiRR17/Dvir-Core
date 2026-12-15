@@ -1,5 +1,5 @@
 """Versioned template library; only the separately registered synthetic fixture is executable."""
-from .contract import definition, node
+from .contract import definition, node, digest
 
 import json
 from pathlib import Path
@@ -26,3 +26,28 @@ def fixture():
         node("verify", "fixture.verify@1", ["fix"]),
         node("deliver", "fixture.deliver@1", ["verify"]),
     ], kind="fixture", rounds=1)
+
+
+RESEARCH_GOAL = "Reproduce the synthetic research fixture"
+
+def research_fixture():
+    return definition("P04-fixture", [
+        node("verify", "research.synthetic@1", timeout=120),
+        node("deliver", "fixture.deliver@1", ["verify"]),
+    ], kind="fixture", rounds=0)
+
+def registered_fixture(workflow_id):
+    if workflow_id == "P01-fixture":
+        return fixture()
+    if workflow_id == "P04-fixture":
+        return research_fixture()
+    return None
+
+def qualified_fixture(d):
+    if not isinstance(d, dict):
+        return False
+    expected = registered_fixture(d.get("id"))
+    return expected is not None and digest(d) == digest(expected)
+
+def fixture_goal_allowed(d, goal):
+    return qualified_fixture(d) and (d["id"] != "P04-fixture" or goal == RESEARCH_GOAL)

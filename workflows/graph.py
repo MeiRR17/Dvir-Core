@@ -1,5 +1,6 @@
 """Pure React Flow projection. Layout is presentation only, never execution state."""
 from .contract import validate,digest
+from .library import qualified_fixture
 
 def graph(definition):
     order=validate(definition)
@@ -17,4 +18,4 @@ def graph(definition):
         for dep in n["depends_on"]:
             edges.append({"id":dep+"->"+id,"source":dep,"target":id})
     return {"schema_version":"1.0","definition_digest":digest(definition),
-            "nodes":nodes,"edges":edges,"executable":definition["kind"]=="fixture"}
+            "nodes":nodes,"edges":edges,"executable":qualified_fixture(definition)}
