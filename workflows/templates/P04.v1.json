@@ -1,0 +1,117 @@
+{
+  "id": "P04",
+  "inputs": {
+    "goal": {
+      "max_length": 2000,
+      "type": "string"
+    }
+  },
+  "kind": "template",
+  "limits": {
+    "incremental_budget_usd": 0,
+    "max_fix_rounds": 2,
+    "max_parallel": 1,
+    "timeout_s": 180
+  },
+  "nodes": [
+    {
+      "action": "research.question@1",
+      "approval_required": true,
+      "capabilities": [
+        "research.question"
+      ],
+      "depends_on": [],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "question",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "research.literature@1",
+      "approval_required": true,
+      "capabilities": [
+        "research.literature"
+      ],
+      "depends_on": [
+        "question"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "literature",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "research.protocol@1",
+      "approval_required": true,
+      "capabilities": [
+        "research.protocol"
+      ],
+      "depends_on": [
+        "literature"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "protocol",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "research.data@1",
+      "approval_required": true,
+      "capabilities": [
+        "research.data"
+      ],
+      "depends_on": [
+        "protocol"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "data",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "research.experiments@1",
+      "approval_required": true,
+      "capabilities": [
+        "research.experiments"
+      ],
+      "depends_on": [
+        "data"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "experiments",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "research.review@1",
+      "approval_required": true,
+      "capabilities": [
+        "research.review"
+      ],
+      "depends_on": [
+        "experiments"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "review",
+      "max_attempts": 1,
+      "timeout_s": 10
+    }
+  ],
+  "output": "review",
+  "outputs": {
+    "artifact": {
+      "type": "object"
+    },
+    "sha256": {
+      "type": "string"
+    }
+  },
+  "schema_version": "1.0",
+  "version": "1.0.0"
+}

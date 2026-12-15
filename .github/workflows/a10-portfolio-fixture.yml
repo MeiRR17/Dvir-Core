@@ -1,0 +1,20 @@
+name: A10 portfolio fixture
+on:
+  pull_request:
+    paths:
+      - 'integrations/portfolio/**'
+      - '.github/workflows/a10-portfolio-fixture.yml'
+  push:
+    branches:
+      - 'workstream/dvir-core-a10-cycle-001'
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s integrations/portfolio -p 'test_*.py' -v

@@ -1,0 +1,1547 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-12-15",
+  "baseline": "c1507142993c258d33cf128c9c29aafbdaf4e04c",
+  "notes": "Candidate catalog. No entry grants access; license and pinned runtime provenance require qualification. A connector response is not portable authorization.",
+  "integrations": [
+    {
+      "id": "github",
+      "name": "GitHub",
+      "category": "development",
+      "priority": "P0",
+      "interface": "official MCP or gh",
+      "license": "service; server license pending",
+      "license_verified": false,
+      "version": null,
+      "auth": "native GitHub OAuth/App",
+      "capability": "github.public_repo_metadata",
+      "permission": "read",
+      "verification": {
+        "status": "connector_and_cli_read",
+        "evidence": "live public metadata read via connector and native gh; no MCP gateway call yet",
+        "scope": "public repository metadata only"
+      },
+      "enabled": false
+    },
+    {
+      "id": "git",
+      "name": "Git / Worktrees",
+      "category": "development",
+      "priority": "P0",
+      "interface": "CLI",
+      "license": "GPL-2.0-only",
+      "license_verified": false,
+      "version": null,
+      "auth": "local identity",
+      "capability": "git.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "filesystem",
+      "name": "Scoped filesystem",
+      "category": "development",
+      "priority": "P0",
+      "interface": "MCP",
+      "license": "pending",
+      "license_verified": false,
+      "version": null,
+      "auth": "local ACL",
+      "capability": "filesystem.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "dvir-terminal",
+      "name": "Dvir Local Terminal",
+      "category": "development",
+      "priority": "P0",
+      "interface": "existing MCP",
+      "license": "Dvir-owned",
+      "license_verified": false,
+      "version": null,
+      "auth": "existing authenticated transport",
+      "capability": "terminal.health",
+      "permission": "review_required",
+      "verification": {
+        "status": "live_read",
+        "evidence": "bounded local read command exit 0; no broad shell promotion",
+        "scope": "local detection/read only"
+      },
+      "enabled": false
+    },
+    {
+      "id": "codex",
+      "name": "Codex",
+      "category": "development",
+      "priority": "P0",
+      "interface": "App Server/CLI",
+      "license": "provider terms",
+      "license_verified": false,
+      "version": null,
+      "auth": "native ChatGPT login",
+      "capability": "agent.codex",
+      "permission": "review_required",
+      "verification": {
+        "status": "blocked",
+        "evidence": "binary detected; entitlement and A2 contract unverified",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "category": "development",
+      "priority": "P0",
+      "interface": "CLI/SDK",
+      "license": "provider terms",
+      "license_verified": false,
+      "version": null,
+      "auth": "native Claude login",
+      "capability": "agent.claude",
+      "permission": "review_required",
+      "verification": {
+        "status": "blocked",
+        "evidence": "binary detected; entitlement and A2 contract unverified",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "docker-mcp",
+      "name": "Docker MCP Gateway",
+      "category": "development",
+      "priority": "P0",
+      "interface": "gateway",
+      "license": "MIT (candidate)",
+      "license_verified": false,
+      "version": null,
+      "auth": "local isolated Docker",
+      "capability": "gateway.catalog",
+      "permission": "review_required",
+      "verification": {
+        "status": "failed",
+        "evidence": "docker mcp unavailable; both engine contexts unavailable",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "openai-docs",
+      "name": "OpenAI Docs",
+      "category": "development",
+      "priority": "P0",
+      "interface": "MCP",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "public documentation",
+      "capability": "docs.openai.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "context7",
+      "name": "Context7",
+      "category": "development",
+      "priority": "P0",
+      "interface": "MCP",
+      "license": "server license pending",
+      "license_verified": false,
+      "version": "4.9.8",
+      "auth": "public docs or official key",
+      "capability": "docs.library.read",
+      "permission": "read",
+      "verification": {
+        "status": "historical",
+        "evidence": "maintenance code_acceptance.py; current checkout dependency missing",
+        "scope": "historical repository evidence only"
+      },
+      "enabled": false
+    },
+    {
+      "id": "playwright",
+      "name": "Playwright",
+      "category": "development",
+      "priority": "P0",
+      "interface": "MCP",
+      "license": "Apache-2.0",
+      "license_verified": false,
+      "version": "0.0.86",
+      "auth": "isolated browser",
+      "capability": "browser.fixture",
+      "permission": "review_required",
+      "verification": {
+        "status": "historical",
+        "evidence": "maintenance browser_acceptance.py; current checkout dependency missing",
+        "scope": "historical repository evidence only"
+      },
+      "enabled": false
+    },
+    {
+      "id": "chrome-devtools",
+      "name": "Chrome DevTools",
+      "category": "development",
+      "priority": "P0",
+      "interface": "MCP",
+      "license": "Apache-2.0",
+      "license_verified": false,
+      "version": "1.16.0",
+      "auth": "isolated browser",
+      "capability": "browser.devtools.fixture",
+      "permission": "review_required",
+      "verification": {
+        "status": "historical",
+        "evidence": "maintenance browser_acceptance.py; current checkout dependency missing",
+        "scope": "historical repository evidence only"
+      },
+      "enabled": false
+    },
+    {
+      "id": "python",
+      "name": "Python",
+      "category": "development",
+      "priority": "P0",
+      "interface": "worker",
+      "license": "PSF-2.0",
+      "license_verified": false,
+      "version": null,
+      "auth": "isolated worker",
+      "capability": "python.fixture",
+      "permission": "review_required",
+      "verification": {
+        "status": "live_read",
+        "evidence": "Python version command succeeded; no worker qualification",
+        "scope": "local detection/read only"
+      },
+      "enabled": false
+    },
+    {
+      "id": "drive",
+      "name": "Google Drive",
+      "category": "productivity",
+      "priority": "P0",
+      "interface": "API/connector",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "independent OAuth",
+      "capability": "drive.read",
+      "permission": "read",
+      "verification": {
+        "status": "connector_read",
+        "evidence": "metadata search response",
+        "scope": "ChatGPT connector only"
+      },
+      "enabled": false
+    },
+    {
+      "id": "gmail",
+      "name": "Gmail",
+      "category": "productivity",
+      "priority": "P0",
+      "interface": "API/connector",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "independent OAuth",
+      "capability": "gmail.read",
+      "permission": "read",
+      "verification": {
+        "status": "connector_read",
+        "evidence": "label list response",
+        "scope": "ChatGPT connector only"
+      },
+      "enabled": false
+    },
+    {
+      "id": "calendar",
+      "name": "Google Calendar",
+      "category": "productivity",
+      "priority": "P0",
+      "interface": "API/connector",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "independent OAuth",
+      "capability": "calendar.read",
+      "permission": "read",
+      "verification": {
+        "status": "connector_read",
+        "evidence": "calendar list response",
+        "scope": "ChatGPT connector only"
+      },
+      "enabled": false
+    },
+    {
+      "id": "postgres",
+      "name": "PostgreSQL",
+      "category": "data",
+      "priority": "P0",
+      "interface": "SQL",
+      "license": "PostgreSQL",
+      "license_verified": false,
+      "version": null,
+      "auth": "scoped DB role",
+      "capability": "postgres.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "supabase",
+      "name": "Supabase",
+      "category": "data",
+      "priority": "P0",
+      "interface": "official MCP",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "official OAuth; project scoped read only",
+      "capability": "supabase.read",
+      "permission": "read",
+      "verification": {
+        "status": "connector_read",
+        "evidence": "project list response",
+        "scope": "ChatGPT connector only"
+      },
+      "enabled": false
+    },
+    {
+      "id": "vercel",
+      "name": "Vercel",
+      "category": "deploy",
+      "priority": "P0",
+      "interface": "official MCP",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "official OAuth",
+      "capability": "vercel.read",
+      "permission": "read",
+      "verification": {
+        "status": "connector_read",
+        "evidence": "project list response",
+        "scope": "ChatGPT connector only"
+      },
+      "enabled": false
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini CLI",
+      "category": "agents",
+      "priority": "P1",
+      "interface": "CLI/MCP client",
+      "license": "Apache-2.0 candidate",
+      "license_verified": false,
+      "version": null,
+      "auth": "native supported login",
+      "capability": "agent.gemini",
+      "permission": "review_required",
+      "verification": {
+        "status": "blocked",
+        "evidence": "not on PATH; entitlement unknown",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "neon",
+      "name": "Neon",
+      "category": "data",
+      "priority": "P1",
+      "interface": "official MCP",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "official OAuth/API key",
+      "capability": "neon.read",
+      "permission": "read",
+      "verification": {
+        "status": "connector_read",
+        "evidence": "project list response",
+        "scope": "ChatGPT connector only"
+      },
+      "enabled": false
+    },
+    {
+      "id": "sheets",
+      "name": "Google Sheets",
+      "category": "data",
+      "priority": "P1",
+      "interface": "API",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "independent OAuth",
+      "capability": "sheets.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "duckdb",
+      "name": "DuckDB",
+      "category": "data",
+      "priority": "P1",
+      "interface": "SQL/worker",
+      "license": "MIT",
+      "license_verified": false,
+      "version": null,
+      "auth": "local sandbox",
+      "capability": "duckdb.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "sqlite",
+      "name": "SQLite",
+      "category": "data",
+      "priority": "P1",
+      "interface": "SQL/worker",
+      "license": "public domain",
+      "license_verified": false,
+      "version": null,
+      "auth": "local sandbox",
+      "capability": "sqlite.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "notion",
+      "name": "Notion",
+      "category": "knowledge",
+      "priority": "P1",
+      "interface": "official MCP/API",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "official OAuth",
+      "capability": "notion.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "docs",
+      "name": "Google Docs",
+      "category": "knowledge",
+      "priority": "P1",
+      "interface": "API",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "independent OAuth",
+      "capability": "docs.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "slides",
+      "name": "Google Slides",
+      "category": "knowledge",
+      "priority": "P1",
+      "interface": "API",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "independent OAuth",
+      "capability": "slides.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "contacts",
+      "name": "Google Contacts",
+      "category": "knowledge",
+      "priority": "P1",
+      "interface": "API",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "independent OAuth",
+      "capability": "contacts.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "docling",
+      "name": "Docling",
+      "category": "knowledge",
+      "priority": "P1",
+      "interface": "Python/CLI",
+      "license": "MIT",
+      "license_verified": false,
+      "version": null,
+      "auth": "local sandbox",
+      "capability": "docling.convert",
+      "permission": "review_required",
+      "verification": {
+        "status": "historical",
+        "evidence": "maintenance integration source present",
+        "scope": "historical repository evidence only"
+      },
+      "enabled": false
+    },
+    {
+      "id": "corpora",
+      "name": "Corpora",
+      "category": "knowledge",
+      "priority": "P1",
+      "interface": "Dvir adapter",
+      "license": "pending repo review",
+      "license_verified": false,
+      "version": null,
+      "auth": "project manifest",
+      "capability": "corpora.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "serena",
+      "name": "Serena",
+      "category": "development",
+      "priority": "P1",
+      "interface": "MCP",
+      "license": "pending",
+      "license_verified": false,
+      "version": null,
+      "auth": "isolated project",
+      "capability": "code.symbols.read",
+      "permission": "read",
+      "verification": {
+        "status": "historical",
+        "evidence": "maintenance code_acceptance.py",
+        "scope": "historical repository evidence only"
+      },
+      "enabled": false
+    },
+    {
+      "id": "repomix",
+      "name": "Repomix",
+      "category": "development",
+      "priority": "P1",
+      "interface": "MCP/CLI",
+      "license": "MIT candidate",
+      "license_verified": false,
+      "version": "1.19.0",
+      "auth": "allowlisted files",
+      "capability": "code.pack",
+      "permission": "review_required",
+      "verification": {
+        "status": "historical",
+        "evidence": "maintenance code_acceptance.py",
+        "scope": "historical repository evidence only"
+      },
+      "enabled": false
+    },
+    {
+      "id": "gh",
+      "name": "GitHub CLI",
+      "category": "development",
+      "priority": "P1",
+      "interface": "CLI",
+      "license": "MIT",
+      "license_verified": false,
+      "version": null,
+      "auth": "native auth",
+      "capability": "gh.read",
+      "permission": "read",
+      "verification": {
+        "status": "live_read",
+        "evidence": "gh auth status and public metadata read succeeded",
+        "scope": "local detection/read only"
+      },
+      "enabled": false
+    },
+    {
+      "id": "developer-knowledge",
+      "name": "Google Developer Knowledge",
+      "category": "development",
+      "priority": "P1",
+      "interface": "MCP",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "official API key",
+      "capability": "docs.google.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "jupyter",
+      "name": "Jupyter",
+      "category": "research",
+      "priority": "P1",
+      "interface": "API/worker",
+      "license": "BSD-3-Clause",
+      "license_verified": false,
+      "version": null,
+      "auth": "isolated kernel",
+      "capability": "notebook.fixture",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "r",
+      "name": "R / Rscript",
+      "category": "research",
+      "priority": "P1",
+      "interface": "worker",
+      "license": "GPL-2.0-or-later",
+      "license_verified": false,
+      "version": null,
+      "auth": "isolated worker",
+      "capability": "r.fixture",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "zotero",
+      "name": "Zotero",
+      "category": "research",
+      "priority": "P1",
+      "interface": "API",
+      "license": "service; client AGPL candidate",
+      "license_verified": false,
+      "version": null,
+      "auth": "official OAuth/key",
+      "capability": "bibliography.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "crossref",
+      "name": "Crossref",
+      "category": "research",
+      "priority": "P1",
+      "interface": "REST",
+      "license": "public service",
+      "license_verified": false,
+      "version": null,
+      "auth": "public API",
+      "capability": "literature.crossref",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "arxiv",
+      "name": "arXiv",
+      "category": "research",
+      "priority": "P1",
+      "interface": "API",
+      "license": "public service",
+      "license_verified": false,
+      "version": null,
+      "auth": "public API",
+      "capability": "literature.arxiv",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "semantic-scholar",
+      "name": "Semantic Scholar",
+      "category": "research",
+      "priority": "P1",
+      "interface": "API",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "official API quota",
+      "capability": "literature.semantic",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "openalex",
+      "name": "OpenAlex",
+      "category": "research",
+      "priority": "P1",
+      "interface": "API",
+      "license": "service/data licensing separate",
+      "license_verified": false,
+      "version": null,
+      "auth": "official API quota",
+      "capability": "literature.openalex",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "unpaywall",
+      "name": "Unpaywall",
+      "category": "research",
+      "priority": "P1",
+      "interface": "API",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "official API",
+      "capability": "literature.openaccess",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "stitch",
+      "name": "Google Stitch",
+      "category": "creative",
+      "priority": "P1",
+      "interface": "official interface candidate",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "official entitlement",
+      "capability": "design.stitch",
+      "permission": "review_required",
+      "verification": {
+        "status": "blocked",
+        "evidence": "entitlement and sanitized input approval pending",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "figma",
+      "name": "Figma",
+      "category": "creative",
+      "priority": "P1",
+      "interface": "official MCP",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "official OAuth",
+      "capability": "design.figma",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "suno",
+      "name": "Suno",
+      "category": "creative",
+      "priority": "P1",
+      "interface": "connector",
+      "license": "service credits",
+      "license_verified": false,
+      "version": null,
+      "auth": "official account interface",
+      "capability": "audio.generate",
+      "permission": "review_required",
+      "verification": {
+        "status": "blocked",
+        "evidence": "generation credit authorization not granted",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "ffmpeg",
+      "name": "FFmpeg",
+      "category": "creative",
+      "priority": "P1",
+      "interface": "CLI",
+      "license": "LGPL/GPL build dependent",
+      "license_verified": false,
+      "version": null,
+      "auth": "local sandbox",
+      "capability": "audio.convert",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "mobile-mcp",
+      "name": "Mobile MCP",
+      "category": "creative",
+      "priority": "P1",
+      "interface": "MCP",
+      "license": "pending",
+      "license_verified": false,
+      "version": null,
+      "auth": "authorized test device",
+      "capability": "mobile.fixture",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "adb",
+      "name": "ADB",
+      "category": "creative",
+      "priority": "P1",
+      "interface": "CLI",
+      "license": "Apache-2.0 candidate",
+      "license_verified": false,
+      "version": null,
+      "auth": "authorized test device",
+      "capability": "mobile.adb",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "actions",
+      "name": "GitHub Actions",
+      "category": "deploy",
+      "priority": "P1",
+      "interface": "API/CLI",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "GitHub OAuth/App",
+      "capability": "ci.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "sentry",
+      "name": "Sentry",
+      "category": "deploy",
+      "priority": "P1",
+      "interface": "MCP/API",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "official OAuth",
+      "capability": "observability.sentry",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "otel",
+      "name": "OpenTelemetry",
+      "category": "deploy",
+      "priority": "P1",
+      "interface": "SDK",
+      "license": "Apache-2.0",
+      "license_verified": false,
+      "version": null,
+      "auth": "local telemetry",
+      "capability": "observability.trace",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "prometheus",
+      "name": "Prometheus",
+      "category": "deploy",
+      "priority": "P1",
+      "interface": "API",
+      "license": "Apache-2.0",
+      "license_verified": false,
+      "version": null,
+      "auth": "scoped endpoint",
+      "capability": "observability.metrics",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "grafana",
+      "name": "Grafana",
+      "category": "data",
+      "priority": "P2",
+      "interface": "MCP/API",
+      "license": "AGPL/service",
+      "license_verified": false,
+      "version": null,
+      "auth": "official OAuth",
+      "capability": "grafana.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "redis",
+      "name": "Redis",
+      "category": "data",
+      "priority": "P2",
+      "interface": "API",
+      "license": "version dependent",
+      "license_verified": false,
+      "version": null,
+      "auth": "scoped role",
+      "capability": "redis.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "qdrant",
+      "name": "Qdrant",
+      "category": "data",
+      "priority": "P2",
+      "interface": "MCP/API",
+      "license": "Apache-2.0",
+      "license_verified": false,
+      "version": null,
+      "auth": "scoped key",
+      "capability": "vector.qdrant",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "chroma",
+      "name": "Chroma",
+      "category": "data",
+      "priority": "P2",
+      "interface": "MCP/API",
+      "license": "Apache-2.0",
+      "license_verified": false,
+      "version": null,
+      "auth": "local sandbox",
+      "capability": "vector.chroma",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "dvc",
+      "name": "DVC",
+      "category": "data",
+      "priority": "P2",
+      "interface": "CLI",
+      "license": "Apache-2.0",
+      "license_verified": false,
+      "version": null,
+      "auth": "scoped repo/store",
+      "capability": "data.version",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "huggingface",
+      "name": "Hugging Face",
+      "category": "research",
+      "priority": "P2",
+      "interface": "MCP/API",
+      "license": "service/model-specific",
+      "license_verified": false,
+      "version": null,
+      "auth": "official key",
+      "capability": "models.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "pubmed",
+      "name": "PubMed/NCBI",
+      "category": "research",
+      "priority": "P2",
+      "interface": "API",
+      "license": "public service",
+      "license_verified": false,
+      "version": null,
+      "auth": "public API",
+      "capability": "literature.pubmed",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "europe-pmc",
+      "name": "Europe PMC",
+      "category": "research",
+      "priority": "P2",
+      "interface": "API",
+      "license": "public service",
+      "license_verified": false,
+      "version": null,
+      "auth": "public API",
+      "capability": "literature.europe",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "orcid",
+      "name": "ORCID",
+      "category": "research",
+      "priority": "P2",
+      "interface": "API",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "official API",
+      "capability": "research.identity",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "datacite",
+      "name": "DataCite",
+      "category": "research",
+      "priority": "P2",
+      "interface": "API",
+      "license": "public service",
+      "license_verified": false,
+      "version": null,
+      "auth": "public API",
+      "capability": "literature.datacite",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "zenodo",
+      "name": "Zenodo",
+      "category": "research",
+      "priority": "P2",
+      "interface": "API",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "official OAuth/key",
+      "capability": "research.zenodo",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "osf",
+      "name": "Open Science Framework",
+      "category": "research",
+      "priority": "P2",
+      "interface": "API",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "official OAuth",
+      "capability": "research.osf",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "mlflow",
+      "name": "MLflow",
+      "category": "research",
+      "priority": "P2",
+      "interface": "API/CLI",
+      "license": "Apache-2.0",
+      "license_verified": false,
+      "version": null,
+      "auth": "scoped workspace",
+      "capability": "experiment.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "pandoc",
+      "name": "Pandoc",
+      "category": "knowledge",
+      "priority": "P2",
+      "interface": "CLI",
+      "license": "GPL-2.0-or-later",
+      "license_verified": false,
+      "version": null,
+      "auth": "local sandbox",
+      "capability": "document.convert",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "latex",
+      "name": "LaTeX / Tectonic",
+      "category": "knowledge",
+      "priority": "P2",
+      "interface": "CLI",
+      "license": "component dependent",
+      "license_verified": false,
+      "version": null,
+      "auth": "local sandbox",
+      "capability": "document.typeset",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "whisper",
+      "name": "Whisper",
+      "category": "knowledge",
+      "priority": "P2",
+      "interface": "worker",
+      "license": "MIT",
+      "license_verified": false,
+      "version": null,
+      "auth": "local sandbox",
+      "capability": "audio.transcribe",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "wispr",
+      "name": "Wispr Flow",
+      "category": "knowledge",
+      "priority": "P2",
+      "interface": "connector",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "official account",
+      "capability": "notes.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "blender",
+      "name": "Blender",
+      "category": "creative",
+      "priority": "P2",
+      "interface": "Python/MCP community",
+      "license": "GPL-2.0-or-later",
+      "license_verified": false,
+      "version": null,
+      "auth": "local sandbox",
+      "capability": "design.blender",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "inkscape",
+      "name": "Inkscape",
+      "category": "creative",
+      "priority": "P2",
+      "interface": "CLI",
+      "license": "GPL-2.0-or-later",
+      "license_verified": false,
+      "version": null,
+      "auth": "local sandbox",
+      "capability": "design.vector",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "comfyui",
+      "name": "ComfyUI",
+      "category": "creative",
+      "priority": "P2",
+      "interface": "API/worker",
+      "license": "GPL/model-specific",
+      "license_verified": false,
+      "version": null,
+      "auth": "local sandbox",
+      "capability": "image.generate",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "vidiq",
+      "name": "vidIQ",
+      "category": "creative",
+      "priority": "P2",
+      "interface": "connector",
+      "license": "service credits",
+      "license_verified": false,
+      "version": null,
+      "auth": "official account",
+      "capability": "video.analytics",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "replit",
+      "name": "Replit",
+      "category": "development",
+      "priority": "P2",
+      "interface": "connector",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "official account",
+      "capability": "replit.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "slack",
+      "name": "Slack",
+      "category": "development",
+      "priority": "P2",
+      "interface": "MCP/API",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "official OAuth",
+      "capability": "slack.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "cloudflare",
+      "name": "Cloudflare",
+      "category": "development",
+      "priority": "P2",
+      "interface": "MCP/API",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "official OAuth/token",
+      "capability": "cloudflare.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "category": "development",
+      "priority": "P2",
+      "interface": "CLI/MCP client",
+      "license": "MIT candidate",
+      "license_verified": false,
+      "version": null,
+      "auth": "native supported provider login",
+      "capability": "agent.opencode",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "firecrawl",
+      "name": "Firecrawl",
+      "category": "optional",
+      "priority": "P3",
+      "interface": "MCP/API",
+      "license": "license pending/service",
+      "license_verified": false,
+      "version": null,
+      "auth": "official key",
+      "capability": "web.extract",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "tavily",
+      "name": "Tavily",
+      "category": "optional",
+      "priority": "P3",
+      "interface": "MCP/API",
+      "license": "service quota",
+      "license_verified": false,
+      "version": null,
+      "auth": "official key",
+      "capability": "web.search",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "brave",
+      "name": "Brave Search",
+      "category": "optional",
+      "priority": "P3",
+      "interface": "API/MCP",
+      "license": "service quota",
+      "license_verified": false,
+      "version": null,
+      "auth": "official key",
+      "capability": "web.brave",
+      "permission": "review_required",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "linear",
+      "name": "Linear",
+      "category": "optional",
+      "priority": "P3",
+      "interface": "MCP/API",
+      "license": "service",
+      "license_verified": false,
+      "version": null,
+      "auth": "official OAuth",
+      "capability": "linear.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    },
+    {
+      "id": "kubernetes",
+      "name": "Kubernetes MCP",
+      "category": "optional",
+      "priority": "P3",
+      "interface": "MCP",
+      "license": "implementation dependent",
+      "license_verified": false,
+      "version": null,
+      "auth": "scoped cluster role",
+      "capability": "cluster.read",
+      "permission": "read",
+      "verification": {
+        "status": "candidate",
+        "evidence": "not tested in CYCLE-001",
+        "scope": "not qualified"
+      },
+      "enabled": false
+    }
+  ]
+}
