@@ -1,0 +1,87 @@
+{
+  "id": "P13",
+  "inputs": {
+    "goal": {
+      "max_length": 2000,
+      "type": "string"
+    }
+  },
+  "kind": "template",
+  "limits": {
+    "incremental_budget_usd": 0,
+    "max_fix_rounds": 2,
+    "max_parallel": 1,
+    "timeout_s": 180
+  },
+  "nodes": [
+    {
+      "action": "documentation.source@1",
+      "approval_required": true,
+      "capabilities": [
+        "documentation.source"
+      ],
+      "depends_on": [],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "source",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "documentation.draft@1",
+      "approval_required": true,
+      "capabilities": [
+        "documentation.draft"
+      ],
+      "depends_on": [
+        "source"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "draft",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "documentation.verify@1",
+      "approval_required": true,
+      "capabilities": [
+        "documentation.verify"
+      ],
+      "depends_on": [
+        "draft"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "verify",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "documentation.review@1",
+      "approval_required": true,
+      "capabilities": [
+        "documentation.review"
+      ],
+      "depends_on": [
+        "verify"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "review",
+      "max_attempts": 1,
+      "timeout_s": 10
+    }
+  ],
+  "output": "review",
+  "outputs": {
+    "artifact": {
+      "type": "object"
+    },
+    "sha256": {
+      "type": "string"
+    }
+  },
+  "schema_version": "1.0",
+  "version": "1.0.0"
+}

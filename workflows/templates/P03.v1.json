@@ -1,0 +1,117 @@
+{
+  "id": "P03",
+  "inputs": {
+    "goal": {
+      "max_length": 2000,
+      "type": "string"
+    }
+  },
+  "kind": "template",
+  "limits": {
+    "incremental_budget_usd": 0,
+    "max_fix_rounds": 2,
+    "max_parallel": 1,
+    "timeout_s": 180
+  },
+  "nodes": [
+    {
+      "action": "release.reviewed-commit@1",
+      "approval_required": true,
+      "capabilities": [
+        "release.reviewed-commit"
+      ],
+      "depends_on": [],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "reviewed-commit",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "release.build@1",
+      "approval_required": true,
+      "capabilities": [
+        "release.build"
+      ],
+      "depends_on": [
+        "reviewed-commit"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "build",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "release.smoke@1",
+      "approval_required": true,
+      "capabilities": [
+        "release.smoke"
+      ],
+      "depends_on": [
+        "build"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "smoke",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "release.preview@1",
+      "approval_required": true,
+      "capabilities": [
+        "release.preview"
+      ],
+      "depends_on": [
+        "smoke"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "preview",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "release.approval@1",
+      "approval_required": true,
+      "capabilities": [
+        "release.approval"
+      ],
+      "depends_on": [
+        "preview"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "approval",
+      "max_attempts": 1,
+      "timeout_s": 10
+    },
+    {
+      "action": "release.rollout@1",
+      "approval_required": true,
+      "capabilities": [
+        "release.rollout"
+      ],
+      "depends_on": [
+        "approval"
+      ],
+      "effect": "external",
+      "evidence_required": true,
+      "id": "rollout",
+      "max_attempts": 1,
+      "timeout_s": 10
+    }
+  ],
+  "output": "rollout",
+  "outputs": {
+    "artifact": {
+      "type": "object"
+    },
+    "sha256": {
+      "type": "string"
+    }
+  },
+  "schema_version": "1.0",
+  "version": "1.0.0"
+}
