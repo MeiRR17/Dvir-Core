@@ -156,6 +156,10 @@ class Handler(BaseHTTPRequestHandler):
             elif route=="/api/control-token" and self.headers.get("Sec-Fetch-Site")=="same-origin":data=json.dumps({"token":service_actions.TOKEN}).encode();mime="application/json"
             elif route=="/refine/":
                 data=(HERE/"refine/index.html").read_bytes();mime="text/html; charset=utf-8"
+            elif route in ("/refine/manifest.webmanifest","/refine/sw.js","/refine/icon.svg","/refine/icon-192.png","/refine/icon-512.png","/refine/version.json"):
+                name=route.rsplit("/",1)[-1]
+                mime={"manifest.webmanifest":"application/manifest+json","sw.js":"text/javascript","icon.svg":"image/svg+xml","icon-192.png":"image/png","icon-512.png":"image/png","version.json":"application/json"}[name]
+                data=(HERE/"refine"/name).read_bytes()
             elif re.fullmatch(r"/refine/assets/[A-Za-z0-9_.-]+\.(js|css)",route):
                 path=HERE/"refine/assets"/route.rsplit("/",1)[-1]
                 data=path.read_bytes();mime="text/javascript" if path.suffix==".js" else "text/css"
@@ -171,7 +175,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Referrer-Policy","no-referrer")
-        self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers();self.wfile.write(data)
     def do_POST(self):
         global CACHE

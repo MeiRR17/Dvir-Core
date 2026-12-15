@@ -35,6 +35,8 @@ def manifest(repo):
     for name in ("control.py","catalog.json"):entries["service-controller/"+name]=repo/"integrations/services"/name
     dist=repo/"dashboard-refine/dist"
     entries["refine/index.html"]=dist/"index.html"
+    for name in ("manifest.webmanifest","sw.js","icon.svg","icon-192.png","icon-512.png","version.json"):
+        entries["refine/"+name]=dist/name
     html=regular(entries["refine/index.html"]).decode()
     assets=sorted(set(ASSET.findall(html)))
     if not assets or not any(n.endswith(".js") for n in assets):raise ValueError("Missing built assets")
