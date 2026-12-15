@@ -21,20 +21,51 @@ def digest(*parts):
 
 class ExistingGateway:
     """Local composition only. Existing jobs repeats admission under provider lock."""
-    def __init__(self, runtime, jobs):
+    def __init__(self, runtime, jobs, dispatch_authorize=None):
         self.runtime, self.jobs = runtime, jobs
+        # Local trusted controller must bind A6/A9 to the exact request.
+        # The old MCP path is not a substitute for this gate.
+        self.dispatch_authorize = dispatch_authorize
     def capabilities(self):
         return {"transport": "gateway-native-cli", "events": "observed_state_replay",
                 "cancel": "cooperative", "resume": True, "project_execution": False,
                 "app_server_turns": False}
-    def admission(self, provider):
+    def readiness(self, provider):
+        """Native observations only; no inference and no credential material."""
         r = self.runtime
-        if provider not in r.MODEL or any(os.environ.get(k) for k in r.BAD_ENV):
-            return False
-        return r.billing(provider) is True and r.auth(provider).get("ok") is True
+        state = {"provider": provider, "subscription": False, "billing": False,
+                 "quota": "unknown", "eligible": False}
+        if provider != "codex" or provider not in r.MODEL or any(os.environ.get(k) for k in r.BAD_ENV):
+            return state
+        try:
+            state["subscription"] = r.auth(provider).get("ok") is True
+            # Require provider-specific official UI evidence, not old generic
+            # owner flags or a zero credit balance by itself.
+            state["billing"] = r.official_billing(provider) is True
+            q = r.agent_usage(provider)
+            if (q.get("auth") == "chatgpt" and q.get("plan") == "plus"
+                and q.get("ordinary_usage_allowed") is True
+                and q.get("credits_present") is False
+                and q.get("quota_exhausted") is False
+                and 0 <= time.time() - q["checked_at"] <= 60):
+                state["quota"] = "available"
+            state["eligible"] = (state["subscription"] and state["billing"] and state["quota"] == "available")
+        except Exception:
+            state["eligible"] = False
+        return state
+    def admission(self, provider):
+        # The default is deny even if provider observations happen to be valid.
+        return self.dispatch_authorize is not None and self.readiness(provider)["eligible"]
     def model(self, provider):
         return self.runtime.MODEL[provider]
     def submit(self, provider, prompt, reason, scope, effort, previous):
+        if not self.admission(provider):
+            raise PermissionError("native subscription admission denied")
+        exact_request = {"provider": provider, "model": self.model(provider), "scope": scope,
+                         "effort": effort, "previous_task": previous,
+                         "request_digest": digest(prompt, reason, scope, effort, previous)}
+        if self.dispatch_authorize(exact_request) is not True:
+            raise PermissionError("exact controller approval required")
         return self.jobs.agent_submit(provider, prompt, reason, scope, effort, previous)
     def status(self, task):
         return self.jobs.agent_task_status(task)
