@@ -1,0 +1,12 @@
+PASS viewport 360
+PASS viewport 390
+PASS viewport 412
+PASS viewport 768
+PASS viewport 1440
+PASS viewport 1920
+PASS synthetic lifecycle, reload, download, isolation, blocked live submit, manifest and empty CacheStorage
+PASS active network-only service worker
+PASS version change and reload (intercepted version fixture)
+PASS observed local v1.0 snapshot projected through isolated browser; no private screenshot or API write
+
+Python release tests: 4 passed. Fixed release manifest PWA asset inclusion: passed. Vite production build: exit 0; chunk size and upstream module directive warnings.
