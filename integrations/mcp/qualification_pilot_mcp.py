@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import uuid
 import sys
 import tempfile
 import time
@@ -47,6 +48,7 @@ async def main(dagu):
                 await call("runtime_submit",{**args(a),"workflow_version":"9.0.0"},True)
                 await call("runtime_submit",{**args(a),"idempotency_key":"unapproved"},True)
                 await call("runtime_submit",{**args(a),"goal":"Unapproved input"},True)
+                await call("runtime_status",{"run_id":str(uuid.uuid4())},True)
                 assert await asyncio.to_thread(Dispatcher(Ledger(tmp),dagu=dagu).run_next)==run
                 assert (await call("runtime_status",{"run_id":run}))["state"]=="succeeded"
                 p=await call("runtime_events",{"run_id":run,"limit":2})
@@ -57,6 +59,22 @@ async def main(dagu):
                 second=(await call("runtime_submit",args(b)))["run_id"]
                 assert (await call("runtime_cancel",{"run_id":second}))["state"]=="canceled"
                 assert await asyncio.to_thread(Dispatcher(Ledger(tmp),dagu=dagu).run_next) is None
+                # Reconnect in a separate stdio process, still on the same private DB.
+                async with stdio_client(params) as (r2,w2):
+                    async with ClientSession(r2,w2) as reopened:
+                        await reopened.initialize()
+                        data=await reopened.call_tool("runtime_status",{"run_id":run})
+                        assert not data.isError and data.structuredContent["state"]=="succeeded"
+                # A distinct authenticated local session cannot read the first grant.
+                other_token=secrets.token_hex(32)
+                provision_fixture_grant(tmp,other_token,request("different-session"),time.time()+300)
+                other_params=StdioServerParameters(command=sys.executable,args=params.args,
+                    env={**env,"DVIR_PILOT_SESSION_TOKEN":other_token})
+                async with stdio_client(other_params) as (r3,w3):
+                    async with ClientSession(r3,w3) as other:
+                        await other.initialize()
+                        assert (await other.call_tool("runtime_status",{"run_id":run})).isError
+                        assert (await other.call_tool("runtime_cancel",{"run_id":run})).isError
                 revoke_fixture_grant(tmp,a["idempotency_key"])
                 await call("runtime_status",{"run_id":run},True)
                 await call("runtime_events",{"run_id":run},True)
@@ -66,6 +84,6 @@ async def main(dagu):
                 print(json.dumps({"handshake":True,"protocol":init.protocolVersion,"tools":len(tools),
                     "dagu_real":True,"persistent_run":True,"duplicate_same_id":True,
                     "event_replay":True,"artifact_receipts":6,"queued_cancel":True,
-                    "negative_mcp_calls":9,"network_calls":0,"provider_calls":0}))
+                    "negative_mcp_calls":12,"reconnect":True,"cross_session_denied":True,"network_calls":0,"provider_calls":0}))
 if __name__=="__main__":
     asyncio.run(main(sys.argv[1]))

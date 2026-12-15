@@ -15,8 +15,8 @@ import re
 import time
 
 from workflows.api import WorkflowAPI
-from workflows.contract import digest
-from workflows.ledger import Ledger
+from workflows.contract import canonical, digest
+from workflows.ledger import Ledger, event
 from workflows.library import fixture
 
 PRINCIPAL = "fixture-owner"
@@ -32,8 +32,42 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS mcp_pilot_grants (
  principal TEXT NOT NULL, project TEXT NOT NULL, workflow_id TEXT NOT NULL,
  workflow_version TEXT NOT NULL, definition_digest TEXT NOT NULL,
  input_digest TEXT NOT NULL, request_digest TEXT NOT NULL,
+ goal TEXT NOT NULL, definition_json TEXT NOT NULL,
  expires REAL NOT NULL, revoked INTEGER NOT NULL DEFAULT 0
  CHECK(revoked IN (0,1)))"""
+
+# These triggers are installed ONLY in a disposable pilot ledger. They protect
+# the real A8 dispatcher and subprocess steps, which reopen the same DB.
+# SQL clock has millisecond-scale resolution; deny slightly before expiry.
+def install_guards(db):
+    match = """g.request_key=r.request_key AND g.principal=r.principal
+       AND g.project=r.project AND g.definition_digest=r.definition_digest
+       AND g.request_digest=r.request_digest AND g.goal=r.goal
+       AND g.definition_json=r.definition AND g.revoked=0
+       AND g.expires>(julianday('now')-2440587.5)*86400.0+0.01"""
+    # Any run inserted into the pilot-only ledger must match a current grant.
+    insert_match = match.replace("r.", "NEW.")
+    db.execute(f"""CREATE TRIGGER IF NOT EXISTS pilot_insert_guard
+      BEFORE INSERT ON runs WHEN NOT EXISTS
+       (SELECT 1 FROM mcp_pilot_grants g WHERE {insert_match})
+      BEGIN SELECT RAISE(ABORT,'pilot admission denied'); END""")
+    # The binding cannot be rewritten by an ordinary runtime update.
+    db.execute("""CREATE TRIGGER IF NOT EXISTS pilot_run_binding_immutable
+      BEFORE UPDATE OF id,principal,project,request_key,request_digest,
+                       definition,definition_digest,goal ON runs
+      BEGIN SELECT RAISE(ABORT,'pilot binding immutable'); END""")
+    db.execute(f"""CREATE TRIGGER IF NOT EXISTS pilot_lease_guard
+      BEFORE UPDATE OF state ON runs WHEN NEW.state='running'
+      AND NOT EXISTS (SELECT 1 FROM mcp_pilot_grants g WHERE {insert_match})
+      BEGIN SELECT RAISE(ABORT,'pilot admission denied'); END""")
+    # Check again at both worker step acquisition and output commit. Revocation
+    # may race process creation, but no new step/receipt can commit after it.
+    db.execute(f"""CREATE TRIGGER IF NOT EXISTS pilot_node_guard
+      BEFORE UPDATE OF state,output,output_digest ON nodes
+      WHEN NEW.state IN ('running','succeeded','retry_pending','failed')
+      AND NOT EXISTS (SELECT 1 FROM runs r JOIN mcp_pilot_grants g ON {match}
+                      WHERE r.id=NEW.run_id)
+      BEGIN SELECT RAISE(ABORT,'pilot admission denied'); END""")
 
 def session_hash(token):
     if not isinstance(token, str) or TOKEN.fullmatch(token) is None:
@@ -70,16 +104,22 @@ def provision_fixture_grant(root, token, req, expires):
     ledger = Ledger(root)
     with ledger.tx() as db:
         db.execute(SCHEMA)
+        install_guards(db)
         # No replacing or transferring an existing key/grant to another session.
-        db.execute("INSERT INTO mcp_pilot_grants VALUES(?,?,?,?,?,?,?,?,?,?,0)",
+        db.execute("INSERT INTO mcp_pilot_grants VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0)",
                    (req["idempotency_key"], hashed, PRINCIPAL, PROJECT,
                     req["workflow_id"], req["workflow_version"], req["definition_digest"],
-                    req["input_digest"], fingerprint, expires))
+                    req["input_digest"], fingerprint, req["inputs"]["goal"], canonical(fixture()), expires))
 
 def revoke_fixture_grant(root, key):
     """Trusted controller only; serialized with guarded writes."""
     with Ledger(root).tx() as db:
         db.execute("UPDATE mcp_pilot_grants SET revoked=1 WHERE request_key=?", (key,))
+        # A queued revoked request is never leased. This is policy denial,
+        # not a user cancellation or proof of stopping an active process.
+        for row in db.execute("SELECT id FROM runs WHERE request_key=? AND state='queued'",(key,)).fetchall():
+            db.execute("UPDATE runs SET state='failed',reason='pilot grant revoked' WHERE id=?",(row["id"],))
+            event(db,row["id"],"failed",{"reason":"pilot grant revoked"})
 
 class GuardedLedger(Ledger):
     """Reuse A8 writes; recheck a request-bound policy inside their transaction."""

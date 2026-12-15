@@ -48,7 +48,12 @@ class RuntimeBridge:
                 raise ValueError("invalid workflow version")
             if not isinstance(request["input_digest"], str) or not re.fullmatch(r"[a-f0-9]{64}", request["input_digest"]):
                 raise ValueError("invalid input digest")
-        self._check(principal, project, "submit", request["workflow_id"])
+        # The policy target is the complete canonical request, never just workflow_id.
+        # Keep the four-field legacy fixture contract for existing local tests;
+        # the commissioned backend requires the explicit six-field contract.
+        from hashlib import sha256
+        canonical = json.dumps(request, sort_keys=True, separators=(",",":"), ensure_ascii=True, allow_nan=False)
+        self._check(principal, project, "submit", sha256(canonical.encode()).hexdigest())
         return self._backend.submit(principal, project, request)
 
     def status(self, principal, project, run_id):

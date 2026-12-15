@@ -8,11 +8,14 @@ import tempfile
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
+import uuid
 
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[2]))
 from workflows.contract import digest
 from workflows.library import fixture
 from workflows.ledger import Ledger
+from workflows.runtime import Dispatcher, execute_step
 from pilot_backend import PilotBackend, provision_fixture_grant, revoke_fixture_grant, PRINCIPAL, PROJECT
 from runtime_bridge import RuntimeBridge
 
@@ -80,16 +83,49 @@ class PilotTests(unittest.TestCase):
         revoke_fixture_grant(self.root,self.req["idempotency_key"])
         for method,args in [("submit",(self.req,)),("status",(run,)),("events",(run,0,1)),("artifacts",(run,0,1)),("cancel",(run,))]:
             with self.assertRaises(PermissionError): getattr(self.backend,method)(PRINCIPAL,PROJECT,*args)
-        self.assertEqual(Ledger(self.root).state(run)["state"],"queued")
+        self.assertEqual(Ledger(self.root).state(run)["state"],"failed")
 
     def test_expiry_and_tamper(self):
         run=self.submit()
-        with Ledger(self.root).tx() as db:
-            db.execute("UPDATE runs SET goal='tampered' WHERE id=?",(run,))
-        with self.assertRaises(PermissionError): self.backend.status(PRINCIPAL,PROJECT,run)
+        with self.assertRaises(sqlite3.IntegrityError):
+            with Ledger(self.root).tx() as db:
+                db.execute("UPDATE runs SET goal='tampered' WHERE id=?",(run,))
+        self.assertEqual(self.backend.status(PRINCIPAL,PROJECT,run)["state"],"queued")
         with Ledger(self.root).tx() as db:
             db.execute("UPDATE mcp_pilot_grants SET expires=0")
         with self.assertRaises(PermissionError): self.backend.submit(PRINCIPAL,PROJECT,self.req)
+
+    def test_revoked_dispatch_never_launches(self):
+        run=self.submit()
+        revoke_fixture_grant(self.root,self.req["idempotency_key"])
+        with patch("workflows.runtime.subprocess.Popen") as launch:
+            self.assertIsNone(Dispatcher(Ledger(self.root),"/usr/bin/true").run_next())
+            launch.assert_not_called()
+        self.assertEqual(Ledger(self.root).state(run)["state"],"failed")
+
+    def test_expired_dispatch_never_launches(self):
+        run=self.submit()
+        with Ledger(self.root).tx() as db:
+            db.execute("UPDATE mcp_pilot_grants SET expires=0")
+        with patch("workflows.runtime.subprocess.Popen") as launch:
+            with self.assertRaises(sqlite3.IntegrityError):
+                Dispatcher(Ledger(self.root),"/usr/bin/true").run_next()
+            launch.assert_not_called()
+        self.assertEqual(Ledger(self.root).state(run)["state"],"queued")
+
+    def test_revoked_worker_cannot_start_or_commit(self):
+        run=self.submit()
+        token=uuid.uuid4().hex
+        ledger=Ledger(self.root)
+        with ledger.tx() as db:
+            db.execute("UPDATE runs SET state='running',token=? WHERE id=?",(token,run))
+        revoke_fixture_grant(self.root,self.req["idempotency_key"])
+        with self.assertRaises(sqlite3.IntegrityError):
+            execute_step(ledger,run,token,"plan")
+        self.assertEqual(ledger.state(run)["nodes"][0]["attempts"],0)
+        with self.assertRaises(sqlite3.IntegrityError):
+            with ledger.tx() as db:
+                db.execute("UPDATE nodes SET state='succeeded',output='{}' WHERE run_id=? AND id='plan'",(run,))
 
     def test_concurrent_replay(self):
         with ThreadPoolExecutor(max_workers=4) as pool:
