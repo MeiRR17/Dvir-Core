@@ -64,7 +64,9 @@ async def main(dagu):
                     async with ClientSession(r2,w2) as reopened:
                         await reopened.initialize()
                         data=await reopened.call_tool("runtime_status",{"run_id":run})
-                        assert not data.isError and data.structuredContent["state"]=="succeeded"
+                        assert not data.isError
+                        restored=data.structuredContent or json.loads(next(c.text for c in data.content if c.type=="text"))
+                        assert restored["state"]=="succeeded"
                 # A distinct authenticated local session cannot read the first grant.
                 other_token=secrets.token_hex(32)
                 provision_fixture_grant(tmp,other_token,request("different-session"),time.time()+300)
@@ -81,9 +83,27 @@ async def main(dagu):
                 await call("runtime_artifacts",{"run_id":run},True)
                 await call("runtime_submit",args(a),True)
                 await call("runtime_cancel",{"run_id":run},True)
+                # Legacy entrypoint retains discovery compatibility but all unscoped
+                # provider/account/task calls fail before touching the runtime.
+                legacy_params=StdioServerParameters(command=sys.executable,
+                    args=[str(Path(__file__).resolve().parents[2]/"gateway"/"mcp_server.py")],
+                    env={k:v for k,v in env.items() if k!="DVIR_PILOT_SESSION_TOKEN"})
+                async with stdio_client(legacy_params) as (lr,lw):
+                    async with ClientSession(lr,lw) as legacy:
+                        await legacy.initialize()
+                        old_tools={t.name for t in (await legacy.list_tools()).tools}
+                        assert "agent_list" in old_tools
+                        assert not (await legacy.call_tool("agent_list",{})).isError
+                        for name, payload in [
+                            ("agent_health",{}),("agent_usage",{"provider":"codex"}),
+                            ("agent_status",{"task_id":run}),
+                            ("agent_prompt",{"provider":"codex","prompt":"Synthetic","reason":"test","scope":"synthetic"}),
+                            ("agent_resume",{"task_id":run,"prompt":"Synthetic","reason":"test"}),
+                            ("agent_review",{"provider":"codex","text":"Synthetic","reason":"test","scope":"synthetic"})]:
+                            assert (await legacy.call_tool(name,payload)).isError, name
                 print(json.dumps({"handshake":True,"protocol":init.protocolVersion,"tools":len(tools),
                     "dagu_real":True,"persistent_run":True,"duplicate_same_id":True,
                     "event_replay":True,"artifact_receipts":6,"queued_cancel":True,
-                    "negative_mcp_calls":12,"reconnect":True,"cross_session_denied":True,"network_calls":0,"provider_calls":0}))
+                    "negative_mcp_calls":18,"legacy_denials":6,"reconnect":True,"cross_session_denied":True,"network_calls":0,"provider_calls":0}))
 if __name__=="__main__":
     asyncio.run(main(sys.argv[1]))
