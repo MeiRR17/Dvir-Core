@@ -1,0 +1,18 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { emptyInventory, upsert, assess, validateInventory } from './inventory.mjs';
+const d="2026-01-01T00:00:00Z";
+let state=emptyInventory();
+for(const [k,s] of [["cable-management","declined"],["desk-lamp","owned_insufficient"],["display-switch","owned_adequate"],["network-port","missing"],["reading-light","missing"],["travel-dock","deferred"],["wall-power","owned_adequate"]]) state=upsert(state,k,s,d);
+test("adequate",()=>assert.equal((()=>assess(state,{capability:"display-switch",prerequisites:[],incrementalBenefitConfirmed:true}).decision==="exclude")(),true));
+test("declined",()=>assert.equal((()=>assess(state,{capability:"cable-management",prerequisites:[],incrementalBenefitConfirmed:true}).decision==="exclude")(),true));
+test("deferred",()=>assert.equal((()=>assess(state,{capability:"travel-dock",prerequisites:[],incrementalBenefitConfirmed:true}).decision==="exclude")(),true));
+test("missing prerequisite",()=>assert.equal((()=>assess(state,{capability:"reading-light",prerequisites:["network-port"],incrementalBenefitConfirmed:true}).decision==="exclude")(),true));
+test("unknown capability",()=>assert.equal((()=>assess(state,{capability:"unknown-item",prerequisites:[],incrementalBenefitConfirmed:true}).decision==="conditional")(),true));
+test("unknown prerequisite",()=>assert.equal((()=>assess(state,{capability:"reading-light",prerequisites:["unknown-item"],incrementalBenefitConfirmed:true}).decision==="conditional")(),true));
+test("unconfirmed benefit",()=>assert.equal((()=>assess(state,{capability:"reading-light",prerequisites:[],incrementalBenefitConfirmed:false}).decision==="conditional")(),true));
+test("eligible",()=>assert.equal((()=>assess(state,{capability:"reading-light",prerequisites:["wall-power"],incrementalBenefitConfirmed:true}).decision==="eligible_for_research")(),true));
+test("upgrade",()=>assert.equal((()=>assess(state,{capability:"desk-lamp",prerequisites:[],incrementalBenefitConfirmed:true}).decision==="eligible_for_research")(),true));
+test("correction",()=>assert.equal((()=>upsert(state,"desk-lamp","owned_adequate","2026-01-02T00:00:00Z").capabilities.find(x=>x.key==="desk-lamp").status==="owned_adequate")(),true));
+test("stale correction",()=>assert.equal((()=>{try{upsert(state,"desk-lamp","missing","2025-01-01T00:00:00Z");return false}catch{return true}})(),true));
+test("duplicate invalid",()=>assert.equal((()=>{try{validateInventory({...state,capabilities:[...state.capabilities,state.capabilities[0]]});return false}catch{return true}})(),true));
