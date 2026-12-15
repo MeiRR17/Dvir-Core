@@ -1,0 +1,42 @@
+name: A5 isolated runtime and release qualification
+on:
+  pull_request:
+    branches: [feature/macos-maintenance]
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: a5-fixture-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9afbd4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: dashboard-refine/package-lock.json
+      - name: Existing release and roadmap tests
+        run: |
+          python3 -m unittest discover -s planning -p test_release.py -v
+          python3 planning/validate.py
+      - name: Pinned frontend install and build
+        working-directory: dashboard-refine
+        run: |
+          /usr/bin/time -p npm ci --ignore-scripts --no-audit --no-fund
+          /usr/bin/time -p npm run build
+      - name: Isolated HTTP preview, injected rollback, SQLite crash and restore
+        run: python3 planning/a5_release_fixture.py --output "$RUNNER_TEMP/a5-evidence.json"
+      - name: Retain synthetic evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: a5-fixture-evidence
+          path: ${{ runner.temp }}/a5-evidence.json
+          if-no-files-found: error
+          retention-days: 7
