@@ -3,10 +3,14 @@ on:
   pull_request:
     paths:
       - 'integrations/portfolio/**'
+      - 'dashboard-refine/src/portfolio-client.js'
+      - 'dashboard-refine/src/PortfolioPicker.jsx'
+      - 'dashboard-refine/tests/a10-portfolio.mjs'
       - '.github/workflows/a10-portfolio-fixture.yml'
   push:
     branches:
       - 'workstream/dvir-core-a10-cycle-001'
+      - 'workstream/dvir-core-a10-cycle-002'
 permissions:
   contents: read
 jobs:
@@ -18,3 +22,4 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s integrations/portfolio -p 'test_*.py' -v
+      - run: node dashboard-refine/tests/a10-portfolio.mjs
