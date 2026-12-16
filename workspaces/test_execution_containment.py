@@ -31,12 +31,12 @@ for k,p in paths.items():
         out[k+"_write"]=True
     except OSError:out[k+"_write"]=False
 child_code="from pathlib import Path\\nassert Path("+repr(paths["inside"])+").read_text().startswith('inside')\\ntry: Path("+repr(paths["outside"])+").read_text()\\nexcept OSError: print('DENIED')\\nelse: print('READ')"
-child=subprocess.run([str(pathlib.Path(sys.executable).resolve()),"-c",child_code],capture_output=True,text=True)
+child=subprocess.run([canonical_python,"-c",child_code],capture_output=True,text=True)
 assert child.returncode==0,child.stderr
 assert child.stdout.strip() in ("DENIED","READ")
 out["child_outside_read"]=child.stdout.strip()=="READ"
 pathlib.Path(receipt).write_text(json.dumps(out))
-'''.replace("out={}","paths="+repr({"inside":str(inside),"outside":str(outside),"link":str(link),"traversal":str(state)+"/../outside"})+"\nreceipt="+repr(str(receipt))+"\nout={}"))
+'''.replace("out={}","paths="+repr({"inside":str(inside),"outside":str(outside),"link":str(link),"traversal":str(state)+"/../outside"})+"\nreceipt="+repr(str(receipt))+"\ncanonical_python="+repr(str(Path(sys.executable).resolve()))+"\nout={}"))
             exe.chmod(0o700)
             cmd,env=engine_command([str(exe)],state,work,{})
             self.assertNotIn("OPENAI_API_KEY",env)
