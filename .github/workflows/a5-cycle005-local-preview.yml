@@ -21,6 +21,10 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+      - name: Readiness transport regressions
+        env:
+          PYTHONPATH: planning
+        run: python3 -m unittest discover -s planning -p 'test_preview_readiness.py' -v
       - name: Exact checkout and fresh two-revision protected preview
         run: |
           test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"

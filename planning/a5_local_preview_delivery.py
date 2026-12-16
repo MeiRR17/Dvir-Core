@@ -16,6 +16,8 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
+from contextlib import contextmanager
 from urllib.parse import urlsplit
 import release
 import protected_preview as preview
@@ -43,6 +45,64 @@ def build(source,dest,sha,env,npm):
     run([npm,"run","build"],env,front,timeout=180)
     preview.commit_pin(dest,sha)
     return {k:release.sha(v) for k,v in release.manifest(dest).items() if k.startswith("refine/")}
+
+def startup_diagnostic(child,log):
+    # Only emit explicit stage names, duration, process status and the type
+    # of a terminal Python error. Never print arbitrary child logs or secrets.
+    log.seek(0,os.SEEK_END)
+    end=log.tell()
+    log.seek(max(0,end-65536))
+    lines=log.read().decode("utf-8",errors="replace").splitlines()
+    stages=[s for s in lines if s.startswith("preview-stage ") and len(s.split())==3
+            and s.split()[1] in {"startup","guard-acquired","recovery-complete","manifest-verified",
+                "session-created","import-product","fixture-provisioned","loopback-listening",
+                "api-health-passed","assets-health-passed","readiness-published"}
+            and all(c in "0123456789." for c in s.split()[2])]
+    errors=[s.split(":",1)[0] for s in lines if ":" in s and
+            s.split(":",1)[0].isidentifier() and s.split(":",1)[0].endswith(("Error","Exception"))]
+    return {"exit":child.poll(),"stages":stages,"error_types":errors[-3:]}
+
+def await_ready(child,root,launch_id,commit,manifest_sha,log,timeout=30):
+    # Exact path for this launch, not an unscoped glob over historical sessions.
+    state=root/("session-"+launch_id)
+    marker=state/"ready.json"
+    deadline=time.monotonic()+timeout
+    while True:
+        if child.poll() is not None:
+            raise RuntimeError("preview exited before readiness: "+json.dumps(startup_diagnostic(child,log)))
+        if marker.exists():
+            preview.private(state)
+            info=json.loads(release.regular(marker))
+            if (info.get("pid")!=child.pid or info.get("launch_id")!=launch_id or
+                info.get("commit")!=commit or info.get("manifest_sha256")!=manifest_sha or
+                info.get("storage_state")!=str(state/"browser.json")):
+                raise RuntimeError("readiness identity mismatch")
+            if child.poll() is not None:raise RuntimeError("preview exited after readiness")
+            return info
+        if time.monotonic()>=deadline:
+            raise RuntimeError("preview readiness deadline: "+json.dumps(startup_diagnostic(child,log)))
+        time.sleep(.05)
+
+@contextmanager
+def supervised_preview(script,root,sha,pointer,env):
+    launch_id=uuid.uuid4().hex
+    # A regular private file cannot fill a pipe while the parent is waiting.
+    # Use distinct read and write handles so diagnostics cannot move the
+    # child's file offset. Both are closed on every path.
+    with tempfile.TemporaryDirectory(prefix="preview-log-",dir=root) as folder:
+        path=Path(folder)/"startup.log"
+        fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+        with os.fdopen(fd,"wb") as output,path.open("rb") as log:
+            child=subprocess.Popen([sys.executable,"-u",str(script),"serve",str(root),
+                                    "--commit",sha,"--ready-id",launch_id],
+                                   env=env,stdout=output,stderr=subprocess.STDOUT)
+            try:
+                info=await_ready(child,root,launch_id,sha,pointer["manifest_sha256"],log)
+                yield info,startup_diagnostic(child,log)
+            finally:
+                if child.poll() is None:child.terminate()
+                try:child.wait(timeout=10)
+                except subprocess.TimeoutExpired:child.kill();child.wait(timeout=10)
 
 def qualify(source,sha,previous_sha):
     preview.commit_pin(source,sha)
@@ -97,16 +157,7 @@ protected_preview.prepare(Path(sys.argv[1]),Path(sys.argv[2]),sys.argv[3])
         if old==new or new["commit"]!=sha:raise AssertionError("candidate not selected")
         # Start the exact selected generation in an owned child and check the
         # private readiness handoff plus served content and authorization.
-        child=subprocess.Popen([sys.executable,str(script),"serve",str(root),"--commit",sha],
-                               env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
-        try:
-            deadline=time.monotonic()+30;ready=[]
-            while time.monotonic()<deadline and child.poll() is None:
-                ready=list(root.glob("session-*/ready.json"))
-                if ready:break
-                time.sleep(.05)
-            if not ready or len(ready)!=1:raise RuntimeError("no unique live readiness")
-            info=json.loads(ready[0].read_text())
+        with supervised_preview(script,root,sha,new,env) as (info,startup):
             u=urlsplit(info["origin"])
             if info["commit"]!=sha or u.hostname!="127.0.0.1" or u.scheme!="http":
                 raise AssertionError("wrong live identity")
@@ -133,10 +184,6 @@ protected_preview.prepare(Path(sys.argv[1]),Path(sys.argv[2]),sys.argv[3])
             for path,code in (("/api/v2/command-center",401),("/api/status",403),("/api/control-token",403),("/api/v2/portfolio",401)):
                 if request(path)[0]!=code:raise AssertionError("unauthorized route: "+path)
             cli("recover",sha,expected=1)  # lifetime lock must exclude mutation
-        finally:
-            if child.poll() is None:child.terminate()
-            try:child.communicate(timeout=10)
-            except subprocess.TimeoutExpired:child.kill();child.communicate(timeout=10)
         if json.loads(cli("recover",sha))!=new:raise AssertionError("stop changed selection")
         # An explicit cross-SHA rollback rechecks actual product health.
         if json.loads(cli("rollback",previous_sha))!=old:raise AssertionError("rollback mismatch")
@@ -163,6 +210,7 @@ protected_preview.prepare(Path(sys.argv[1]),Path(sys.argv[2]),sys.argv[3])
                 "previous_assets_verified":len(old_assets),"first_install_recovery":True,
                 "interrupted_switch_points":3,"repeated_recovery":True,
                 "health_gate":True,"actual_loopback_serve":True,"lifetime_lock":True,
+                "startup_diagnostics":startup,"launch_identity_verified":True,
                 "cross_sha_rollback":True,"wrong_sha_denied":True,"tamper_denied":True,
                 "unauthorized_routes_denied":4,"production_apply_denied":True,
                 "production_health_gap":"not-qualified","os_containment":"not-qualified",

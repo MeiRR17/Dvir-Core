@@ -36,3 +36,14 @@ preview or prove whole process sandboxing.
 A1/A4/A9: use selected generation and the private session ready.json handoff
 for browser/HTTP tests; A8 owns bounded execution. Do not switch source trees,
 reuse stale dist, or expose the local port. A0 owns actual commissioning.
+
+## Darwin readiness follow-up
+The previous macOS job failed with no unique live readiness. Its child output
+was discarded in finally; the original failure could not distinguish exit,
+backpressure, missing/stale marker or a slow stage. The supervisor now uses
+an exact per-launch identity and process-bound private marker; file-backed
+stdout/stderr has no pipe capacity deadlock, and bounded sanitized phase
+and exit diagnostics distinguish failures. Startup deadline stays 30s.
+Existing HTTP health, asset hashes, manifest and rollback checks are unchanged.
+Regression tests cover output larger than a pipe, stale handoffs, early exit
+and wrong process identity. No production or service changes.
