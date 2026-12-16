@@ -1,7 +1,7 @@
 """Fixed dashboard release manifest and reversible file transaction.
 No service controller invocation, no user data, no changes to Git.
 """
-import argparse,base64,fcntl,hashlib,json,os,plistlib,re,stat,subprocess,sys,tempfile,time
+import argparse,base64,fcntl,hashlib,json,os,plistlib,re,socket,stat,subprocess,sys,tempfile,time,uuid
 from contextlib import contextmanager
 from pathlib import Path
 import urllib.request
@@ -164,7 +164,8 @@ def restore(root,before):
             path=scoped(root,key)
             try:path.unlink()
             except FileNotFoundError:pass
-            else:sync_dir(path.parent)
+            # Repeat the directory flush even after an interrupted unlink.
+            if path.parent.is_dir():sync_dir(path.parent)
             checkpoint("delete:"+key)
     if previous(root,before)!=before:raise RuntimeError("Rollback verification failed")
 
@@ -209,7 +210,9 @@ def serve(root):
     with guard(root) as fd:
         recover_locked(root)
         os.set_inheritable(fd,True)
-        os.execv(sys.executable,[sys.executable,str(root/"server.py")])
+        # Never read stale timestamp-based bytecode from the previous release.
+        cache=root/(".release-pycache-"+uuid.uuid4().hex)
+        os.execv(sys.executable,[sys.executable,"-B","-X","pycache_prefix="+str(cache),str(root/"server.py")])
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):raise urllib.error.URLError('Unexpected redirect')
@@ -238,11 +241,20 @@ def require_guarded_launcher():
     cfg=plistlib.loads(regular(PLIST))
     if cfg.get("ProgramArguments")!=["/usr/bin/python3",str(LAUNCHER),"serve"] or cfg.get("Label")!=LABEL:
         raise RuntimeError("Guarded LaunchAgent migration required")
+    # A running legacy direct server does not hold the guard: refuse before stop.
+    try:
+        with guard(RUNTIME):pass
+    except BlockingIOError:pass
+    else:raise RuntimeError("Running dashboard guard not verified")
 def stop_dashboard():
     subprocess.run(["/bin/launchctl","bootout",DOMAIN+"/"+LABEL],check=True,timeout=15)
     # The launcher lock must be free before any mutation. A still-running
     # guarded server causes a hard failure rather than an unsafe update.
-    with guard(RUNTIME):pass
+    with guard(RUNTIME):
+        with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as probe:
+            probe.settimeout(1)
+            if probe.connect_ex(("127.0.0.1",8766))==0:
+                raise RuntimeError("Dashboard port still occupied; refusing release")
 def start_dashboard():
     subprocess.run(["/bin/launchctl","bootstrap",DOMAIN,str(PLIST)],check=True,timeout=15)
 def healthy(expected):

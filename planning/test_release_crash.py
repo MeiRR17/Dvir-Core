@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import release
 
@@ -89,3 +90,22 @@ class CrashTests(unittest.TestCase):
             self.assertNotEqual(self.child(root,"serve","none").returncode,0)
             self.assertEqual(release.previous(root,NEW),before)
             self.assertTrue((root/release.JOURNAL).exists())
+
+    def test_live_exec_holds_guard_until_exit(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            release.write(root,"server.py",b"from pathlib import Path\nimport time\nPath(__file__).with_name('ready').touch()\ntime.sleep(30)\n")
+            env=dict(os.environ,PYTHONPATH=str(Path(release.__file__).parent))
+            proc=subprocess.Popen([sys.executable,"-c",CHILD,str(root),"serve","none"],env=env)
+            try:
+                deadline=time.monotonic()+5
+                while not (root/"ready").exists() and time.monotonic()<deadline and proc.poll() is None:
+                    time.sleep(.02)
+                self.assertTrue((root/"ready").exists())
+                with self.assertRaises(BlockingIOError):
+                    release.transaction(root,{"server.py":b"new"},lambda:None,lambda x:None,lambda:None)
+                self.assertFalse((root/release.JOURNAL).exists())
+            finally:
+                if proc.poll() is None:proc.terminate()
+                proc.wait(timeout=5)
+            self.assertFalse(release.recover_pending(root))
