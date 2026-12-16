@@ -1,0 +1,63 @@
+// Run only against A4's authorized, isolated shared server. No server implementation here.
+// Supply an ephemeral Playwright storage-state file issued by A4's test setup.
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {chromium}=require(process.env.A1_PLAYWRIGHT||'../../integrations/mcp/node_modules/playwright');
+const origin=new URL(process.env.A1_SHARED_ORIGIN||'http://invalid.invalid');
+assert.equal(origin.protocol,'http:');assert.ok(['127.0.0.1','localhost'].includes(origin.hostname));
+assert.equal(origin.pathname,'/');assert.equal(origin.search,'');assert.equal(origin.hash,'');assert.equal(origin.username,'');assert.equal(origin.password,'');
+assert.equal(process.env.A1_SHARED_AUTHORIZED,'synthetic-pilot');
+const auth=process.env.A1_SHARED_STORAGE_STATE;assert.ok(auth&&fs.statSync(auth).isFile());
+const mode=process.env.A1_SHARED_CASE||'success';assert.ok(['success','cancel'].includes(mode));
+const goal=process.env.A1_SHARED_GOAL||'Synthetic report';assert.ok(goal.startsWith('Synthetic')&&goal.length<=200);
+const base=origin.origin+'/refine/#/command/',storageKey='dvir-a1-pending-request-v1';
+(async()=>{
+ const browser=await chromium.launch({channel:'chrome',headless:true});
+ try{
+  const ctx=await browser.newContext({viewport:{width:390,height:844},storageState:auth,serviceWorkers:'block'});
+  const response=await ctx.request.get(origin.origin+'/api/v2/command-center');
+  assert.equal(response.status(),200);assert.match(response.headers()['cache-control']||'',/\bno-store\b/i);
+  const initial=await response.json();assert.equal(initial.schema_version,'2.0');assert.equal(initial.execution_mode,'synthetic');assert.equal(initial.capabilities.approve,false);assert.equal(initial.approvals.length,0);assert.equal(initial.capabilities.submit,true);
+  const workflow=initial.workflows.find(w=>w.id==='P01-fixture'&&w.enabled);
+  assert.ok(workflow);const project=initial.projects.projects.find(p=>workflow.project_ids.includes(p.project_id));
+  const agent=initial.agents.find(a=>a.available&&workflow.agent_ids.includes(a.id));assert.ok(project&&agent);
+  let p=await ctx.newPage(),posts=0,canonical,key;
+  await p.goto(base+'new');await p.getByLabel('פרויקט',{exact:true}).selectOption(project.project_id);
+  await p.getByLabel('סוכן',{exact:true}).selectOption(agent.id);
+  await p.getByLabel('תהליך',{exact:true}).selectOption(workflow.id);
+  await p.getByLabel('מטרה',{exact:true}).fill(goal);
+  // Do not fabricate a backend reply: only discard the actual successful HTTP acknowledgment.
+  await ctx.route('**/api/v2/workflow-runs',async route=>{
+   if(route.request().method()!=='POST')return route.continue();
+   posts++;key=route.request().postDataJSON().idempotency_key;
+   const res=await route.fetch();assert.ok(res.ok(),'shared submission denied');
+   canonical=(await res.json()).run_id;assert.match(canonical,/^[a-f0-9-]{36}$/);
+   await route.abort('failed');
+  });
+  await p.getByRole('button',{name:'הגש משימה',exact:true}).click();
+  await p.getByText('קיימת הגשה שטרם יושבה מול השרת.').waitFor();
+  await p.getByText('תוצאת ההגשה אינה ידועה',{exact:false}).first().waitFor();
+  assert.ok(canonical&&key);assert.equal(await p.evaluate(k=>localStorage.getItem(k),storageKey),key);
+  await p.close();p=await ctx.newPage();await p.goto(base+'new');
+  await p.getByRole('button',{name:'פתח הרצה ששוחזרה'}).waitFor({timeout:30000});
+  await p.getByRole('button',{name:'פתח הרצה ששוחזרה'}).click();
+  await p.getByText(canonical,{exact:true}).waitFor();assert.ok(p.url().endsWith(canonical));
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),storageKey),null);assert.equal(posts,1);
+  await p.reload();await p.getByText(canonical,{exact:true}).waitFor();
+  await ctx.setOffline(true);await p.getByText('הנתונים אינם עדכניים; פעולות שינוי מושבתות.').waitFor({timeout:15000});
+  assert.equal(await p.getByRole('button',{name:'בקש ביטול'}).isDisabled(),true);
+  await ctx.setOffline(false);
+  if(mode==='cancel'){
+   const b=p.getByRole('button',{name:'בקש ביטול'});await b.waitFor();await b.click({timeout:15000});
+   await p.locator('.dc-panel .dc-item').first().getByText('canceled',{exact:true}).waitFor({timeout:90000});
+  }else{
+   await p.locator('.dc-panel .dc-item').first().getByText('succeeded',{exact:true}).waitFor({timeout:90000});
+   assert.ok(await p.locator('details').count()>0,'expected authoritative artifact receipts');
+  }
+  const events=await p.locator('.dc-events li').allTextContents();assert.ok(events.length>0);assert.equal(new Set(events.map(x=>x.split(' · ')[0])).size,events.length);
+  const final=await ctx.request.get(origin.origin+'/api/v2/command-center');assert.equal(final.status(),200);
+  const runs=(await final.json()).runs.filter(r=>r.run_id===canonical);assert.equal(runs.length,1);
+  assert.deepEqual(await p.evaluate(()=>caches.keys()),[]);
+  console.log('PASS shared A4 HTTP pilot '+mode+', dropped real acknowledgment, one POST, scoped recovery, reload, reconnect, authoritative event receipts');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e.name+': shared pilot test failed; inspect private local test output');process.exit(1)});
