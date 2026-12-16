@@ -87,6 +87,14 @@ def engine_command(argv, state, work, env):
     prefix=Path(sys.base_prefix).resolve(strict=True)
     if sys.platform=="darwin" and "Python.framework" in prefix.parts:
         paths[str(prefix)]="read"
+        # Exact Homebrew dylibs observed in this installed interpreter's
+        # sqlite3/hashlib/ssl extensions; no Cellar or lib-directory grant.
+        for name in ("/opt/homebrew/opt/sqlite/lib/libsqlite3.dylib",
+                     "/opt/homebrew/opt/openssl@3/lib/libcrypto.3.dylib",
+                     "/opt/homebrew/opt/openssl@3/lib/libssl.3.dylib"):
+            if Path(name).is_file():
+                paths[str(_file(name))]="read"
+                paths[name]="read"
     else:
         paths[str(Path(sysconfig.get_path("stdlib")).resolve(strict=True))]="read"
     # The qualification checkout contains product sources only in these
