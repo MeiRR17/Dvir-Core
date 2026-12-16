@@ -15,5 +15,5 @@ assert.deepEqual(await lookupSubmission(a),{status:'not_found'});assert.equal(re
 globalThis.fetch=async()=>new Response(JSON.stringify({run_id:'bad'}),{headers:{'content-type':'application/json'}});await assert.rejects(lookupSubmission(a));assert.equal(readPending(storage),a);
 assert.equal(clearPending(a,storage),true);assert.equal(readPending(storage),null);
 assert.throws(()=>withJournal(()=>{},{}));let lock;assert.equal(await withJournal(()=>42,{request:(name,opts,fn)=>{lock=opts.mode;return Promise.resolve(fn())}}),42);assert.equal(lock,'exclusive');
-map.set(STORAGE_KEY,'invalid');assert.throws(()=>readPending(storage));assert.throws(()=>writePending(a,storage));
+map.set(STORAGE_KEY,'invalid key!');assert.throws(()=>readPending(storage));assert.throws(()=>writePending(a,storage));
 console.log('PASS opaque journal, cross-tab lock boundary, same-origin no-store GET, committed lookup, unknown/denied retention and invalid response');

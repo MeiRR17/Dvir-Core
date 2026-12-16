@@ -7,7 +7,7 @@ permissions:
 jobs:
   recovery:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -33,3 +33,22 @@ jobs:
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:4173/refine/ >/dev/null && break; sleep 1; done
           A1_PREVIEW=http://127.0.0.1:4173/refine/ A1_PLAYWRIGHT="$GITHUB_WORKSPACE/integrations/mcp/node_modules/playwright" node tests/a1-recovery-browser.cjs
+
+      - name: Checkout exact A4 product server into disposable sibling
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: e7f2e1e868bb486c82a67c56791c187f0ec2c159
+          path: a4-source
+          persist-credentials: false
+      - name: Actual shared product HTTP, Dagu and browser
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/a1-dagu"
+          cd "$RUNNER_TEMP/a1-dagu"
+          curl --fail --silent --show-error --location --max-time 90 -o dagu.tar.gz https://github.com/dagucloud/dagu/releases/download/v2.27.0/dagu_2.27.0_linux_amd64.tar.gz
+          echo 'a9045768c9777d0b938585696e0491bc0ce46fbeb0419989b34fde63a0cc6f85  dagu.tar.gz' | sha256sum --check
+          tar -xzf dagu.tar.gz
+          binary=$(find "$PWD" -type f -name dagu -print -quit)
+          test -n "$binary" && test -x "$binary"
+          cd "$GITHUB_WORKSPACE"
+          python3 dashboard-refine/tests/a1-shared-qualification.py "$GITHUB_WORKSPACE/a4-source" "$binary"

@@ -64,7 +64,7 @@ export default function LiveCommand({live,section,link,navigate}){
  const canSubmit=fresh&&data.capabilities.submit&&!!data.csrf_token&&!!selected&&agents.some(a=>a.id===agent&&a.available)&&projects.some(p=>p.project_id===project)&&!!approved&&!busy&&!checking&&!journal.blocked&&(!journal.key||(journal.key===approved.idempotency_key&&recoveryStatus==='missing'))&&!recovered;
  const canCancel=fresh&&data.capabilities.cancel&&!!data.csrf_token&&['queued','eligible','leased','running','paused','pause_requested','waiting_approval'].includes(run?.state)&&!busy;
  const canApprove=a=>fresh&&data.capabilities.approve&&!!data.csrf_token&&a.expires_at>Date.now()/1000&&!busy;
- useEffect(()=>{setNotice('');if(section!=='new'){setGrantKey('');setProject('');setAgent('');setWorkflow('');setGrantKey('')}},[section,runId]);
+ useEffect(()=>{setNotice('');if(section!=='new'){setGrantKey('');setProject('');setAgent('');setWorkflow('')}},[section,runId]);
  // Read-only reconciliation on startup/reconnect. Absence and denial remain unknown.
  async function reconcile(key=journal.key){
   if(!key||!fresh||checking||sending.current)return;setChecking(true);setNotice('');setRecoveryStatus('unknown');

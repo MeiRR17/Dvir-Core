@@ -17,7 +17,7 @@ const base=origin.origin+'/refine/#/command/',storageKey='dvir-a1-pending-reques
   const ctx=await browser.newContext({viewport:{width:390,height:844},storageState:auth,serviceWorkers:'block'});
   const response=await ctx.request.get(origin.origin+'/api/v2/command-center');
   assert.equal(response.status(),200);assert.match(response.headers()['cache-control']||'',/\bno-store\b/i);
-  const initial=await response.json();assert.equal(initial.schema_version,'2.0');assert.equal(initial.execution_mode,'synthetic');assert.equal(initial.capabilities.approve,false);assert.equal(initial.approvals.length,0);assert.equal(initial.capabilities.submit,true);
+  const initial=await response.json();assert.equal(initial.schema_version,'2.0');assert.equal(initial.execution_mode,'synthetic');assert.equal(initial.capabilities.approve,false);assert.equal(initial.approvals.length,0);assert.equal(initial.projects.projects.length,1);assert.deepEqual(initial.projects.edges,[]);assert.equal(initial.resources.reserved_jobs,0);assert.equal(initial.capabilities.submit,true);
   const workflow=initial.workflows.find(w=>w.id==='P01-fixture'&&w.enabled);
   assert.ok(workflow);const project=initial.projects.projects.find(p=>workflow.project_ids.includes(p.project_id));
   const agent=initial.agents.find(a=>a.available&&workflow.agent_ids.includes(a.id));assert.ok(project&&agent);
@@ -37,7 +37,7 @@ const base=origin.origin+'/refine/#/command/',storageKey='dvir-a1-pending-reques
   });
   await p.getByRole('button',{name:'הגש משימה',exact:true}).click();
   await p.getByText('קיימת הגשה שטרם יושבה מול השרת.').waitFor();
-  await p.getByText('תוצאת ההגשה אינה ידועה',{exact:false}).first().waitFor();
+  await p.getByRole('button',{name:'פתח הרצה ששוחזרה'}).waitFor({timeout:30000});
   assert.ok(canonical&&key);assert.equal(await p.evaluate(k=>localStorage.getItem(k),storageKey),key);
   await p.close();p=await ctx.newPage();await p.goto(base+'new');
   await p.getByRole('button',{name:'פתח הרצה ששוחזרה'}).waitFor({timeout:30000});
