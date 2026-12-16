@@ -17,7 +17,7 @@ from workflows.contract import digest
 from workflows.library import fixture
 from workflows.ledger import Ledger
 from workflows.runtime import Dispatcher
-from test_portfolio import catalog
+from integrations.portfolio.test_portfolio import catalog
 
 def qualify(case,dagu):
     with tempfile.TemporaryDirectory(prefix="a1-c004-") as d:

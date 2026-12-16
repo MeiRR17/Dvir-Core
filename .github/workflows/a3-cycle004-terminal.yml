@@ -1,7 +1,7 @@
 name: A3 C004 process group terminal proof
 on:
   push:
-    branches: [workstream/dvir-core-a3-cycle-004]
+    branches: [workstream/dvir-core-a3-cycle-004, integration/cycle-004-qualification]
   pull_request:
     branches: [integration/cycle-003-qualification]
     paths:

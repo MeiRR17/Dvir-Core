@@ -1,7 +1,7 @@
 name: A9 CYCLE-004 independent release qualification
 on:
   push:
-    branches: [workstream/dvir-core-a9-cycle-004]
+    branches: [workstream/dvir-core-a9-cycle-004, integration/cycle-004-qualification]
 permissions:
   contents: read
 jobs:
@@ -15,12 +15,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify exact source and test-only diff
+      - name: Verify exact source and appropriate branch scope
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git merge-base --is-ancestor "12a711fc9f059ba11cbb6e0c13b108a6025a75e2" HEAD
           git diff --name-only 12a711fc9f059ba11cbb6e0c13b108a6025a75e2 HEAD
-          test -z "$(git diff --name-only 12a711fc9f059ba11cbb6e0c13b108a6025a75e2 HEAD | grep -v -E '^planning/(test_a9_integrated_c004.py|a9_c004_harness.py|A9_CYCLE_004_QUALIFICATION.md)$|^\.github/workflows/a9-integrated-c004.yml$' || true)"
+          if [ "$GITHUB_REF_NAME" = "workstream/dvir-core-a9-cycle-004" ]; then
+            test -z "$(git diff --name-only 12a711fc9f059ba11cbb6e0c13b108a6025a75e2 HEAD | grep -v -E '^planning/(test_a9_integrated_c004.py|a9_c004_harness.py|A9_CYCLE_004_QUALIFICATION.md)$|^\.github/workflows/a9-integrated-c004.yml$' || true)"
+          fi
+          git diff --exit-code HEAD -- .
       - name: Original seven plus C003 independent gates and protected preview gates
         run: python3 -m unittest -v planning.test_a9_integrated_c004
       - name: Release crash and recovery tests
@@ -45,12 +48,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify exact source and test-only diff
+      - name: Verify exact source and appropriate branch scope
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git merge-base --is-ancestor "12a711fc9f059ba11cbb6e0c13b108a6025a75e2" HEAD
           git diff --name-only 12a711fc9f059ba11cbb6e0c13b108a6025a75e2 HEAD
-          test -z "$(git diff --name-only 12a711fc9f059ba11cbb6e0c13b108a6025a75e2 HEAD | grep -v -E '^planning/(test_a9_integrated_c004.py|a9_c004_harness.py|A9_CYCLE_004_QUALIFICATION.md)$|^\.github/workflows/a9-integrated-c004.yml$' || true)"
+          if [ "$GITHUB_REF_NAME" = "workstream/dvir-core-a9-cycle-004" ]; then
+            test -z "$(git diff --name-only 12a711fc9f059ba11cbb6e0c13b108a6025a75e2 HEAD | grep -v -E '^planning/(test_a9_integrated_c004.py|a9_c004_harness.py|A9_CYCLE_004_QUALIFICATION.md)$|^\.github/workflows/a9-integrated-c004.yml$' || true)"
+          fi
+          git diff --exit-code HEAD -- .
       - name: Verify official Dagu 2.27.0 archive and binary
         run: |
           curl --fail --location --silent --show-error --max-time 120 'https://github.com/dagucloud/dagu/releases/download/v2.27.0/dagu_2.27.0_linux_amd64.tar.gz' -o "$RUNNER_TEMP/dagu.tar.gz"
@@ -92,12 +98,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify exact source and test-only diff
+      - name: Verify exact source and appropriate branch scope
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git merge-base --is-ancestor "12a711fc9f059ba11cbb6e0c13b108a6025a75e2" HEAD
           git diff --name-only 12a711fc9f059ba11cbb6e0c13b108a6025a75e2 HEAD
-          test -z "$(git diff --name-only 12a711fc9f059ba11cbb6e0c13b108a6025a75e2 HEAD | grep -v -E '^planning/(test_a9_integrated_c004.py|a9_c004_harness.py|A9_CYCLE_004_QUALIFICATION.md)$|^\.github/workflows/a9-integrated-c004.yml$' || true)"
+          if [ "$GITHUB_REF_NAME" = "workstream/dvir-core-a9-cycle-004" ]; then
+            test -z "$(git diff --name-only 12a711fc9f059ba11cbb6e0c13b108a6025a75e2 HEAD | grep -v -E '^planning/(test_a9_integrated_c004.py|a9_c004_harness.py|A9_CYCLE_004_QUALIFICATION.md)$|^\.github/workflows/a9-integrated-c004.yml$' || true)"
+          fi
+          git diff --exit-code HEAD -- .
       - name: Verify official Dagu 2.27.0 archive and binary
         run: |
           curl --fail --location --silent --show-error --max-time 120 'https://github.com/dagucloud/dagu/releases/download/v2.27.0/dagu_2.27.0_linux_amd64.tar.gz' -o "$RUNNER_TEMP/dagu.tar.gz"

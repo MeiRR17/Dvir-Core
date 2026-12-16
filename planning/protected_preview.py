@@ -117,7 +117,7 @@ def start_product(root,directory,m):
          "definition_digest":digest(definition),"input_digest":digest({"goal":goal}),
          "idempotency_key":uuid.uuid4().hex,"inputs":{"goal":goal}}
     provision_fixture_grant(state/"runs",token,req,time.time()+600,integrated=True)
-    from test_portfolio import catalog
+    from integrations.portfolio.test_portfolio import catalog
     cat=state/"catalog.json"
     release.write(state,"catalog.json",json.dumps(catalog()).encode())
     http=create_server(0,state/"runs",cat,"gh:1")
