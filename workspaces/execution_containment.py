@@ -5,7 +5,9 @@ exec/app-server/turn/start. Scope includes the allocated synthetic state, exact
 engine executable, interpreter/runtime and trusted product code. Not a native
 provider credential boundary or proof of descendant quiescence.
 """
+import hashlib
 import json
+import re
 import os
 from pathlib import Path
 import stat
@@ -90,9 +92,30 @@ def engine_command(argv, state, work, env):
                            capture_output=True,text=True,timeout=15)
     if version.returncode or version.stdout.strip()!=PIN:
         raise PermissionError("pinned sandbox executable unavailable")
+    socket_args=[]
+    # Dagu 2.27.0 hardcodes /tmp/@dagu_<identity>_<md5-prefix>.sock on
+    # Unix. Permit precisely this run's local IPC endpoint on macOS, not
+    # /tmp, all Unix sockets, localhost TCP, or external network.
+    if exe.name=="dagu":
+        if sys.platform!="darwin":
+            raise PermissionError("Dagu scoped Unix socket not qualified on this platform")
+        if (len(argv)!=7 or argv[1:3]!=["start","--dagu-home"]
+            or argv[3]!=str(home) or argv[4]!="--run-id"
+            or not re.fullmatch(r"[0-9a-f]{32}",argv[5])
+            or Path(argv[6]).resolve()!=work/"workflow.yaml"):
+            raise PermissionError("exact Dagu fixture invocation required")
+        v=subprocess.run([str(exe),"version"],env=safe,cwd=work,capture_output=True,text=True,timeout=15)
+        if v.returncode or v.stdout.strip()!="2.27.0":
+            raise PermissionError("unqualified Dagu socket convention")
+        tag=hashlib.md5(("workflow"+argv[5]).encode(),usedforsecurity=False).hexdigest()[:6]
+        socket=Path("/tmp").resolve()/("@dagu_workflow_"+tag+".sock")
+        if os.path.lexists(socket):
+            raise PermissionError("Dagu run socket already exists")
+        paths[str(socket)]="write"
+        socket_args=["--allow-unix-socket",str(socket)]
     fs="{"+",".join(json.dumps(k,ensure_ascii=False)+"="+json.dumps(v) for k,v in paths.items())+"}"
     args=[str(cli),"-c",'default_permissions="dvir_engine"',
           "-c","permissions.dvir_engine.filesystem="+fs,
           "-c","permissions.dvir_engine.network.enabled=false",
-          "sandbox","--",*cmd]
+          "sandbox",*socket_args,"--",*cmd]
     return args,safe
