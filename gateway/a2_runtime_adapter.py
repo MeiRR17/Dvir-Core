@@ -59,14 +59,14 @@ class ExistingGateway:
     def model(self, provider):
         return self.runtime.MODEL[provider]
     def submit(self, provider, prompt, reason, scope, effort, previous):
-        # Before read-only account probes or consuming an A6 lease: the actual
-        # native process boundary must be commissioned. Fixture backends unchanged.
-        self.runtime.require_native_execution()
-        if not self.admission(provider):
-            raise PermissionError("native subscription admission denied")
         exact_request = {"provider": provider, "model": self.model(provider), "scope": scope,
                          "effort": effort, "previous_task": previous,
                          "request_digest": digest(prompt, reason, scope, effort, previous)}
+        # Resolve the same existing A6 gate before account probes/reservation.
+        # The resolver remains fail-closed until commissioned.
+        self.runtime.require_native_execution("prepare",exact_request,None)
+        if not self.admission(provider):
+            raise PermissionError("native subscription admission denied")
         if self.dispatch_authorize(exact_request) is not True:
             raise PermissionError("exact controller approval required")
         return self.jobs.agent_submit(provider, prompt, reason, scope, effort, previous)

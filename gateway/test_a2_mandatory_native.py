@@ -21,9 +21,12 @@ class MandatoryNative(unittest.TestCase):
             launch.assert_not_called()
         self.assertEqual(list((self.root/"tasks").glob("*")),[])
     def test_worker_forged_queue_record_denied(self):
-        r.save({"task_id":self.tid,"provider":"codex","status":"queued","scope":"synthetic"})
+        exact=r.exact_native_request("codex","fixture","test","synthetic","high",None)
+        r.save({"task_id":self.tid,"provider":"codex","status":"queued","scope":"synthetic",
+                "effort":"high","resume_task":None,"requested_model":exact["model"],
+                "request_digest":exact["request_digest"]})
         envelope={"_task_id":self.tid,"provider":"codex","scope":"synthetic",
-                  "prompt":"fixture","reason":"test","effort":"high"}
+                  "prompt":"fixture","reason":"test","effort":"high","resume_task":None}
         with patch("sys.stdin",io.StringIO(json.dumps(envelope))),patch("subprocess.Popen") as launch:
             with self.assertRaises(PermissionError):jobs.worker(self.tid)
             launch.assert_not_called()
@@ -44,7 +47,12 @@ class MandatoryNative(unittest.TestCase):
         authorize.assert_not_called()
     def test_no_env_switch(self):
         with patch.dict("os.environ",{"DVIR_NATIVE_ENABLED":"1","DVIR_NATIVE_APPROVED":"1"}):
-            with self.assertRaises(PermissionError):r.require_native_execution()
+            req=r.exact_native_request("codex","fixture","test","synthetic","high",None)
+            with self.assertRaises(PermissionError):r.require_native_execution("launch",req,self.tid)
+    def test_exact_request_matches_adapter_digest(self):
+        from a2_runtime_adapter import digest
+        req=r.exact_native_request("codex","fixture","test","synthetic","high",None)
+        self.assertEqual(req["request_digest"],digest("fixture","test","synthetic","high",None))
     def test_profile_minimum_read_only_no_network(self):
         s=profile(self.root/"workspace")
         self.assertIn('":minimal" = "read"',s)

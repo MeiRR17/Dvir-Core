@@ -262,25 +262,48 @@ def verified_resume(task_id,provider,scope):
         raise ValueError("invalid resume workspace")
     return prev
 
-def require_native_execution():
-    """SEC-004/005 commissioning boundary, not a configurable allow switch.
+def exact_native_request(provider,prompt,reason,scope,effort,previous):
+    from hashlib import sha256
+    raw=json.dumps((prompt,reason,scope,effort,previous),ensure_ascii=False,separators=(",",":"))
+    return {"provider":provider,"model":MODEL[provider],"scope":scope,"effort":effort,
+            "previous_task":previous,"request_digest":sha256(raw.encode()).hexdigest()}
 
-    At this source pin no cross-process verifier of the authenticated native
-    grant and A6 reservation exists. The synthetic pilot grant is NOT a native
-    grant, a NativeGate callback/receipt alone is NOT revocation proof, and the
-    legacy CLI read-only sandbox has failed the outside-read sentinel.
-    Do not enable until A0/A6/A8/A3 integrate and independently qualify an exact
-    durable grant, active lease, worker fence and supported isolation.
-    No caller input, environment variable or billing observation can open it.
+def resolve_native_gate(request,native_task):
+    """Trusted-controller commissioning point, intentionally unavailable at this pin.
+
+    A6 PR #66 NativeGate.claim requires a fresh, exact reconstructed gate from
+    fixed private controller state. A4/A8 have only a synthetic grant issuer.
+    No job-supplied database, callable, path, token, environment flag or boolean
+    may supply this gate. The owner must qualify the native issuer and complete
+    OS isolation/containment before a reviewed controller binds this function.
     """
-    raise PermissionError("native execution uncommissioned: verified grant, A6 lease and isolation required")
+    raise PermissionError("native execution uncommissioned: exact grant, A6 lease and isolation required")
+
+def require_native_execution(stage="prepare",request=None,native_task=None):
+    """Use A6's existing atomic claim state machine, not a second grant store."""
+    if stage not in ("prepare","launch","worker","provider") or type(request) is not dict:
+        raise PermissionError("exact native request required")
+    if request.get("provider")!="codex" or request.get("model")!=MODEL["codex"]:
+        raise PermissionError("native provider/model unqualified")
+    if stage!="prepare":
+        if not isinstance(native_task,str) or str(uuid.UUID(native_task))!=native_task:
+            raise PermissionError("exact native task required")
+    gate=resolve_native_gate(request,native_task)
+    from dashboard.resource_final_admission import NativeGate
+    if type(gate) is not NativeGate or gate.request!=request or not callable(getattr(gate,"claim",None)):
+        raise PermissionError("verified A6 native gate unavailable")
+    if stage!="prepare" and gate.claim(stage,request,native_task) is not True:
+        raise PermissionError("current grant or reserved native lease denied")
+    return gate
 
 def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=None, _task_id=None):
     if provider not in MODEL or effort not in EFFORT[provider]:raise ValueError("unsupported provider or effort; no fallback")
     if scope not in ("public","synthetic") or not reason.strip() or not 0<len(prompt)<=24000:raise ValueError("explicit reason and approved context required")
     if any(os.environ.get(k) for k in BAD_ENV):raise ValueError("credential/provider override present")
-    # Deny before any provider subprocess, quota probe, task write or lock.
-    require_native_execution()
+    # Direct synchronous calls cannot bypass the worker's one-use claim.
+    if _task_id is None:raise PermissionError("native worker task required")
+    exact=exact_native_request(provider,prompt,reason,scope,effort,resume_task)
+    require_native_execution("prepare",exact,_task_id)
     if _task_id and cancellation_requested(_task_id):return {"status":"cancelled"}
     # One concurrent turn per provider, across MCP and CLI invocations.
     with open(ROOT/"locks"/provider,"a") as lock:
@@ -312,8 +335,8 @@ def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=No
             if prev:args+=[prev["session_id"]]
         args+=["-"]
         try:
-            # Mandatory recheck at the actual provider process creation boundary.
-            require_native_execution()
+            # A6 rechecks exact grant, active reservation, quota and phase.
+            require_native_execution("provider",exact,task_id)
             p=subprocess.Popen(args,cwd=cwd,env=env(),stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True)
             out=collect_output(p, "Text-only consultation. Do not use tools or access files.\n"+prompt, d)
             texts=[];observed=set();sid=None;done=False;unexpected=False;quota=[];provider_error=None
