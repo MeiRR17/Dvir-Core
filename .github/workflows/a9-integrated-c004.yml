@@ -1,0 +1,118 @@
+name: A9 CYCLE-004 independent release qualification
+on:
+  push:
+    branches: [workstream/dvir-core-a9-cycle-004]
+permissions:
+  contents: read
+jobs:
+  gates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: .:workspaces:maintenance:maintenance/workspaces-planning:dashboard:gateway:integrations/mcp:planning:shared
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact source and test-only diff
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "12a711fc9f059ba11cbb6e0c13b108a6025a75e2"
+          git diff --name-only HEAD^ HEAD
+          test -z "$(git diff --name-only HEAD^ HEAD | grep -v -E '^planning/(test_a9_integrated_c004.py|a9_c004_harness.py|A9_CYCLE_004_QUALIFICATION.md)$|^\.github/workflows/a9-integrated-c004.yml$' || true)"
+      - name: Original seven plus C003 independent gates and protected preview gates
+        run: python3 -m unittest -v planning.test_a9_integrated_c004
+      - name: Release crash and recovery tests
+        if: ${{ always() && !cancelled() }}
+        run: PYTHONPATH=planning python3 -m unittest discover -s planning -p 'test_release*.py' -v
+      - name: Actual owned worker stop and worker journal
+        if: ${{ always() && !cancelled() }}
+        run: PYTHONPATH=workspaces:gateway:maintenance:maintenance/workspaces-planning python3 -m unittest discover -s workspaces -p 'test_*worker*.py' -v
+      - name: Native admission and owned child fixture
+        if: ${{ always() && !cancelled() }}
+        run: PYTHONPATH=gateway:shared python3 -m unittest discover -s gateway -p 'test_a2_native*.py' -v
+      - name: Resource reservation regression
+        if: ${{ always() && !cancelled() }}
+        run: PYTHONPATH=.:dashboard:shared python3 -m unittest discover -s dashboard -p 'test_resource_admission.py' -v
+  dagu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact source and test-only diff
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "12a711fc9f059ba11cbb6e0c13b108a6025a75e2"
+          git diff --name-only HEAD^ HEAD
+          test -z "$(git diff --name-only HEAD^ HEAD | grep -v -E '^planning/(test_a9_integrated_c004.py|a9_c004_harness.py|A9_CYCLE_004_QUALIFICATION.md)$|^\.github/workflows/a9-integrated-c004.yml$' || true)"
+      - name: Verify official Dagu 2.27.0 archive and binary
+        run: |
+          curl --fail --location --silent --show-error --max-time 120 'https://github.com/dagucloud/dagu/releases/download/v2.27.0/dagu_2.27.0_linux_amd64.tar.gz' -o "$RUNNER_TEMP/dagu.tar.gz"
+          echo "a9045768c9777d0b938585696e0491bc0ce46fbeb0419989b34fde63a0cc6f85  $RUNNER_TEMP/dagu.tar.gz" | sha256sum --check -
+          mkdir "$RUNNER_TEMP/dagu-bin"
+          tar -xzf "$RUNNER_TEMP/dagu.tar.gz" -C "$RUNNER_TEMP/dagu-bin"
+          binary=$(find "$RUNNER_TEMP/dagu-bin" -type f -name dagu -print -quit)
+          test -x "$binary"
+          "$binary" version
+          echo "DVIR_TEST_DAGU=$binary" >> "$GITHUB_ENV"
+      - name: Actual Dagu all mandatory suites no skips
+        env:
+          PYTHONPATH: .:integrations/mcp:workspaces:maintenance:maintenance/workspaces-planning:shared
+        run: |
+          python3 - <<'PY'
+          import unittest
+          from workflows import test_workflows,test_integrated_fixture,test_authoritative_runtime
+          suite=unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromModule(m) for m in (test_workflows,test_integrated_fixture,test_authoritative_runtime))
+          r=unittest.TextTestRunner(verbosity=2).run(suite)
+          if r.skipped or not r.wasSuccessful():raise SystemExit(1)
+          PY
+  product:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact source and test-only diff
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "12a711fc9f059ba11cbb6e0c13b108a6025a75e2"
+          git diff --name-only HEAD^ HEAD
+          test -z "$(git diff --name-only HEAD^ HEAD | grep -v -E '^planning/(test_a9_integrated_c004.py|a9_c004_harness.py|A9_CYCLE_004_QUALIFICATION.md)$|^\.github/workflows/a9-integrated-c004.yml$' || true)"
+      - name: Verify official Dagu 2.27.0 archive and binary
+        run: |
+          curl --fail --location --silent --show-error --max-time 120 'https://github.com/dagucloud/dagu/releases/download/v2.27.0/dagu_2.27.0_linux_amd64.tar.gz' -o "$RUNNER_TEMP/dagu.tar.gz"
+          echo "a9045768c9777d0b938585696e0491bc0ce46fbeb0419989b34fde63a0cc6f85  $RUNNER_TEMP/dagu.tar.gz" | sha256sum --check -
+          mkdir "$RUNNER_TEMP/dagu-bin"
+          tar -xzf "$RUNNER_TEMP/dagu.tar.gz" -C "$RUNNER_TEMP/dagu-bin"
+          binary=$(find "$RUNNER_TEMP/dagu-bin" -type f -name dagu -print -quit)
+          test -x "$binary"
+          "$binary" version
+          echo "DVIR_TEST_DAGU=$binary" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Actual product HTTP and MCP on same source
+        run: |
+          python3 -m venv "$RUNNER_TEMP/a9-venv"
+          "$RUNNER_TEMP/a9-venv/bin/python" -m pip install --disable-pip-version-check 'mcp==1.30.0'
+          "$RUNNER_TEMP/a9-venv/bin/python" planning/a9_c004_harness.py http "$DVIR_TEST_DAGU"
+      - name: Build and JS regression
+        if: ${{ always() && !cancelled() }}
+        run: |
+          node dashboard-refine/tests/a1-recovery.mjs
+          node dashboard-refine/tests/a10-portfolio.mjs
+          npm ci --prefix dashboard-refine --ignore-scripts --no-audit --no-fund
+          npm run build --prefix dashboard-refine
+          npm ci --prefix integrations/mcp --ignore-scripts --no-audit --no-fund
+      - name: Actual product Playwright acceptance
+        if: ${{ always() && !cancelled() }}
+        run: |
+          test -x "$DVIR_TEST_DAGU"
+          test -d dashboard-refine/dist
+          CI=true python3 planning/a9_c004_harness.py browser "$DVIR_TEST_DAGU"
