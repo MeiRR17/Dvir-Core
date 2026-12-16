@@ -1,7 +1,8 @@
 """Persistent local task submission, polling and cooperative cancellation."""
 import json, os, pathlib, subprocess, sys, time, uuid, fcntl, stat
 import runtime as r
-ACTIVE={"queued","running"}
+from runtime import exact_native_request, require_native_execution
+ACTIVE={"queued","running","outcome_unknown"}
 def agent_submit(provider, prompt, reason, scope, effort="xhigh", resume_task=None):
     r.setup()
     if provider not in r.MODEL or effort not in r.EFFORT[provider]:
@@ -13,9 +14,9 @@ def agent_submit(provider, prompt, reason, scope, effort="xhigh", resume_task=No
     if resume_task:
         r.verified_resume(resume_task,provider,scope)
     tid=str(uuid.uuid4())
-    exact=r.exact_native_request(provider,prompt,reason,scope,effort,resume_task)
+    exact=exact_native_request(provider,prompt,reason,scope,effort,resume_task)
     # A6 claim commits before any task record or worker process.
-    r.require_native_execution("launch",exact,tid)
+    require_native_execution("launch",exact,tid)
     d={"task_id":tid,"provider":provider,"requested_model":r.MODEL[provider],
        "scope":scope,"effort":effort,"reason":reason,"status":"queued","execution_kind":"queued_worker","submitted_at":time.time(),
        "request_digest":exact["request_digest"],"resume_task":resume_task}
@@ -41,19 +42,21 @@ def worker(tid):
         if (type(a) is not dict or set(a)!={"provider","prompt","reason","scope","effort","resume_task","_task_id"}
             or a["_task_id"]!=tid):
             raise PermissionError("exact queued task envelope required")
-        exact=r.exact_native_request(a["provider"],a["prompt"],a["reason"],a["scope"],a["effort"],a["resume_task"])
+        exact=exact_native_request(a["provider"],a["prompt"],a["reason"],a["scope"],a["effort"],a["resume_task"])
         if (d.get("status")!="queued" or d.get("request_digest")!=exact["request_digest"]
             or any(d.get(k)!=a[k] for k in ("provider","scope","effort","resume_task"))
             or d.get("requested_model")!=exact["model"]):
             raise PermissionError("queued task binding mismatch")
         # Reconstruct the gate from trusted controller state; never deserialize it.
-        r.require_native_execution("worker",exact,tid)
+        require_native_execution("worker",exact,tid)
         try:
             result=r.agent_prompt(**a)
             if "task_id" not in result:
                 d.update(result,finished_at=time.time());r.save(d)
         except Exception as e:
-            d=r.agent_status(tid);d.update(status="failed",error=type(e).__name__,finished_at=time.time());r.save(d)
+            d=r.agent_status(tid)
+            d.update(status="outcome_unknown",error=type(e).__name__,finished_at=time.time())
+            r.save(d)
 
 def worker_lock_state(task_id):
     """Observe a known job lock without creating it or signalling any process."""

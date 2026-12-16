@@ -174,7 +174,7 @@ def stop_child(p):
             except ProcessLookupError:pass
             p.wait()
 
-def collect_output(p, prompt, d, timeout=180):
+def collect_output(p, prompt, d, timeout=180, owned_group=None):
     """Bounded native JSONL stream. Store only assistant text, never reasoning or tool payloads."""
     import threading
     def feed():
@@ -217,10 +217,21 @@ def collect_output(p, prompt, d, timeout=180):
                     d["partial_output"]=(d.get("partial_output","")+text+"\n")[-24000:]
                     save(d)
         if buf:lines.append(buf.decode("utf-8",errors="replace"))
-        p.wait(timeout=max(0.1,deadline-time.monotonic()))
+        if owned_group is None:
+            # Legacy local synthetic collector test only. Native execution always
+            # supplies the exact A3 owned group; never reap ahead of group proof.
+            p.wait(timeout=max(0.1,deadline-time.monotonic()))
+        else:
+            while not owned_group.leader_exited():
+                if cancellation_requested(d["task_id"]):raise TaskCancelled()
+                if time.monotonic()>=deadline:raise TimeoutError("turn timeout")
+                time.sleep(.025)
+            owned_group.stop()
         if cancellation_requested(d["task_id"]):raise TaskCancelled()
         return "\n".join(lines)
-    finally:stop_child(p)
+    finally:
+        if owned_group is None:stop_child(p)
+        else:owned_group.stop()
 
 def codex_turn_context(session_id,cwd):
     """Read only selected local metadata from a gateway-owned session.
@@ -334,11 +345,17 @@ def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=No
             args+=["--ignore-user-config","--ignore-rules","--skip-git-repo-check","-m",MODEL[provider],"-c",'model_reasoning_effort="'+effort+'"',"--json"]
             if prev:args+=[prev["session_id"]]
         args+=["-"]
+        # A3 process group proof is mandatory for native execution; no fallback
+        # to leader-only wait or signaling a persisted PID.
+        from workspaces.owned_process_tree import OwnedProcessGroup, Unconfirmed
+        if not all(hasattr(os,k) for k in ("waitid","P_PID","WEXITED","WNOHANG","WNOWAIT")):
+            raise PermissionError("native process ownership proof unsupported")
         try:
             # A6 rechecks exact grant, active reservation, quota and phase.
             require_native_execution("provider",exact,task_id)
             p=subprocess.Popen(args,cwd=cwd,env=env(),stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True)
-            out=collect_output(p, "Text-only consultation. Do not use tools or access files.\n"+prompt, d)
+            group=OwnedProcessGroup(p)
+            out=collect_output(p, "Text-only consultation. Do not use tools or access files.\n"+prompt, d, owned_group=group)
             texts=[];observed=set();sid=None;done=False;unexpected=False;quota=[];provider_error=None
             for line in out.splitlines():
                 try:x=json.loads(line)
@@ -379,6 +396,7 @@ def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=No
             else:
                 d["status"]="completed" if verified else "completed_model_unverified"
                 d["result"]="\n".join(texts)
+        except Unconfirmed:d.update(status="outcome_unknown",error="owned process group quiescence unconfirmed")
         except ProviderQuotaStop:d.update(status="blocked",error="native quota/overage event; stopped without fallback")
         except UnexpectedNativeEffect:d.update(status="failed",error="unexpected native tool event")
         except TaskCancelled:d.update(status="cancelled")

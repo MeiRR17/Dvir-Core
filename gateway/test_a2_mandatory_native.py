@@ -20,6 +20,15 @@ class MandatoryNative(unittest.TestCase):
                 jobs.agent_submit("codex","fixture","test","synthetic","high")
             launch.assert_not_called()
         self.assertEqual(list((self.root/"tasks").glob("*")),[])
+    def test_a9_mocked_runtime_still_denies_before_spawn(self):
+        fake=Mock()
+        fake.MODEL={"codex":"fixture"};fake.EFFORT={"codex":{"high"}}
+        fake.BAD_ENV=();fake.ROOT=self.root
+        fake.env.return_value={};fake.official_billing.return_value=False
+        with patch.object(jobs,"r",fake),patch("subprocess.Popen") as launch:
+            with self.assertRaises(PermissionError):
+                jobs.agent_submit("codex","Synthetic","test","synthetic","high")
+            launch.assert_not_called()
     def test_worker_forged_queue_record_denied(self):
         exact=r.exact_native_request("codex","fixture","test","synthetic","high",None)
         r.save({"task_id":self.tid,"provider":"codex","status":"queued","scope":"synthetic",
