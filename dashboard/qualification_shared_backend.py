@@ -159,7 +159,7 @@ async def qualify(dagu):
                     assert s["state"]=="succeeded",s
                     m=await mcp("runtime_status",{"run_id":run})
                     assert m==s
-                    expected_contract="a6-canonical-v1" if hasattr(resource_admission,"CanonicalAdmission") else "a6-shared-fixture"
+                    expected_contract="a6-canonical-v1"
                     assert s["integration"]["phase"]=="completed" and s["integration"]["resource_contract"]==expected_contract
                     assert s["integration"]["release_state"]=="released"
                     assert s["integration"]["provider_state"]=="completed" and s["integration"]["session_id"]

@@ -24,10 +24,15 @@ class IntegratedTests(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory(prefix="dvir-c002-")
         self.l=Ledger(self.tmp.name)
         self.auth=lambda p,j,o,t:p=="fixture-owner" and j=="fixture"
-        self.b=RuntimeBridge(WorkflowAPI(self.l,self.auth,integrated=True),self.auth)
+        import secrets
+        from integrations.mcp.pilot_backend import PilotBackend,provision_fixture_grant
+        self.token=secrets.token_hex(32)
         self.p,self.j="fixture-owner","fixture"
-        self.req={"workflow_id":"P01-fixture","definition_digest":digest(fixture()),
+        self.req={"workflow_id":"P01-fixture","workflow_version":fixture()["version"],"definition_digest":digest(fixture()),
+                  "input_digest":digest({"goal":"Synthetic integrated report"}),
                   "idempotency_key":"c002","inputs":{"goal":"Synthetic integrated report"}}
+        provision_fixture_grant(self.tmp.name,self.token,self.req,time.time()+300)
+        self.b=RuntimeBridge(PilotBackend(self.tmp.name,self.token),self.auth)
         self.r=self.b.submit(self.p,self.j,self.req)["run_id"]
         self.children=[]
     def tearDown(self):
@@ -75,7 +80,7 @@ class IntegratedTests(unittest.TestCase):
         return s
     def test_end_to_end_idempotency_retry_and_reuse(self):
         self.assertEqual(self.b.submit(self.p,self.j,self.req)["run_id"],self.r)
-        with self.assertRaises(ValueError):
+        with self.assertRaises((ValueError,PermissionError)):
             self.b.submit(self.p,self.j,dict(self.req,inputs={"goal":"different"}))
         with self.assertRaises(PermissionError):self.b.status("other",self.j,self.r)
         self.assertEqual(Dispatcher(self.l,DAGU).run_next(),self.r)
@@ -85,7 +90,10 @@ class IntegratedTests(unittest.TestCase):
         page=self.b.events(self.p,self.j,self.r,0,2)
         next_page=self.b.events(self.p,self.j,self.r,page["next_cursor"],2)
         self.assertEqual([x["seq"] for x in page["items"]+next_page["items"]],[1,2,3,4])
-        second=self.b.submit(self.p,self.j,dict(self.req,idempotency_key="second"))["run_id"]
+        from integrations.mcp.pilot_backend import provision_fixture_grant
+        req=dict(self.req,idempotency_key="second")
+        provision_fixture_grant(self.tmp.name,self.token,req,time.time()+300)
+        second=self.b.submit(self.p,self.j,req)["run_id"]
         self.assertEqual(Dispatcher(self.l,DAGU).run_next(),second)
         self.assert_success(second)
     def test_real_cancellation_releases_after_confirmed_terminal(self):
@@ -102,10 +110,10 @@ class IntegratedTests(unittest.TestCase):
         p=self.launch(); self.wait_submitted(p)
         self.assert_lease("reserved")
         p.kill(); p.wait(timeout=5)
-        self.assertEqual(Dispatcher(Ledger(self.tmp.name),DAGU).run_next(),self.r)
-        s=self.assert_success()
-        self.assertEqual(s["nodes"][1]["attempts"],3)
-        self.assertIn("reconciled",[e["kind"] for e in s["events"]])
+        self.assertIsNone(Dispatcher(Ledger(self.tmp.name),DAGU).run_next())
+        s=self.l.state(self.r)
+        self.assertEqual(s["state"],"outcome_unknown")
+        self.assertEqual(s["integration"]["release_state"],"reserved")
         time.sleep(.5)
         self.assertEqual(self.l.state(self.r)["last_event_sequence"],s["last_event_sequence"])
     def test_real_crash_with_cancel_request_reconciles_lease(self):
@@ -114,8 +122,8 @@ class IntegratedTests(unittest.TestCase):
         p.kill();p.wait(timeout=5)
         Dispatcher(Ledger(self.tmp.name),DAGU).run_next()
         s=self.l.state(self.r)
-        self.assertEqual(s["state"],"canceled",s)
-        self.assert_lease("released")
+        self.assertEqual(s["state"],"outcome_unknown",s)
+        self.assert_lease("reserved")
     def test_lost_ack_holds_lease_no_replay(self):
         with self.l.tx() as db:db.execute("UPDATE integration_links SET fault='lost_ack' WHERE run_id=?",(self.r,))
         self.assertEqual(Dispatcher(self.l,DAGU).run_next(),self.r)
@@ -132,7 +140,7 @@ class IntegratedTests(unittest.TestCase):
         Dispatcher(self.l,DAGU).run_next()
         s=self.l.state(self.r)
         self.assertEqual(s["state"],"failed",s)
-        self.assertEqual(s["integration"]["phase"],"denied")
+        self.assertEqual(s["integration"]["phase"],"new")
         self.assertIsNone(s["integration"]["session_id"])
         self.assertIsNone(s["integration"]["release_state"])
         with self.l.connection() as db:

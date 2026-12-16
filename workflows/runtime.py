@@ -153,6 +153,17 @@ def execute_step(ledger, run, token, id):
         event(db,run,"node_"+state,{"node_id":id,"attempt":attempt,"output_digest":digest(output) if output is not None else None})
     return 0 if state=="succeeded" else TRANSIENT if state=="retry_pending" else FAILED
 
+def _owned_group_exited(p):
+    if p.poll() is None:
+        return False
+    try:
+        os.killpg(p.pid,0)
+    except ProcessLookupError:
+        return True
+    except OSError:
+        return False
+    return False
+
 def _stop_owned(p):
     if p.poll() is not None:
         return
@@ -182,32 +193,11 @@ class Dispatcher:
                 WHERE r.state='cancel_requested' AND (i.phase NOT IN ('new','denied','stopped') OR r.token IS NOT NULL)""").fetchall()
         for row in candidates:
             run=row["id"]
-            if row["resource_contract"]=="a6-canonical-v1" and row["release_state"]=="reserved":
-                # Restart cannot certify the old Dagu process group is gone.
-                with self.ledger.tx() as db:
-                    db.execute("UPDATE nodes SET state='outcome_unknown' WHERE run_id=? AND state='running'",(run,))
-                    db.execute("UPDATE integration_links SET phase='unknown' WHERE run_id=?",(run,))
-                    db.execute("UPDATE runs SET state='outcome_unknown',reason='old engine stop unverified' WHERE id=?",(run,))
-                    event(db,run,"outcome_unknown",{"reason":"canonical stop recovery requires quiescence"})
-                continue
-            token=uuid.uuid4().hex
             with self.ledger.tx() as db:
-                db.execute("UPDATE runs SET token=? WHERE id=? AND state='cancel_requested'",(token,run))
-                event(db,run,"cancel_recovery_fenced",{})
-            from .integrated_fixture import settle
-            try:
-                settled=settle(self.ledger,run,token)
-            except (RuntimeError,ValueError,PermissionError,OSError,sqlite3.Error):
-                settled=False
-            with self.ledger.tx() as db:
-                db.execute("UPDATE nodes SET state='interrupted' WHERE run_id=? AND state='running'",(run,))
-                if not settled:
-                    db.execute("UPDATE integration_links SET phase='unknown' WHERE run_id=?",(run,))
-                denied=policy_denial(db,run)
-                target=("failed" if denied else "canceled") if settled else "outcome_unknown"
-                db.execute("UPDATE runs SET state=?,token=NULL,reason=? WHERE id=? AND token=?",
-                           (target,(denied or "cancel recovery settled") if settled else "cancel outcome unknown",run,token))
-                event(db,run,target,{"reconciled":settled})
+                db.execute("UPDATE nodes SET state='outcome_unknown' WHERE run_id=? AND state='running'",(run,))
+                db.execute("UPDATE integration_links SET phase='unknown' WHERE run_id=?",(run,))
+                db.execute("UPDATE runs SET state='outcome_unknown',reason='old engine stop unverified' WHERE id=?",(run,))
+                event(db,run,"outcome_unknown",{"reason":"restart requires independent quiescence"})
 
     def run_next(self):
         lockpath=self.ledger.root/"dispatcher.lock"
@@ -236,6 +226,10 @@ class Dispatcher:
                     return None
                 run=r["id"]
                 definition=json.loads(r["definition"])
+                if policy_denial(db,run):
+                    db.execute("UPDATE runs SET state='failed',reason='dispatch denied' WHERE id=?",(run,))
+                    event(db,run,"failed",{"reason":"dispatch denied"})
+                    return run
                 integrated=db.execute("SELECT 1 FROM integration_links WHERE run_id=?",(run,)).fetchone() is not None
                 request=digest({"definition":definition,"goal":r["goal"],**({"mode":"integrated-fixture"} if integrated else {})})
                 if digest(definition)!=r["definition_digest"] or digest(definition)!=digest(fixture()) or request!=r["request_digest"]:
@@ -248,22 +242,22 @@ class Dispatcher:
                 event(db,run,"leased",{"engine_run_ref":engine_ref,"worker":"local-fixture"})
                 integrated=db.execute("SELECT 1 FROM integration_links WHERE run_id=?",(run,)).fetchone() is not None
                 pilot=guarded(db)
-                if pilot:
-                    from .integrated_fixture import canonical_available,reserve_canonical
-                    if canonical_available():
-                        try:
-                            reserve_canonical(self.ledger,db,run,token,engine_ref)
-                        except PermissionError:
-                            db.execute("UPDATE runs SET state='failed',token=NULL,reason='canonical resource denied' WHERE id=?",(run,))
-                            event(db,run,"failed",{"reason":"canonical resource denied"})
-                            return run
+                from .integrated_fixture import reserve_canonical
+                db.execute("SAVEPOINT canonical_admission")
+                try:
+                    reserve_canonical(self.ledger,db,run,token,engine_ref)
+                    db.execute("RELEASE canonical_admission")
+                except (PermissionError,ImportError,sqlite3.Error):
+                    db.execute("ROLLBACK TO canonical_admission")
+                    db.execute("RELEASE canonical_admission")
+                    db.execute("UPDATE runs SET state='failed',token=NULL,reason='canonical resource denied' WHERE id=?",(run,))
+                    event(db,run,"failed",{"reason":"canonical resource denied"})
+                    return run
             code, reason = None, None
             p=None
             try:
-                if pilot:
-                    # Reserve through actual SharedAdmission before process creation.
-                    from .integrated_fixture import prepare
-                    prepare(self.ledger,run,token)
+                from .integrated_fixture import prepare
+                prepare(self.ledger,run,token)
                 work=self.ledger.root/"engine"/engine_ref
                 work.mkdir(mode=0o700,parents=True,exist_ok=False)
                 home=work/"home"
@@ -281,13 +275,8 @@ class Dispatcher:
                         state=db.execute("SELECT state,token FROM runs WHERE id=?",(run,)).fetchone()
                         if denied or state["state"]!="running" or state["token"]!=token or time.time()>=r["deadline"]:
                             raise PermissionError(denied or "launch authority lost")
-                        if pilot:
-                            lease=db.execute("""SELECT 1 FROM integration_links i JOIN leases l
-                                ON l.task=i.task_id AND l.lease=i.lease_id
-                                WHERE i.run_id=? AND l.state='reserved'""",(run,)).fetchone()
-                            if not lease: raise PermissionError("fixture reservation missing")
-                            from .integrated_fixture import assert_canonical
-                            assert_canonical(self.ledger,db,run,token)
+                        from .integrated_fixture import assert_canonical
+                        assert_canonical(self.ledger,db,run,token)
                         p=subprocess.Popen([self.dagu,"start","--dagu-home",str(home),"--run-id",engine_ref,str(dag)],
                             cwd=work,env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
                     while p.poll() is None:
@@ -308,7 +297,10 @@ class Dispatcher:
                         _stop_owned(p)
                     except subprocess.SubprocessError:
                         reason="engine termination unconfirmed"
-            settled=True
+            owned_engine_exited=(p is None or _owned_group_exited(p)) and reason!="engine termination unconfirmed"
+            if not owned_engine_exited:
+                reason="engine termination unconfirmed"
+            settled=owned_engine_exited
             if integrated:
                 with self.ledger.connection() as db:
                     rstate=db.execute("SELECT state FROM runs WHERE id=?",(run,)).fetchone()[0]
@@ -323,7 +315,7 @@ class Dispatcher:
                 if (rstate=="cancel_requested" or reason is not None or (code!=0 and rstate!="pause_requested")) and phase not in ("new","denied","completed"):
                     from .integrated_fixture import settle
                     try:
-                        settled=settle(self.ledger,run,token)
+                        settled=settle(self.ledger,run,token) and owned_engine_exited
                     except (RuntimeError,ValueError,PermissionError,OSError,sqlite3.Error):
                         settled=False
             with self.ledger.tx() as db:
@@ -378,7 +370,7 @@ class Dispatcher:
                         db.execute("UPDATE runs SET state=?,reason=? WHERE id=?",(target,reason,run))
                         try:
                             released=settle_canonical(self.ledger,db,run,token,engine_ref,
-                                owned_engine_exited=(p is None or p.poll() is not None) and reason!="engine termination unconfirmed")
+                                owned_engine_exited=owned_engine_exited)
                         except (PermissionError,RuntimeError,sqlite3.Error):
                             released=False
                         if not released:

@@ -104,25 +104,27 @@ class LedgerTests(unittest.TestCase):
             db.execute("UPDATE nodes SET state='running',attempts=1 WHERE run_id=? AND id='execute'",(r,))
         with self.l.tx() as db:self.l.reconcile(db)
         s=self.l.state(r)
-        self.assertEqual(s["state"],"queued")
-        self.assertEqual(s["nodes"][1]["state"],"retry_pending")
+        self.assertEqual(s["state"],"outcome_unknown")
+        self.assertEqual(s["nodes"][1]["state"],"outcome_unknown")
         self.assertEqual(execute_step(self.l,r,token,"execute"),BLOCKED)
         self.assertIn("outcome_unknown",[e["kind"] for e in s["events"]])
-        self.assertIn("reconciled",[e["kind"] for e in s["events"]])
+        self.assertNotIn("reconciled",[e["kind"] for e in s["events"]])
     def test_unknown_attempt_exhausted(self):
         r=self.submit()
         with self.l.tx() as db:
             db.execute("UPDATE runs SET state='outcome_unknown' WHERE id=?",(r,))
             db.execute("UPDATE nodes SET state='outcome_unknown',attempts=1 WHERE run_id=? AND id='plan'",(r,))
         with self.l.tx() as db:self.l.reconcile(db)
-        self.assertEqual(self.l.state(r)["state"],"failed")
+        self.assertEqual(self.l.state(r)["state"],"outcome_unknown")
     def test_api_default_deny_and_scope(self):
         req={"workflow_id":"P01-fixture","definition_digest":digest(fixture()),
              "idempotency_key":"api","inputs":{"goal":"Synthetic"}}
         with self.assertRaises(PermissionError):
             WorkflowAPI(self.l,lambda *args:False).submit("fixture-owner","fixture",req)
         api=WorkflowAPI(self.l,lambda p,j,o,t:p=="fixture-owner" and j=="fixture")
-        r=api.submit("fixture-owner","fixture",req)["run_id"]
+        with self.assertRaises(PermissionError):
+            api.submit("fixture-owner","fixture",req)
+        r=self.submit("api","Synthetic") # inert record; no dispatch authority
         self.assertEqual(api.status("fixture-owner","fixture",r)["state"],"queued")
         self.assertEqual(api.events("fixture-owner","fixture",r,0,1)["items"][0]["seq"],1)
         with self.assertRaises(PermissionError):api.status("other","fixture",r)
@@ -139,7 +141,10 @@ class LedgerTests(unittest.TestCase):
             self.assertEqual(self.l.state(r)["state"],"queued")
     def test_false_engine_success_is_not_completion(self):
         r=self.submit()
-        self.assertEqual(Dispatcher(self.l,"/usr/bin/true").run_next(),r)
+        from unittest.mock import patch
+        with patch("workflows.runtime.subprocess.Popen") as launch:
+            self.assertIsNone(Dispatcher(self.l,"/usr/bin/true").run_next())
+            launch.assert_not_called()
         s=self.l.state(r)
         self.assertEqual(s["state"],"failed")
         self.assertIsNone(s["nodes"][-1]["output"])
@@ -149,8 +154,19 @@ class RealDaguTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(prefix="dvir-a8-real-")
         self.l=Ledger(self.tmp.name)
-        self.r=self.l.submit("fixture-owner","fixture","key","Synthetic report",fixture())
+        import secrets
+        self.token=secrets.token_hex(32)
+        self.r=self.approved("key","Synthetic report")
         self.children=[]
+    def approved(self,key,goal):
+        from integrations.mcp.pilot_backend import provision_fixture_grant,PilotBackend
+        d=fixture()
+        req={"workflow_id":d["id"],"workflow_version":d["version"],"definition_digest":digest(d),
+             "input_digest":digest({"goal":goal}),"idempotency_key":key,"inputs":{"goal":goal}}
+        with self.l.connection() as db:
+            exists=db.execute("SELECT 1 FROM mcp_pilot_grants WHERE request_key=?",(key,)).fetchone() if db.execute("SELECT 1 FROM sqlite_master WHERE name='mcp_pilot_grants'").fetchone() else None
+        if not exists:provision_fixture_grant(self.tmp.name,self.token,req,time.time()+300)
+        return PilotBackend(self.tmp.name,self.token).submit("fixture-owner","fixture",req)["run_id"]
     def tearDown(self):
         for p in self.children:
             if p.poll() is None:p.terminate();p.wait(timeout=10)
@@ -180,7 +196,7 @@ class RealDaguTests(unittest.TestCase):
     def test_real_retry_review_fix_checkpoint_and_replay(self):
         self.assertEqual(Dispatcher(self.l,DAGU).run_next(),self.r)
         s=self.assert_success()
-        self.assertEqual(self.l.submit("fixture-owner","fixture","key","Synthetic report",fixture()),self.r)
+        self.assertEqual(self.approved("key","Synthetic report"),self.r)
         self.assertIsNone(Dispatcher(Ledger(self.tmp.name),DAGU).run_next())
         self.assertEqual(self.l.state(self.r)["last_event_sequence"],s["last_event_sequence"])
         api=WorkflowAPI(self.l,lambda *args:True)
@@ -189,18 +205,16 @@ class RealDaguTests(unittest.TestCase):
         second=api.events("fixture-owner","fixture",self.r,first["next_cursor"],2)
         self.assertEqual([e["seq"] for e in first["items"]+second["items"]],[1,2,3,4])
     def test_real_fifo_bounded_drain(self):
-        second=self.l.submit("fixture-owner","fixture","key2","Second synthetic report",fixture())
+        second=self.approved("key2","Second synthetic report")
         self.assertEqual(drain(Dispatcher(self.l,DAGU),2),[self.r,second])
         self.assert_success()
         self.assertEqual(self.l.state(second)["state"],"succeeded")
         self.assertEqual(drain(Dispatcher(self.l,DAGU),1),[])
     def test_real_pause_resume(self):
         p=self.launch();self.await_retry(p)
-        self.assertEqual(self.l.control(self.r,"pause"),"pause_requested")
+        with self.assertRaises(PermissionError):
+            self.l.control(self.r,"pause")
         self.assertEqual(p.wait(timeout=20),0)
-        self.assertEqual(self.l.state(self.r)["state"],"paused")
-        self.l.control(self.r,"resume")
-        self.assertEqual(Dispatcher(self.l,DAGU).run_next(),self.r)
         self.assert_success()
         self.assertEqual(self.l.state(self.r)["nodes"][0]["attempts"],1)
     def test_real_cancel(self):
@@ -215,11 +229,11 @@ class RealDaguTests(unittest.TestCase):
         p=self.launch();self.await_retry(p)
         p.kill();p.wait(timeout=5)
         # Re-open durable state as a fresh dispatcher, not an in-memory simulation.
-        self.assertEqual(Dispatcher(Ledger(self.tmp.name),DAGU).run_next(),self.r)
-        s=self.assert_success()
-        self.assertIn("reconciled",[e["kind"] for e in s["events"]])
+        self.assertIsNone(Dispatcher(Ledger(self.tmp.name),DAGU).run_next())
+        s=self.l.state(self.r)
+        self.assertEqual(s["state"],"outcome_unknown")
+        self.assertEqual(s["integration"]["release_state"],"reserved")
         self.assertEqual(s["nodes"][0]["attempts"],1)
-        # Old child may finish its bounded retry; fence prevents writes.
         time.sleep(2.2)
         self.assertEqual(self.l.state(self.r)["last_event_sequence"],s["last_event_sequence"])
     def test_real_deadline(self):
