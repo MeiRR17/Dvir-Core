@@ -203,6 +203,46 @@ class NativeTests(unittest.TestCase):
             self.assertTrue(n.settle(lambda:t))
             self.assertEqual(g.active(),[])
 
+    def test_prepare_and_exact_a3_terminal_binding(self):
+        import subprocess,sys
+        from workspaces.owned_process_tree import OwnedProcessGroup
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as d:
+            n,g,task,ctx,req,billing,quiescent,authority,registry,usage=self.native_fixture(d)
+            billing.return_value=True
+            self.assertTrue(n.prepare(req))
+            self.assertFalse(n.prepare({**req,"scope":"public"}))
+            self.assertEqual(g.active(),[])
+            self.assertTrue(n(req))
+            tid=str(uuid.uuid4())
+            self.assertFalse(n.prepare(req,tid))
+            self.assertTrue(n.claim("launch",req,tid))
+            self.assertTrue(n.claim("worker",req,tid))
+            self.assertTrue(n.prepare(req,tid))
+            self.assertFalse(n.prepare(req,str(uuid.uuid4())))
+            self.assertTrue(n.claim("provider",req,tid))
+            self.assertFalse(n.prepare(req,tid))
+            # Fixed synthetic child only: no provider or credential access.
+            p=subprocess.Popen([sys.executable,"-c","import time; time.sleep(10)"],start_new_session=True)
+            group=OwnedProcessGroup(p)
+            try:
+                with self.assertRaises(AdmissionDenied):n.terminal_binding(str(uuid.uuid4()))
+                proof=n.terminal_binding(tid)
+                self.assertEqual(proof["lease"],g.active()[0]["lease"])
+                containment=Mock(return_value=False) # explicit synthetic test evidence only
+                n.bind_terminal_verifier(tid,group,containment)
+                turn={"id":ctx["turn_id"],"session":ctx["session_id"],"task":tid,"status":"completed"}
+                self.assertTrue(n.bind_receipt(lambda:turn))
+                self.assertFalse(n.settle(lambda:turn))
+                group.stop(grace=.1)
+                self.assertFalse(n.settle(lambda:turn))
+                self.assertEqual(len(g.active()),1)
+                containment.return_value=True
+                self.assertTrue(n.settle(lambda:turn))
+                self.assertEqual(g.active(),[])
+            finally:
+                if group.group_exit is None:group.stop(grace=.1)
+
     def test_revocation_and_stale_quota_between_claims(self):
         with tempfile.TemporaryDirectory() as d:
             n,g,task,ctx,req,billing,quiescent,authority,registry,usage=self.native_fixture(d)

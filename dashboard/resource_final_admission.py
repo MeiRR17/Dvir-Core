@@ -10,7 +10,7 @@ import re
 import time
 import uuid
 from pathlib import Path
-from dashboard.resource_admission import SharedAdmission, AdmissionDenied, FIXTURE_DIGEST
+from dashboard.resource_admission import SharedAdmission, AdmissionDenied, ResourceBusy, FIXTURE_DIGEST
 from dashboard.resource_intelligence import VERSION, alias, fresh, numeric, DISK_RESERVE, HOST_TTL, route
 from workflows.contract import digest
 from workflows.ledger import event
@@ -104,8 +104,10 @@ class CanonicalAdmission(SharedAdmission):
         self._check("fixture_dispatch",context)
         _worker(self.registry(),worker,time.time())
         _schema(db)
-        if db.execute("SELECT 1 FROM leases WHERE task=? OR state='reserved'",(task,)).fetchone():
-            raise AdmissionDenied("duplicate or busy resource")
+        if db.execute("SELECT 1 FROM leases WHERE task=?",(task,)).fetchone():
+            raise AdmissionDenied("duplicate canonical task")
+        if db.execute("SELECT 1 FROM leases WHERE state='reserved'").fetchone():
+            raise ResourceBusy("canonical resource busy")
         lease=uuid.uuid4().hex
         db.execute("INSERT INTO leases VALUES(?,?,?,?,'reserved')",(task,lease,worker,"fixture"))
         db.execute("INSERT INTO resource_run_bindings VALUES(?,?,?,?,?,?,?,?,?,NULL,NULL,'reserved')",
@@ -247,6 +249,62 @@ class NativeGate:
         except BaseException:
             r.db.rollback();raise
         finally:r.close()
+
+    def prepare(self,request,native_task=None):
+        """Read-only trusted controller check before queue or worker preflight.
+        No reservation is allocated here. A2 still calls the atomic reserve and
+        each one-use claim at the actual boundaries.
+        """
+        if native_task is not None and not _uuid(native_task):return False
+        try:registry,usage,_=self._eligibility(request)
+        except AdmissionDenied:return False
+        r=self._router()
+        try:
+            if route(self.task,registry,usage,time.time()).get("status")!="eligible":return False
+            if native_task is None:
+                return r.db.execute("SELECT 1 FROM leases WHERE task=? OR state='reserved'",
+                                    (self.task["id"],)).fetchone() is None
+            rec=r.db.execute("""SELECT 1 FROM native_launch_claims c
+                JOIN resource_native_receipts n ON n.task=c.task AND n.lease=c.lease AND n.identity=c.identity
+                JOIN leases l ON l.task=c.task AND l.lease=c.lease
+                WHERE c.task=? AND c.identity=? AND c.native_task=? AND c.phase='worker_claimed'
+                 AND c.expires>? AND l.state='reserved' AND l.provider='codex' AND l.worker=?""",
+                (self.task["id"],self._identity(),native_task,time.time(),self.context["worker"])).fetchone()
+            return rec is not None
+        except sqlite3.Error:return False
+        finally:r.close()
+
+    def terminal_binding(self,native_task):
+        """Resolve immutable A3 binding from the claimed provider launch.
+        A caller cannot choose a lease or worker, even before native ack.
+        """
+        if not _uuid(native_task):raise AdmissionDenied("invalid native task")
+        r=self._router()
+        try:
+            rec=r.db.execute("""SELECT l.lease,l.worker FROM native_launch_claims c
+                JOIN resource_native_receipts n ON n.task=c.task AND n.lease=c.lease AND n.identity=c.identity
+                JOIN leases l ON l.task=c.task AND l.lease=c.lease
+                WHERE c.task=? AND c.identity=? AND c.native_task=? AND c.phase='provider_claimed'
+                 AND l.state='reserved' AND l.provider='codex' AND l.worker=?
+                 AND (n.native_task IS NULL OR n.native_task=c.native_task)""",
+                (self.task["id"],self._identity(),native_task,self.context["worker"])).fetchone()
+            if rec is None:raise AdmissionDenied("claimed native execution missing")
+            return {**self.context,"task":self.task["id"],"lease":rec[0],"worker":rec[1],
+                    "provider":"codex","native_task":native_task,"turn":self.context["turn_id"]}
+        except sqlite3.Error as exc:raise AdmissionDenied("native binding unavailable") from exc
+        finally:r.close()
+
+    def bind_terminal_verifier(self,native_task,owned_group,independent_containment):
+        """Trusted supervisor only, immediately after approved provider Popen.
+        The A3 verifier requires an owned live handle and independent whole-
+        domain containment evidence. A lost handle after restart is unknown.
+        """
+        from workspaces.owned_process_tree import TerminalVerifier
+        if not callable(independent_containment):
+            raise AdmissionDenied("independent containment verifier required")
+        self.verify_quiescence=TerminalVerifier(self.terminal_binding(native_task),owned_group,
+                                                independent_containment,native=True)
+        return self.verify_quiescence
 
     def claim(self,stage,request,native_task):
         """Trusted composition only; re-resolve grant and lease at every boundary.
