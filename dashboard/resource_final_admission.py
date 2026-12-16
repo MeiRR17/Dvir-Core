@@ -176,6 +176,7 @@ class NativeGate:
         self.gate,self.task=gate,dict(task)
         self.context,self.request=dict(context),dict(exact_request)
         self.authorize,self.official_billing,self.verify_quiescence=authorize,official_billing,verify_quiescence
+        self._supervisor_bound=False
         c=self.context
         if (c.get("provider")!="codex" or self.request.get("provider")!="codex"
             or self.request.get("scope")!=c.get("scope") or self.request.get("model")!=c.get("model")
@@ -300,10 +301,11 @@ class NativeGate:
         domain containment evidence. A lost handle after restart is unknown.
         """
         from workspaces.owned_process_tree import TerminalVerifier
-        if not callable(independent_containment):
-            raise AdmissionDenied("independent containment verifier required")
+        if self._supervisor_bound or not callable(independent_containment):
+            raise AdmissionDenied("exact independent supervisor may be bound only once")
         self.verify_quiescence=TerminalVerifier(self.terminal_binding(native_task),owned_group,
                                                 independent_containment,native=True)
+        self._supervisor_bound=True
         return self.verify_quiescence
 
     def claim(self,stage,request,native_task):
