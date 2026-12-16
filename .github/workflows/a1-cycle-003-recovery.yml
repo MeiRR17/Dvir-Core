@@ -1,0 +1,35 @@
+name: A1 CYCLE-003 recovery qualification
+on:
+  push:
+    branches: [workstream/a1-cycle-003-final-app]
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Unit and portfolio contract tests
+        run: |
+          node dashboard-refine/tests/a1-recovery.mjs
+          node dashboard-refine/tests/a10-portfolio.mjs
+      - name: Build pinned PWA and browser dependencies
+        run: |
+          npm ci --prefix dashboard-refine --ignore-scripts --no-audit --no-fund
+          npm run build --prefix dashboard-refine
+          npm ci --prefix integrations/mcp --ignore-scripts --no-audit --no-fund
+      - name: Browser contract qualification (no backend or deployment)
+        working-directory: dashboard-refine
+        run: |
+          set -euo pipefail
+          npm exec -- vite preview --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/a1-preview.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:4173/refine/ >/dev/null && break; sleep 1; done
+          A1_PREVIEW=http://127.0.0.1:4173/refine/ A1_PLAYWRIGHT="$GITHUB_WORKSPACE/integrations/mcp/node_modules/playwright" node tests/a1-recovery-browser.cjs

@@ -49,7 +49,8 @@ function renderOutput(value){if(value===null||value===undefined)return 'לא ז�
 export default function LiveCommand({live,section,link,navigate}){
  const {data,detail,fresh}=live;
  const [project,setProject]=useState(''),[agent,setAgent]=useState(''),[workflow,setWorkflow]=useState(''),[goal,setGoal]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
- const sending=useRef(false),pending=useRef(null),mounted=useRef(false);
+ const sending=useRef(false),pending=useRef(null),mounted=useRef(false),sectionRef=useRef(section);
+ sectionRef.current=section;
  const [journal,setJournal]=useState({key:null,blocked:true}),[recovered,setRecovered]=useState(null),[checking,setChecking]=useState(false);
  const syncJournal=()=>{try{setJournal({key:readPending(),blocked:!navigator.locks?.request})}catch{setJournal({key:null,blocked:true})}};
  useEffect(()=>{mounted.current=true;syncJournal();const sync=e=>{if(e.key===STORAGE_KEY||e.key===null){setRecovered(null);syncJournal()}};window.addEventListener('storage',sync);return()=>{mounted.current=false;window.removeEventListener('storage',sync)}},[]);
@@ -60,18 +61,18 @@ export default function LiveCommand({live,section,link,navigate}){
  const canSubmit=fresh&&data.capabilities.submit&&!!data.csrf_token&&!!selected&&agents.some(a=>a.id===agent&&a.available)&&projects.some(p=>p.project_id===project)&&goal.trim().length>0&&goal.length<=2000&&!busy&&!journal.blocked&&(!journal.key||pending.current?.key===journal.key)&&!recovered;
  const canCancel=fresh&&data.capabilities.cancel&&!!data.csrf_token&&['queued','eligible','leased','running','paused','pause_requested','waiting_approval'].includes(run?.state)&&!busy;
  const canApprove=a=>fresh&&data.capabilities.approve&&!!data.csrf_token&&a.expires_at>Date.now()/1000&&!busy;
- useEffect(()=>{setNotice('')},[section,runId]);
+ useEffect(()=>{setNotice('');if(section!=='new'){pending.current=null;setGoal('');setProject('');setAgent('');setWorkflow('')}},[section,runId]);
  // Read-only reconciliation on startup/reconnect. Absence and denial remain unknown.
  async function reconcile(key=journal.key){
-  if(!key||!fresh||checking)return;setChecking(true);setNotice('');
+  if(!key||!fresh||checking||sending.current)return;setChecking(true);setNotice('');
   try{const x=await api.lookupSubmission(key);if(!mounted.current||readPending()!==key)return;
    if(x.status==='committed'){setRecovered({key,run_id:x.run_id});setNotice('השרת מצא את ההרצה המקורית.');}
    else setNotice('השרת טרם אישר את תוצאת ההגשה; המפתח נשמר, אין שליחה אוטומטית.');
   }catch(e){if(mounted.current)setNotice(errorText(e)+' · תוצאת ההגשה אינה ידועה; המפתח נשמר.');}
   finally{if(mounted.current)setChecking(false)}
  }
- useEffect(()=>{if(fresh&&journal.key)reconcile(journal.key)},[fresh,journal.key]);
- async function openRecovered(){if(!fresh||!recovered)return;try{await withJournal(()=>{if(!clearPending(recovered.key))throw Error('journal changed')});syncJournal();pending.current=null;setRecovered(null);navigate(link('session',recovered.run_id))}catch{setNotice('לא ניתן לעדכן את יומן ההגשות; לא נשלחה משימה חדשה.')}}
+ useEffect(()=>{if(fresh&&journal.key&&!busy)reconcile(journal.key)},[fresh,journal.key,busy]);
+ async function openRecovered(){if(!fresh||!recovered)return;try{await api.readRun(recovered.run_id);await withJournal(()=>{if(!clearPending(recovered.key))throw Error('journal changed')});syncJournal();pending.current=null;setRecovered(null);navigate(link('session',recovered.run_id))}catch{setNotice('לא ניתן לעדכן את יומן ההגשות; לא נשלחה משימה חדשה.')}}
  // Persist before POST; only explicit same-payload retry while the form is mounted.
  async function submit(e){
   e.preventDefault();if(!canSubmit||sending.current)return;
@@ -87,7 +88,7 @@ export default function LiveCommand({live,section,link,navigate}){
     writePending(key);pending.current={key,fingerprint};if(mounted.current)syncJournal();
     // Keep the same key on any ambiguous response, including denial after an earlier attempt.
     const x=await api.submit({...payload,idempotency_key:key},data.csrf_token);
-    if(!mounted.current)return; // The next view will reconcile the durable key.
+    if(!mounted.current||sectionRef.current!=='new')return; // The next view will reconcile the durable key.
     clearPending(key);pending.current=null;syncJournal();setGoal('');live.refresh();navigate(link('session',x.run_id));
    });
   }catch(e){if(mounted.current){syncJournal();setNotice(errorText(e)+' · תוצאת ההגשה אינה ידועה; יש לברר מול השרת.');}}
