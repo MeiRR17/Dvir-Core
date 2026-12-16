@@ -1,0 +1,147 @@
+"""Actual synthetic POSIX trees; no provider, private data or service changes."""
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import uuid
+from owned_process_tree import OwnedProcessGroup, TerminalVerifier, Unconfirmed
+
+LEAF = """import pathlib,signal,sys,time
+signal.signal(signal.SIGTERM,signal.SIG_IGN)
+ready,stop=map(pathlib.Path,sys.argv[1:])
+ready.write_text(str(__import__('os').getpid()))
+end=time.monotonic()+8
+while not stop.exists() and time.monotonic()<end: time.sleep(.02)
+"""
+MIDDLE = """import pathlib,signal,subprocess,sys,time
+signal.signal(signal.SIGTERM,signal.SIG_IGN)
+root=pathlib.Path(sys.argv[1])
+p=subprocess.Popen([sys.executable,'-c',sys.argv[2],str(root/'leaf'),str(root/'stop')])
+(root/'middle').write_text(str(__import__('os').getpid()))
+end=time.monotonic()+8
+while not (root/'stop').exists() and time.monotonic()<end: time.sleep(.02)
+p.wait(timeout=9)
+"""
+PARENT = """import pathlib,subprocess,sys,time
+root=pathlib.Path(sys.argv[1])
+subprocess.Popen([sys.executable,'-c',sys.argv[2],str(root),sys.argv[3]],start_new_session=sys.argv[4]=='escape')
+if sys.argv[4]=='natural':
+    end=time.monotonic()+3
+    while not (root/'leaf').exists() and time.monotonic()<end: time.sleep(.02)
+else:
+    time.sleep(12)
+"""
+
+def alive(pid):
+    p=subprocess.run(["/bin/ps","-p",str(pid),"-o","stat="],capture_output=True,text=True,timeout=3)
+    return p.returncode==0 and bool(p.stdout.strip()) and not p.stdout.strip().startswith("Z")
+
+
+class TreeTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.root=Path(self.tmp.name)
+        self.parent=None
+        self.sentinel=None
+        self.group=None
+
+    def tearDown(self):
+        (self.root/"stop").touch()
+        if self.group is not None and self.group.group_exit is None:
+            try:self.group.stop(grace=.1)
+            except Unconfirmed:pass
+        for p in (self.parent,self.sentinel):
+            if p is not None:
+                if p.poll() is None:p.kill()
+                p.wait(timeout=5)
+        # Escaped fixture is bounded and cooperatively exits via stop file.
+        deadline=time.monotonic()+3
+        for name in ("middle","leaf"):
+            f=self.root/name
+            if f.exists():
+                pid=int(f.read_text())
+                while alive(pid) and time.monotonic()<deadline:time.sleep(.03)
+                self.assertFalse(alive(pid),"fixture descendant still active")
+        self.tmp.cleanup()
+
+    def launch(self,mode="normal"):
+        self.parent=subprocess.Popen([sys.executable,"-c",PARENT,str(self.root),MIDDLE,LEAF,mode],
+            stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+        self.group=OwnedProcessGroup(self.parent)
+        self.sentinel=subprocess.Popen([sys.executable,"-c","import time;time.sleep(12)"],
+            stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+        deadline=time.monotonic()+4
+        while not all((self.root/n).exists() and (self.root/n).stat().st_size for n in ("middle","leaf")) and time.monotonic()<deadline:
+            time.sleep(.02)
+        self.pids=[int((self.root/n).read_text()) for n in ("middle","leaf")]
+        self.assertTrue(all(alive(p) for p in self.pids))
+
+    def binding(self):
+        return {"run":str(uuid.uuid4()),"fence":uuid.uuid4().hex,"engine":uuid.uuid4().hex,
+                "task":str(uuid.uuid4()),"lease":uuid.uuid4().hex,"worker":"fixture-worker","provider":"fixture"}
+
+    def test_real_child_and_grandchild_after_leader_term(self):
+        self.launch()
+        result=self.group.stop(grace=.2)
+        self.assertTrue(result.escalated)
+        self.assertEqual(result.returncode,-signal.SIGTERM)
+        self.assertTrue(all(not alive(p) for p in self.pids))
+        self.assertIsNone(self.sentinel.poll())
+        self.assertIs(self.group.stop(),result)
+
+    def test_natural_leader_exit_still_stops_descendants(self):
+        self.launch("natural")
+        deadline=time.monotonic()+3
+        while not self.group.leader_exited() and time.monotonic()<deadline:time.sleep(.02)
+        self.assertTrue(self.group.leader_exited())
+        self.assertTrue(all(alive(p) for p in self.pids))
+        result=self.group.stop(grace=.2)
+        self.assertEqual(result.returncode,0)
+        self.assertTrue(result.escalated)
+        self.assertTrue(all(not alive(p) for p in self.pids))
+        self.assertIsNone(self.sentinel.poll())
+
+    def test_escape_is_not_containment_proof(self):
+        self.launch("escape")
+        b=self.binding()
+        self.group.stop(grace=.2)
+        self.assertTrue(all(alive(p) for p in self.pids))
+        self.assertFalse(TerminalVerifier(b,self.group,lambda _:False)({**b,"terminal_state":"canceled"}))
+        self.assertIsNone(self.sentinel.poll())
+
+    def test_terminal_exact_binding_and_unknown(self):
+        self.launch()
+        b=self.binding(); row={**b,"terminal_state":"canceled"}
+        # Only the fixed nonescaping synthetic fixture is attested here.
+        verifier=TerminalVerifier(b,self.group,lambda actual:actual==b)
+        self.assertFalse(verifier(row))
+        self.group.stop(grace=.2)
+        self.assertTrue(verifier(row))
+        for key in b:
+            self.assertFalse(verifier({**row,key:"other"}))
+        for state in ("outcome_unknown","running","cancel_requested"):
+            self.assertFalse(verifier({**row,"terminal_state":state}))
+        self.assertFalse(TerminalVerifier(b,self.group,lambda _:None)(row))
+        def offline(_):raise OSError("unavailable")
+        self.assertFalse(TerminalVerifier(b,self.group,offline)(row))
+        with self.assertRaises(Unconfirmed):OwnedProcessGroup(self.parent)
+
+    def test_native_requires_exact_independent_containment(self):
+        self.launch()
+        self.group.stop(grace=.2)
+        b={k:str(uuid.uuid4()) for k in ("run_id","device_id","session_id","turn_id","native_task")}
+        b.update(fence=uuid.uuid4().hex,project="fixture",worker="fixture-worker",lease=uuid.uuid4().hex,provider="codex")
+        row={**b,"terminal_state":"cancelled","turn":b["turn_id"]}
+        self.assertFalse(TerminalVerifier(b,self.group,lambda _:False,native=True)(row))
+        # Contract-only positive, no native containment assertion.
+        v=TerminalVerifier(b,self.group,lambda actual:actual==b,native=True)
+        self.assertTrue(v(row))
+        for key in (*b,"turn"):
+            self.assertFalse(v({**row,key:"other"}))
+
+
+if __name__=="__main__":unittest.main()
