@@ -33,6 +33,28 @@ def _file(path):
         raise PermissionError("trusted immutable executable required")
     return p
 
+def python_runtime_libraries():
+    """Resolve only the installed interpreter's known native dependencies.
+
+    dyld cannot traverse Homebrew opt aliases under this sandbox. Load the
+    exact immutable canonical files before importing the dependent extensions.
+    No directory permission, DYLD environment override, or copied dylib.
+    """
+    prefix=Path(sys.base_prefix).resolve(strict=True)
+    if sys.platform!="darwin" or "Python.framework" not in prefix.parts:
+        return ()
+    names=("/opt/homebrew/opt/sqlite/lib/libsqlite3.dylib",
+           "/opt/homebrew/opt/openssl@3/lib/libcrypto.3.dylib",
+           "/opt/homebrew/opt/openssl@3/lib/libssl.3.dylib")
+    return tuple(str(_file(name)) for name in names if Path(name).is_file())
+
+def protected_step_bootstrap(import_root):
+    """Fixed trusted Python entrypoint; no prompt or job-supplied code."""
+    libraries=python_runtime_libraries()
+    return ("import sys,ctypes;[ctypes.CDLL(p,mode=ctypes.RTLD_GLOBAL) for p in "
+            +repr(libraries)+"];sys.path.insert(0,"+repr(str(import_root))
+            +");from workflows.cli import main;raise SystemExit(main())")
+
 def prepare_import_root(work):
     """Expose only selected product modules through a private import root.
 
@@ -87,14 +109,8 @@ def engine_command(argv, state, work, env):
     prefix=Path(sys.base_prefix).resolve(strict=True)
     if sys.platform=="darwin" and "Python.framework" in prefix.parts:
         paths[str(prefix)]="read"
-        # Exact Homebrew dylibs observed in this installed interpreter's
-        # sqlite3/hashlib/ssl extensions; no Cellar or lib-directory grant.
-        for name in ("/opt/homebrew/opt/sqlite/lib/libsqlite3.dylib",
-                     "/opt/homebrew/opt/openssl@3/lib/libcrypto.3.dylib",
-                     "/opt/homebrew/opt/openssl@3/lib/libssl.3.dylib"):
-            if Path(name).is_file():
-                paths[str(_file(name))]="read"
-                paths[name]="read"
+        for library in python_runtime_libraries():
+            paths[library]="read"
     else:
         paths[str(Path(sysconfig.get_path("stdlib")).resolve(strict=True))]="read"
     # The qualification checkout contains product sources only in these
