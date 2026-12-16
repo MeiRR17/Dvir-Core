@@ -52,3 +52,44 @@ class ReadinessProtocolTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,"readiness identity mismatch"):
                 with supervised_preview(script,root,SHA,{"manifest_sha256":MANIFEST},dict(os.environ)):
                     self.fail("wrong process accepted")
+
+    def test_numeric_shared_listener_has_no_reverse_dns(self):
+        # Reproduce the precise stdlib blocking dependency, without depending
+        # on the runner's DNS cache. Then exercise the real shared listener.
+        code="""import sys,socket,tempfile
+from pathlib import Path
+from unittest.mock import patch
+import http.server
+from server import create_server,Handler
+from pilot_backend import provision_fixture_grant
+from workflows.contract import digest
+from workflows.library import fixture
+from integrations.portfolio.test_portfolio import catalog
+import json,time
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp).resolve();state=root/'runs';cat=root/'catalog.json'
+    cat.write_text(json.dumps(catalog()));cat.chmod(0o600)
+    f=fixture();goal='Synthetic report'
+    request={'workflow_id':f['id'],'workflow_version':f['version'],
+             'definition_digest':digest(f),'input_digest':digest({'goal':goal}),
+             'idempotency_key':'fixture-bind','inputs':{'goal':goal}}
+    provision_fixture_grant(state,'a'*64,request,time.time()+60,integrated=True)
+    with patch.object(socket,'getfqdn',side_effect=RuntimeError('resolver blocked')) as dns:
+        try:http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler)
+        except RuntimeError as exc:assert str(exc)=='resolver blocked'
+        else:raise AssertionError('legacy stdlib unexpectedly skipped resolver')
+        assert dns.call_count==1
+        dns.reset_mock()
+        with create_server(0,state,cat,'gh:1') as actual:
+            assert actual.RequestHandlerClass is Handler
+            assert actual.server_address[0]=='127.0.0.1'
+            assert actual.server_name=='127.0.0.1'
+            assert actual.server_port==actual.server_address[1] and actual.server_port>0
+            with socket.create_connection(actual.server_address,timeout=2):pass
+            dns.assert_not_called()
+"""
+        source=Path(__file__).resolve().parents[1]
+        env=dict(os.environ,PYTHONDONTWRITEBYTECODE="1",
+                 PYTHONPATH=os.pathsep.join(str(source/p) for p in ("dashboard",".","integrations/mcp","integrations/portfolio")))
+        p=subprocess.run([sys.executable,"-c",code],env=env,timeout=10,capture_output=True,text=True)
+        self.assertEqual(p.returncode,0,p.stderr)

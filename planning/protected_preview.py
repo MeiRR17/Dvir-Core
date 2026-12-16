@@ -1,5 +1,6 @@
 """Protected local synthetic preview; never starts the installed dashboard."""
 import argparse
+import faulthandler
 import hashlib
 import http.client as http_client
 import json
@@ -216,7 +217,11 @@ def serve(root,expected,launch_id=None):
         pointer=read_pointer(root)
         directory,m=generation(root,pointer,expected)
         progress("manifest-verified")
-        http,thread,state=start_product(root,directory,m,launch_id,progress)
+        # Capture a bounded startup stack if the real product blocks; this
+        # watchdog is diagnostic only and does not extend the health deadline.
+        faulthandler.dump_traceback_later(10,repeat=False)
+        try:http,thread,state=start_product(root,directory,m,launch_id,progress)
+        finally:faulthandler.cancel_dump_traceback_later()
         try:
             info={"commit":expected,"origin":"http://127.0.0.1:"+str(http.server_port),
                   "storage_state":str(state/"browser.json"),"pid":os.getpid(),

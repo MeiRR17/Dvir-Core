@@ -47,3 +47,15 @@ and exit diagnostics distinguish failures. Startup deadline stays 30s.
 Existing HTTP health, asset hashes, manifest and rollback checks are unchanged.
 Regression tests cover output larger than a pipe, stale handoffs, early exit
 and wrong process identity. No production or service changes.
+
+Darwin follow-up 2: run 49874508760 isolated the real startup stall after
+fixture-provisioned (0.116s), before loopback-listening, with child alive.
+The stdlib HTTPServer.server_bind calls socket.getfqdn even for numeric
+loopback; explicit shared mode now binds through TCPServer.server_bind
+and records the numeric server name/actual port, bypassing reverse DNS.
+Legacy nonshared listener remains unchanged. A regression makes getfqdn
+raise, proves the old stdlib path calls it, and verifies that the real
+shared create_server still binds and accepts a TCP connection. A bounded
+faulthandler stack diagnostic is enabled during live startup for any
+remaining stall; no deadline increase. The previous diagnostic identifies
+create_server, but did not capture the old resolver stack.

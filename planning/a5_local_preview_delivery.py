@@ -60,7 +60,12 @@ def startup_diagnostic(child,log):
             and all(c in "0123456789." for c in s.split()[2])]
     errors=[s.split(":",1)[0] for s in lines if ":" in s and
             s.split(":",1)[0].isidentifier() and s.split(":",1)[0].endswith(("Error","Exception"))]
-    return {"exit":child.poll(),"stages":stages,"error_types":errors[-3:]}
+    frames=[]
+    for line in lines:
+        if line.lstrip().startswith('File "') and ", in " in line:
+            name=line.rsplit(", in ",1)[-1].strip()
+            if name.isidentifier() or name=="<module>":frames.append(name)
+    return {"exit":child.poll(),"stages":stages,"error_types":errors[-3:],"stack_functions":frames[-20:]}
 
 def await_ready(child,root,launch_id,commit,manifest_sha,log,timeout=30):
     # Exact path for this launch, not an unscoped glob over historical sessions.
