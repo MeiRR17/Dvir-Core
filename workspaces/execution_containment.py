@@ -33,6 +33,25 @@ def _file(path):
         raise PermissionError("trusted immutable executable required")
     return p
 
+def prepare_import_root(work):
+    """Expose only selected product modules through a private import root.
+
+    Python needs to enumerate its import root. Do not grant the real checkout
+    root, which can contain unrelated files. The actual source targets are
+    read-only; the projection is also explicitly read-only in the profile.
+    """
+    work=_private_dir(work)
+    root=work/"product-imports"
+    root.mkdir(mode=0o700,exist_ok=False)
+    for name in CODE_DIRS:
+        target=(REPO/name).resolve(strict=True)
+        if not target.is_relative_to(REPO) or not target.is_dir():
+            raise PermissionError("invalid product source scope")
+        alias=root/name
+        alias.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+        alias.symlink_to(target,target_is_directory=True)
+    return root
+
 def engine_command(argv, state, work, env):
     """Return exact command and environment; no raw launch fallback.
 
@@ -80,11 +99,19 @@ def engine_command(argv, state, work, env):
         paths[str(p)]="read"
     if any(p==state or state.is_relative_to(p) or p.is_relative_to(state) for p in (REPO,prefix)):
         raise PermissionError("state must be separate from code/runtime")
+    import_root=work/"product-imports"
+    if import_root.exists():
+        import_root=_private_dir(import_root)
+        for name in CODE_DIRS:
+            alias=import_root/name
+            if not alias.is_symlink() or alias.resolve(strict=True)!=(REPO/name).resolve(strict=True):
+                raise PermissionError("product import scope changed")
+        paths[str(import_root)]="read"
     # Separate credential-free config; nothing copied from the real CODEX_HOME.
     codehome=home/"sandbox-config"
     codehome.mkdir(mode=0o700,exist_ok=False)
     safe={"PATH":"/usr/bin:/bin","HOME":str(home),"CODEX_HOME":str(codehome),
-          "TMPDIR":str(work),"DAGU_HOME":str(home),"PYTHONPATH":str(REPO),
+          "TMPDIR":str(work),"DAGU_HOME":str(home),"PYTHONPATH":str(import_root if import_root.exists() else work),
           "PYTHONDONTWRITEBYTECODE":"1","LC_ALL":"C"}
     # No user config, API keys, proxies, MCP, provider credentials or environment
     # overrides. The version command is diagnostic only, not an engine launch.
