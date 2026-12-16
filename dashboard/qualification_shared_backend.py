@@ -2,7 +2,7 @@
 No A1 test server, provider calls, remote access, live catalog, or installed service.
 """
 import asyncio
-import http.client
+import http.client as http_client
 import json
 import os
 from pathlib import Path
@@ -80,7 +80,7 @@ async def qualify(dagu):
             if method=="POST":
                 h.update({"Origin":origin,"Content-Type":"application/json","X-Dvir-CSRF":csrf or ""})
             if headers:h.update(headers)
-            c=http.client.HTTPConnection("127.0.0.1",http.server_port,timeout=20)
+            c=http_client.HTTPConnection("127.0.0.1",http.server_port,timeout=20)
             try:
                 c.request(method,path,body=raw if raw is not None else json.dumps(payload) if payload is not None else None,headers=h)
                 response=c.getresponse()
