@@ -5,6 +5,7 @@ Popen and after independent terminal verification. A2 uses NativeGate with its
 ExistingGateway. A4 owns authenticated grants, A3 owns process quiescence.
 """
 import json
+import sqlite3
 import re
 import time
 import uuid
@@ -38,6 +39,19 @@ def _schema(db):
         definition_digest TEXT NOT NULL, worker TEXT NOT NULL, provider TEXT NOT NULL,
         lease TEXT NOT NULL UNIQUE, native_task TEXT UNIQUE, turn TEXT,
         state TEXT NOT NULL CHECK(state IN ('reserved','dispatching','submitted','unknown','released')))""")
+    db.execute("""CREATE TABLE IF NOT EXISTS canonical_terminal_receipts(
+        task TEXT PRIMARY KEY, lease TEXT UNIQUE NOT NULL, run TEXT NOT NULL,
+        fence TEXT NOT NULL, engine TEXT NOT NULL, terminal_state TEXT NOT NULL,
+        verified_at REAL NOT NULL)""")
+    db.execute("""CREATE TRIGGER IF NOT EXISTS canonical_release_guard
+        BEFORE UPDATE OF state ON leases
+        WHEN OLD.state='reserved' AND NEW.state<>'reserved'
+        AND EXISTS(SELECT 1 FROM resource_run_bindings b WHERE b.lease=OLD.lease)
+        AND NOT EXISTS(SELECT 1 FROM canonical_terminal_receipts t
+            JOIN resource_run_bindings b ON b.task=t.task AND b.lease=t.lease
+            AND b.run=t.run AND b.fence=t.fence AND b.engine=t.engine
+            WHERE t.lease=OLD.lease)
+        BEGIN SELECT RAISE(ABORT,'independent canonical terminal receipt required'); END""")
 
 def _canonical(db,run,fence,engine,*,execution=True):
     if not _uuid(run) or not isinstance(fence,str) or not HEX.fullmatch(fence) or not isinstance(engine,str) or not HEX.fullmatch(engine):
@@ -136,10 +150,15 @@ class CanonicalAdmission(SharedAdmission):
         if link["phase"] in ("unknown","admission_started","session_creating","session_ready","submitted"):
             return False
         if row["state"]=="succeeded" and (link["phase"]!="completed" or syn is None or syn[0]!="completed"):return False
+        if not db.execute("SELECT 1 FROM leases WHERE task=? AND lease=? AND worker=? AND provider='fixture' AND state='reserved'",
+                          (b["task"],b["lease"],b["worker"])).fetchone():return False
         if verify({**dict(b),"terminal_state":row["state"]}) is not True:return False
+        _schema(db)
+        db.execute("INSERT INTO canonical_terminal_receipts VALUES(?,?,?,?,?,?,?)",
+                   (b["task"],b["lease"],run,fence,engine,row["state"],time.time()))
         changed=db.execute("UPDATE leases SET state='released' WHERE task=? AND lease=? AND state='reserved'",
                            (b["task"],b["lease"])).rowcount
-        if changed!=1:return False
+        if changed!=1:raise AdmissionDenied("canonical settlement lost reservation")
         db.execute("UPDATE resource_run_bindings SET state='released' WHERE task=?",(b["task"],))
         db.execute("UPDATE integration_links SET release_state='released' WHERE run_id=?",(run,))
         event(db,run,"resource_released",{"task_id":b["task"],"terminal_state":row["state"],"engine_ref":engine})
@@ -173,31 +192,101 @@ class NativeGate:
     def _identity(self):
         return digest({"context":self.context,"request":self.request,"task":self.task})
 
-    def __call__(self,request):
+    @staticmethod
+    def _native_schema(db):
+        db.execute("""CREATE TABLE IF NOT EXISTS resource_native_receipts(
+            task TEXT PRIMARY KEY, lease TEXT UNIQUE NOT NULL, identity TEXT NOT NULL,
+            session TEXT NOT NULL, turn TEXT NOT NULL UNIQUE, native_task TEXT UNIQUE)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS native_launch_claims(
+            task TEXT PRIMARY KEY REFERENCES resource_native_receipts(task),
+            lease TEXT UNIQUE NOT NULL, identity TEXT NOT NULL, expires REAL NOT NULL,
+            native_task TEXT UNIQUE, phase TEXT NOT NULL CHECK(phase IN
+            ('reserved','launch_claimed','worker_claimed','provider_claimed','settled')))""")
+        db.execute("""CREATE TABLE IF NOT EXISTS native_terminal_receipts(
+            task TEXT PRIMARY KEY, lease TEXT UNIQUE NOT NULL, identity TEXT NOT NULL,
+            native_task TEXT NOT NULL, terminal_state TEXT NOT NULL, verified_at REAL NOT NULL)""")
+        # Defense in depth against accidental direct release on the shared ledger.
+        # Same-UID malicious code with raw DB write access is outside this boundary.
+        db.execute("""CREATE TRIGGER IF NOT EXISTS native_release_guard
+            BEFORE UPDATE OF state ON leases
+            WHEN OLD.state='reserved' AND NEW.state<>'reserved'
+            AND EXISTS(SELECT 1 FROM resource_native_receipts n WHERE n.lease=OLD.lease)
+            AND NOT EXISTS(SELECT 1 FROM native_terminal_receipts t
+                JOIN resource_native_receipts n ON n.task=t.task AND n.lease=t.lease
+                AND n.identity=t.identity AND n.native_task=t.native_task
+                WHERE t.lease=OLD.lease)
+            BEGIN SELECT RAISE(ABORT,'independent native terminal receipt required'); END""")
+
+    def _eligibility(self,request):
         if (request!=self.request or self.authorize("native_dispatch",{**self.context,"request":self.request}) is not True
-            or self.official_billing("codex") is not True):return False
-        # No credit purchase or fallback. SharedAdmission checks current native
-        # quota/entitlement and local approval independently of billing.
-        try:decision=self.gate.reserve_agent(self.task,self.context)
+            or self.official_billing("codex") is not True):
+            raise AdmissionDenied("exact current native grant required")
+        return self.gate.native_candidates(self.task,self.context)
+
+    def __call__(self,request):
+        # Atomically create both reservation and dispatch intent. No boolean
+        # returned here is a worker credential or permission to launch alone.
+        try:registry,usage,now=self._eligibility(request)
         except AdmissionDenied:return False
-        # Crash between transactions holds the lease; never dispatch without
-        # committed exact binding. Recovery cannot invent a native task ID.
         r=self._router()
         try:
             r.db.execute("BEGIN IMMEDIATE")
-            r.db.execute("""CREATE TABLE IF NOT EXISTS resource_native_receipts(
-                task TEXT PRIMARY KEY, lease TEXT UNIQUE NOT NULL, identity TEXT NOT NULL,
-                session TEXT NOT NULL, turn TEXT NOT NULL UNIQUE, native_task TEXT UNIQUE)""")
+            self._native_schema(r.db)
+            decision=route(self.task,registry,usage,time.time())
+            if decision.get("status")!="eligible" or r.db.execute(
+                "SELECT 1 FROM leases WHERE task=? OR state='reserved'",(self.task["id"],)).fetchone():
+                r.db.rollback();return False
+            lease=uuid.uuid4().hex
+            r.db.execute("INSERT INTO leases VALUES(?,?,?,?,'reserved')",
+                         (self.task["id"],lease,decision["worker"],decision["provider"]))
             r.db.execute("INSERT INTO resource_native_receipts VALUES(?,?,?,?,?,NULL)",
-                         (self.task["id"],decision["lease"],self._identity(),self.context["session_id"],self.context["turn_id"]))
-            r.db.commit()
-            return True
+                         (self.task["id"],lease,self._identity(),self.context["session_id"],self.context["turn_id"]))
+            r.db.execute("INSERT INTO native_launch_claims VALUES(?,?,?,?,NULL,'reserved')",
+                         (self.task["id"],lease,self._identity(),now+60))
+            r.db.commit();return True
         except BaseException:
             r.db.rollback();raise
         finally:r.close()
 
+    def claim(self,stage,request,native_task):
+        """Trusted composition only; re-resolve grant and lease at every boundary.
+
+        Stage launch precedes worker Popen; worker precedes processing input;
+        provider immediately precedes provider Popen. One transition each, never
+        retry uncertain dispatch. The controller must reconstruct this gate from
+        its fixed private configuration, not from arguments supplied by a job.
+        """
+        phases={"launch":("reserved","launch_claimed"),
+                "worker":("launch_claimed","worker_claimed"),
+                "provider":("worker_claimed","provider_claimed")}
+        if stage not in phases or not _uuid(native_task):return False
+        try:registry,usage,_=self._eligibility(request)
+        except AdmissionDenied:return False
+        r=self._router()
+        try:
+            r.db.execute("BEGIN IMMEDIATE")
+            decision=route(self.task,registry,usage,time.time())
+            if decision.get("status")!="eligible":
+                r.db.rollback();return False
+            old,new=phases[stage]
+            rec=r.db.execute("""SELECT c.lease,c.native_task,c.phase,c.expires
+                FROM native_launch_claims c JOIN resource_native_receipts n
+                  ON n.task=c.task AND n.lease=c.lease AND n.identity=c.identity
+                JOIN leases l ON l.task=c.task AND l.lease=c.lease
+                WHERE c.task=? AND c.identity=? AND l.state='reserved'
+                  AND l.worker=? AND l.provider='codex'""",
+                (self.task["id"],self._identity(),self.context["worker"])).fetchone()
+            if (rec is None or rec[2]!=old or not time.time()<rec[3]
+                or (rec[1] is not None if stage=="launch" else rec[1]!=native_task)):
+                r.db.rollback();return False
+            r.db.execute("UPDATE native_launch_claims SET native_task=?,phase=? WHERE task=?",
+                         (native_task,new,self.task["id"]))
+            r.db.commit();return True
+        except (ValueError,PermissionError,sqlite3.Error):
+            r.db.rollback();return False
+        finally:r.close()
+
     def bind_receipt(self,read_authoritative_turn):
-        # Callback resolves exact A2 turn by ID (not latest), after persisted ack.
         t=read_authoritative_turn()
         if (not isinstance(t,dict) or t.get("id")!=self.context["turn_id"]
             or t.get("session")!=self.context["session_id"] or not _uuid(t.get("task"))):return False
@@ -206,7 +295,10 @@ class NativeGate:
             r.db.execute("BEGIN IMMEDIATE")
             rec=r.db.execute("""SELECT n.lease,n.native_task FROM resource_native_receipts n
                 JOIN leases l ON n.task=l.task AND n.lease=l.lease
-                WHERE n.task=? AND n.identity=? AND l.state='reserved'""",(self.task["id"],self._identity())).fetchone()
+                JOIN native_launch_claims c ON c.task=n.task AND c.lease=n.lease AND c.identity=n.identity
+                WHERE n.task=? AND n.identity=? AND l.state='reserved'
+                AND c.native_task=? AND c.phase IN ('launch_claimed','worker_claimed','provider_claimed')""",
+                (self.task["id"],self._identity(),t["task"])).fetchone()
             if rec is None or rec[1] not in (None,t["task"]):
                 r.db.rollback();return False
             r.db.execute("UPDATE resource_native_receipts SET native_task=? WHERE task=? AND identity=?",
@@ -224,16 +316,30 @@ class NativeGate:
         if self.authorize("native_settle",self.context) is not True:return False
         r=self._router()
         try:
-            rec=r.db.execute("SELECT lease,native_task FROM resource_native_receipts WHERE task=? AND identity=?",
-                             (self.task["id"],self._identity())).fetchone()
-        except Exception:return False
+            r.db.execute("BEGIN IMMEDIATE")
+            rec=r.db.execute("""SELECT n.lease,n.native_task,c.phase,l.worker
+                FROM resource_native_receipts n JOIN native_launch_claims c
+                 ON c.task=n.task AND c.lease=n.lease AND c.identity=n.identity
+                JOIN leases l ON l.task=n.task AND l.lease=n.lease
+                WHERE n.task=? AND n.identity=? AND n.native_task=c.native_task
+                 AND l.state='reserved' AND l.provider='codex'""",
+                (self.task["id"],self._identity())).fetchone()
+            if rec is None or rec[1]!=t["task"] or rec[3]!=self.context["worker"] or rec[2] not in (
+                "launch_claimed","worker_claimed","provider_claimed"):
+                r.db.rollback();return False
+            proof={**self.context,"task":self.task["id"],"lease":rec[0],"worker":rec[3],
+                   "provider":"codex","native_task":t["task"],"turn":t["id"],"terminal_state":t["status"]}
+            if self.verify_quiescence(proof) is not True:
+                r.db.rollback();return False
+            # Proof receipt and release commit atomically. No generic release.
+            r.db.execute("INSERT INTO native_terminal_receipts VALUES(?,?,?,?,?,?)",
+                         (self.task["id"],rec[0],self._identity(),t["task"],t["status"],time.time()))
+            changed=r.db.execute("UPDATE leases SET state='released' WHERE task=? AND lease=? AND state='reserved'",
+                                 (self.task["id"],rec[0])).rowcount
+            if changed!=1:
+                r.db.rollback();return False
+            r.db.execute("UPDATE native_launch_claims SET phase='settled' WHERE task=?",(self.task["id"],))
+            r.db.commit();return True
+        except Exception:
+            r.db.rollback();return False
         finally:r.close()
-        if rec is None or rec[1]!=t["task"]:return False
-        def verify(row):
-            if (row.get("lease")!=rec[0] or row.get("worker")!=self.context["worker"]
-                or row.get("provider")!="codex"):return False
-            # A3 can construct OwnedTurn from these exact fields and resolve
-            # canonical binding itself. Neither terminal JSON nor a lock is proof.
-            return self.verify_quiescence({**self.context,**row,"native_task":t["task"],
-                                          "turn":t["id"],"terminal_state":t["status"]}) is True
-        return self.gate.settle(self.task["id"],{"native_task":t["task"]},verify)

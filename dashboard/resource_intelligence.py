@@ -132,7 +132,18 @@ class Router:
     def release(self,lease,confirmed_terminal=False):
         # Unknown effects stay reserved until the authoritative worker reconciles.
         if confirmed_terminal is not True:return False
-        return self.db.execute("UPDATE leases SET state='released' WHERE lease=? AND state='reserved'",(lease,)).rowcount==1
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            # Native receipts have a dedicated independently verified settlement
+            # path. A legacy boolean or SharedAdmission callback cannot release.
+            for table in ("resource_native_receipts","resource_run_bindings"):
+                has=self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone()
+                if has and self.db.execute("SELECT 1 FROM "+table+" WHERE lease=?",(lease,)).fetchone():
+                    self.db.rollback();return False
+            changed=self.db.execute("UPDATE leases SET state='released' WHERE lease=? AND state='reserved'",(lease,)).rowcount==1
+            self.db.commit();return changed
+        except BaseException:
+            self.db.rollback();raise
 
 def dashboard_view(registry,usage,now=None):
     now=time.time() if now is None else now
