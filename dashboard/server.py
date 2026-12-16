@@ -1,6 +1,7 @@
 """Private Dvir-Core dashboard with allowlisted local service actions."""
 import argparse
 import socket
+import socketserver
 import hardware
 import model_lifecycle
 import knowledge_actions
@@ -245,6 +246,17 @@ class Handler(BaseHTTPRequestHandler):
     do_OPTIONS=do_HEAD
     def log_message(self,*args):pass
 
+class SharedLoopbackHTTPServer(ThreadingHTTPServer):
+    """Numeric IPv4 loopback needs no synchronous reverse DNS on startup."""
+    def server_bind(self):
+        if self.server_address[0]!="127.0.0.1":
+            raise ValueError("shared server requires numeric loopback")
+        # HTTPServer.server_bind normally calls socket.getfqdn, which may
+        # block in the Darwin system resolver. Keep TCPServer's standard
+        # binding/options and use the actual numeric bound address instead.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name,self.server_port=self.server_address[:2]
+
 def create_server(port=PORT,shared_root=None,portfolio=None,project_id=None):
     if type(port) is not int or not 0<=port<=65535:raise ValueError("invalid port")
     shared=None
@@ -255,7 +267,8 @@ def create_server(port=PORT,shared_root=None,portfolio=None,project_id=None):
         shared=SharedRoutes(shared_root,portfolio,project_id)
     elif port!=PORT:
         raise ValueError("alternate port only for explicit shared mode")
-    http=ThreadingHTTPServer(("127.0.0.1",port),Handler)
+    server_class=SharedLoopbackHTTPServer if shared is not None else ThreadingHTTPServer
+    http=server_class(("127.0.0.1",port),Handler)
     http.shared_routes=shared
     http.allowed_hosts={f"127.0.0.1:{http.server_port}",f"localhost:{http.server_port}"}
     return http

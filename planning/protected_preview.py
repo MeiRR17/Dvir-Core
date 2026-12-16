@@ -1,5 +1,6 @@
 """Protected local synthetic preview; never starts the installed dashboard."""
 import argparse
+import faulthandler
 import hashlib
 import http.client as http_client
 import json
@@ -82,6 +83,15 @@ def generation(root,pointer,expected):
     if release.sha(raw)!=pointer["manifest_sha256"]:raise ValueError("manifest digest mismatch")
     m=json.loads(raw)
     if m["schema"]!=1 or m["commit"]!=expected or not m["files"]:raise ValueError("manifest commit mismatch")
+    actual=set()
+    for current,dirs,files in os.walk(directory,followlinks=False):
+        for name in dirs:
+            if (Path(current)/name).is_symlink():raise ValueError("symlink in generation")
+        for name in files:
+            member=Path(current)/name
+            if member.is_symlink():raise ValueError("symlink in generation")
+            actual.add(member.relative_to(directory).as_posix())
+    if actual!=set(m["files"])|{MANIFEST}:raise ValueError("unmanifested generation member")
     for path,h in m["files"].items():
         release.validate_key(path)
         if release.sha(release.regular(release.scoped(directory,path)))!=h:raise ValueError("member digest mismatch")
@@ -95,16 +105,21 @@ def request(http,path,cookie=None):
         r=c.getresponse()
         return r.status,r.getheader("Cache-Control",""),r.read(release.MAX_BYTES+1)
     finally:c.close()
-def start_product(root,directory,m):
+def start_product(root,directory,m,launch_id=None,progress=lambda _:None):
     sys.dont_write_bytecode=True
-    state=root/("session-"+uuid.uuid4().hex);state.mkdir(mode=0o700)
+    state=root/("session-"+(launch_id or uuid.uuid4().hex));state.mkdir(mode=0o700)
+    progress("session-created")
     home=state/"home";home.mkdir(mode=0o700)
     tmp=state/"tmp";tmp.mkdir(mode=0o700)
     # Separate fixture HOME and cwd. Not an OS security sandbox.
-    os.environ["HOME"]=str(home);os.environ["TMPDIR"]=str(tmp)
+    # Do not inherit provider credentials or application configuration.
+    preserved={k:os.environ[k] for k in ("PATH","LANG","LC_ALL","LC_CTYPE") if k in os.environ}
+    os.environ.clear();os.environ.update(preserved)
+    os.environ.update(HOME=str(home),TMPDIR=str(tmp),PYTHONDONTWRITEBYTECODE="1")
     os.chdir(directory)
     standard=[x for x in sys.path if x and any(Path(x).resolve().is_relative_to(Path(prefix).resolve()) for prefix in (sys.base_prefix,sys.prefix))]
     sys.path[:]=[str(directory/"dashboard"),str(directory),str(directory/"integrations/mcp"),str(directory/"integrations/portfolio")]+standard
+    progress("import-product")
     from server import create_server,Handler
     from pilot_backend import provision_fixture_grant
     from workflows.contract import digest
@@ -120,18 +135,23 @@ def start_product(root,directory,m):
     from integrations.portfolio.test_portfolio import catalog
     cat=state/"catalog.json"
     release.write(state,"catalog.json",json.dumps(catalog()).encode())
+    progress("fixture-provisioned")
     http=create_server(0,state/"runs",cat,"gh:1")
     if http.RequestHandlerClass is not Handler or http.server_address[0]!="127.0.0.1":
         http.server_close();raise RuntimeError("wrong listener")
     thread=threading.Thread(target=http.serve_forever,daemon=True);thread.start()
+    progress("loopback-listening")
     try:
         status,cache,raw=request(http,"/api/v2/command-center",token)
         b=json.loads(raw)
         if status!=200 or "no-store" not in cache or b["execution_mode"]!="synthetic" or b["schema_version"]!="2.0" or b["capabilities"]["approve"] or b["resources"]["reserved_jobs"]!=0:
             raise RuntimeError("product health denied")
         if not b["capabilities"]["submit"] or len(b["projects"]["projects"])!=1:raise RuntimeError("fixture not commissioned")
+        if any(agent.get("available") for agent in b["agents"] if agent["id"]!="fixture-engine"):
+            raise RuntimeError("unexpected native capability")
         for path,want in (("/api/v2/command-center",401),("/api/status",403),("/api/control-token",403)):
             if request(http,path)[0]!=want:raise RuntimeError("denied path exposed")
+        progress("api-health-passed")
         for path,h in m["files"].items():
             if not path.startswith("dashboard/refine/"):continue
             url="/"+path.removeprefix("dashboard/")
@@ -140,6 +160,7 @@ def start_product(root,directory,m):
             if status!=200 or "no-store" not in cache or release.sha(raw)!=h:raise RuntimeError("served build mismatch")
         auth={"cookies":[{"name":"dvir_session","value":token,"domain":"127.0.0.1","path":"/","expires":-1,"httpOnly":True,"secure":False,"sameSite":"Strict"}],"origins":[]}
         release.write(state,"browser.json",json.dumps(auth).encode())
+        progress("assets-health-passed")
         return http,thread,state
     except BaseException:
         http.shutdown();http.server_close();thread.join(timeout=10);raise
@@ -179,29 +200,53 @@ def selected(root,expected):
         pointer=read_pointer(root)
         generation(root,pointer,expected)
         return pointer
-def serve(root,expected):
+def serve(root,expected,launch_id=None):
+    # Preserve the existing handoff for A1; a supervised launch can bind it
+    # to one fresh session and to the actual serving process.
+    if launch_id is not None and not re.fullmatch("[a-f0-9]{32}",launch_id):
+        raise ValueError("invalid launch identity")
+    started=time.monotonic()
+    def progress(stage):
+        print("preview-stage "+stage+" "+str(round(time.monotonic()-started,3)),file=sys.stderr,flush=True)
+    progress("startup")
     check_root(root)
     with release.guard(root):
+        progress("guard-acquired")
         release.recover_locked(root)
-        directory,m=generation(root,read_pointer(root),expected)
-        http,thread,state=start_product(root,directory,m)
+        progress("recovery-complete")
+        pointer=read_pointer(root)
+        directory,m=generation(root,pointer,expected)
+        progress("manifest-verified")
+        # Capture a bounded startup stack if the real product blocks; this
+        # watchdog is diagnostic only and does not extend the health deadline.
+        faulthandler.dump_traceback_later(10,repeat=False)
+        try:http,thread,state=start_product(root,directory,m,launch_id,progress)
+        finally:faulthandler.cancel_dump_traceback_later()
         try:
-            release.write(state,"ready.json",json.dumps({"commit":expected,"origin":"http://127.0.0.1:"+str(http.server_port),"storage_state":str(state/"browser.json")}).encode())
+            info={"commit":expected,"origin":"http://127.0.0.1:"+str(http.server_port),
+                  "storage_state":str(state/"browser.json"),"pid":os.getpid(),
+                  "launch_id":state.name.removeprefix("session-"),
+                  "manifest_sha256":pointer["manifest_sha256"]}
+            release.write(state,"ready.json",json.dumps(info).encode())
+            progress("readiness-published")
             print("Protected synthetic preview ready; private handoff "+str(state/"ready.json"),flush=True)
             thread.join()
         finally:stop(http,thread)
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("action",choices=["init","prepare","recover","rollback","serve"])
     p.add_argument("root",type=Path)
     p.add_argument("--source",type=Path)
     p.add_argument("--commit")
+    p.add_argument("--ready-id")
     a=p.parse_args();root=a.root.absolute()
+    if a.ready_id is not None and a.action!="serve":p.error("--ready-id is serve-only")
     if a.action=="init":init(root)
     elif a.action=="prepare":
         if a.source is None:raise ValueError("source required")
         print(json.dumps(prepare(root,a.source.resolve(),a.commit)))
     elif a.action=="recover":print(json.dumps(selected(root,a.commit)))
     elif a.action=="rollback":print(json.dumps(rollback(root,a.commit)))
-    else:serve(root,a.commit)
+    else:serve(root,a.commit,a.ready_id)
 if __name__=="__main__":main()
