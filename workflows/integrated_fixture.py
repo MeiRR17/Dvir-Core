@@ -167,12 +167,12 @@ def reserve_canonical(ledger,db,run,token,engine):
     return canonical_gate(ledger,db,run,token).reserve_fixture_in_transaction(
         db,run,token,engine,"fixture-worker")
 
-def settle_canonical(ledger,db,run,token,engine,*,owned_engine_exited):
+def settle_canonical(ledger,db,run,token,engine,*,terminal_verify):
     # A6 verifies exact binding + fixture terminal evidence. No native process
     # attestation is inferred from this synthetic worker's state.
     l=link(db,run)
     def verify(b):
-        if not (owned_engine_exited is True and b["run"]==run and b["fence"]==token
+        if not (callable(terminal_verify) and terminal_verify(b) is True and b["run"]==run and b["fence"]==token
                 and b["engine"]==engine and b["task"]==task_id(run) and b["lease"]==l["lease_id"]):
             return False
         syn=db.execute("SELECT state FROM synthetic_tasks WHERE run_id=? AND task_id=?",(run,b["task"])).fetchone()

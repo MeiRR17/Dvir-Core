@@ -18,7 +18,7 @@ from .library import fixture
 # Exit statuses are internal to this trusted worker, never parsed from agent text.
 BLOCKED, TRANSIENT, FAILED = 69, 75, 1
 
-def compile_dag(definition, root, run, token, python=None):
+def compile_dag(definition, root, run, token, python=None, import_root=None):
     order = validate(definition)
     if digest(definition) != digest(fixture()):
         raise PermissionError("no qualified action mapping for template")
@@ -32,7 +32,13 @@ def compile_dag(definition, root, run, token, python=None):
              "timeout_sec: "+str(definition["limits"]["timeout_s"]), "steps:"]
     for id in order:
         n = by_id[id]
-        cmd = shlex.join([python,str(pathlib.Path(__file__).resolve().with_name("entry.py")),"step",str(root),run,token,id])
+        entry=[python,str(pathlib.Path(__file__).resolve().with_name("entry.py"))]
+        if import_root is not None:
+            # Dagu sanitizes PYTHONPATH; make the exact read-only projected
+            # product import root explicit without exposing the real checkout.
+            from workspaces.execution_containment import protected_step_bootstrap
+            entry=[python,"-c",protected_step_bootstrap(import_root)]
+        cmd=shlex.join([*entry,"step",str(root),run,token,id])
         lines.extend(["  - name: "+id, "    command: "+json.dumps(cmd),
                       "    timeout_sec: "+str(n["timeout_s"])])
         if n["depends_on"]:
@@ -153,33 +159,6 @@ def execute_step(ledger, run, token, id):
         event(db,run,"node_"+state,{"node_id":id,"attempt":attempt,"output_digest":digest(output) if output is not None else None})
     return 0 if state=="succeeded" else TRANSIENT if state=="retry_pending" else FAILED
 
-def _owned_group_exited(p):
-    if p.poll() is None:
-        return False
-    try:
-        os.killpg(p.pid,0)
-    except ProcessLookupError:
-        return True
-    except OSError:
-        return False
-    return False
-
-def _stop_owned(p):
-    if p.poll() is not None:
-        return
-    try:
-        os.killpg(p.pid,signal.SIGTERM)
-    except ProcessLookupError:
-        pass
-    try:
-        p.wait(timeout=5)
-    except subprocess.TimeoutExpired:
-        try:
-            os.killpg(p.pid,signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        p.wait(timeout=5)
-
 class Dispatcher:
     def __init__(self,ledger,dagu="/opt/homebrew/bin/dagu"):
         self.ledger=ledger
@@ -238,15 +217,23 @@ class Dispatcher:
                     return run
                 token=uuid.uuid4().hex
                 engine_ref=uuid.uuid4().hex
-                db.execute("UPDATE runs SET state='running',token=?,engine_ref=? WHERE id=?",(token,engine_ref,run))
-                event(db,run,"leased",{"engine_run_ref":engine_ref,"worker":"local-fixture"})
                 integrated=db.execute("SELECT 1 FROM integration_links WHERE run_id=?",(run,)).fetchone() is not None
                 pilot=guarded(db)
                 from .integrated_fixture import reserve_canonical
+                from dashboard.resource_admission import ResourceBusy
                 db.execute("SAVEPOINT canonical_admission")
                 try:
+                    # Tentative fence/event and reservation are one savepoint.
+                    # Resource contention must not consume a queued run.
+                    db.execute("UPDATE runs SET state='running',token=?,engine_ref=? WHERE id=?",(token,engine_ref,run))
+                    event(db,run,"leased",{"engine_run_ref":engine_ref,"worker":"local-fixture"})
                     reserve_canonical(self.ledger,db,run,token,engine_ref)
+                    launch_binding=dict(db.execute("SELECT * FROM resource_run_bindings WHERE run=?",(run,)).fetchone())
                     db.execute("RELEASE canonical_admission")
+                except ResourceBusy:
+                    db.execute("ROLLBACK TO canonical_admission")
+                    db.execute("RELEASE canonical_admission")
+                    return None
                 except (PermissionError,ImportError,sqlite3.Error):
                     db.execute("ROLLBACK TO canonical_admission")
                     db.execute("RELEASE canonical_admission")
@@ -255,6 +242,10 @@ class Dispatcher:
                     return run
             code, reason = None, None
             p=None
+            group=None
+            domain=None
+            terminal_verify=None
+            launch_attempted=False
             try:
                 from .integrated_fixture import prepare
                 prepare(self.ledger,run,token)
@@ -263,7 +254,10 @@ class Dispatcher:
                 home=work/"home"
                 home.mkdir(mode=0o700)
                 dag=work/"workflow.yaml"
-                dag.write_text(compile_dag(definition,self.ledger.root,run,token),encoding="utf-8")
+                from workspaces.execution_containment import prepare_import_root
+                import_root=prepare_import_root(work)
+                dag.write_text(compile_dag(definition,self.ledger.root,run,token,
+                    python=str(pathlib.Path(sys.executable).resolve(strict=True)),import_root=import_root),encoding="utf-8")
                 env={"PATH":"/opt/homebrew/bin:/usr/bin:/bin","HOME":str(home),
                      "DAGU_HOME":str(home),"TMPDIR":str(work),
                      "PYTHONPATH":str(pathlib.Path(__file__).resolve().parents[1]),
@@ -277,27 +271,56 @@ class Dispatcher:
                             raise PermissionError(denied or "launch authority lost")
                         from .integrated_fixture import assert_canonical
                         assert_canonical(self.ledger,db,run,token)
-                        p=subprocess.Popen([self.dagu,"start","--dagu-home",str(home),"--run-id",engine_ref,str(dag)],
-                            cwd=work,env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
-                    while p.poll() is None:
+                        from workspaces.execution_containment import engine_command, FixtureDomain, gated_engine_command
+                        from workspaces.owned_process_tree import OwnedProcessGroup, TerminalVerifier
+                        command,sandbox_env=engine_command(
+                            [self.dagu,"start","--dagu-home",str(home),"--run-id",engine_ref,str(dag)],
+                            self.ledger.root,work,env)
+                        domain=FixtureDomain(self.ledger.root,work)
+                        launch_attempted=True
+                        p=subprocess.Popen(gated_engine_command(command),cwd=work,env=sandbox_env,stdin=subprocess.PIPE,
+                            stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
+                        group=OwnedProcessGroup(p)
+                        terminal_verify=TerminalVerifier(launch_binding,group,domain.quiescent)
+                    # The sandboxed child blocks on a trusted gate. Observe
+                    # the actual kernel profile before permitting engine exec.
+                    end=time.monotonic()+5
+                    while not domain.observe_group(p.pid):
+                        if group.leader_exited() or time.monotonic()>=end:
+                            raise RuntimeError("sandbox membership unverified")
+                        time.sleep(.025)
+                    with self.ledger.tx() as db:
+                        assert_canonical(self.ledger,db,run,token)
+                        if policy_denial(db,run):
+                            raise PermissionError("engine authority revoked")
+                        event(db,run,"fixture_domain_observed",{"engine_ref":engine_ref,"task_id":launch_binding["task"]})
+                        p.stdin.write(b"G")
+                        p.stdin.close()
+                    while not group.leader_exited():
                         with self.ledger.connection() as db:
                             state=db.execute("SELECT state FROM runs WHERE id=?",(run,)).fetchone()[0]
                             denied=policy_denial(db,run)
                         if denied or state=="cancel_requested" or time.time()>=r["deadline"]:
                             reason=denied or ("cancel requested" if state=="cancel_requested" else "deadline expired")
-                            _stop_owned(p)
                             break
                         # Pause is cooperative: next node is blocked; current pure node can checkpoint.
                         time.sleep(.05)
-                    code=p.wait()
+                    code=group.stop().returncode
             except (OSError,ValueError,RuntimeError,sqlite3.Error,subprocess.SubprocessError):
                 reason="engine launch or control failed"
-                if p is not None:
+                if p is not None and p.stdin is not None and not p.stdin.closed:
+                    p.stdin.close()
+                if group is not None:
                     try:
-                        _stop_owned(p)
-                    except subprocess.SubprocessError:
+                        code=group.stop().returncode
+                    except (RuntimeError,OSError,subprocess.SubprocessError):
                         reason="engine termination unconfirmed"
-            owned_engine_exited=(p is None or _owned_group_exited(p)) and reason!="engine termination unconfirmed"
+            owned_engine_exited=(not launch_attempted or (group is not None and group.group_exit is not None)) and reason!="engine termination unconfirmed"
+            if not launch_attempted:
+                # An exact locally observed denial before any engine Popen.
+                # Not a substitute for a live process terminal proof.
+                terminal_verify=lambda b: all(b[k]==launch_binding[k] for k in ("run","fence","engine","task","lease","worker","provider"))
+
             if not owned_engine_exited:
                 reason="engine termination unconfirmed"
             settled=owned_engine_exited
@@ -370,7 +393,7 @@ class Dispatcher:
                         db.execute("UPDATE runs SET state=?,reason=? WHERE id=?",(target,reason,run))
                         try:
                             released=settle_canonical(self.ledger,db,run,token,engine_ref,
-                                owned_engine_exited=owned_engine_exited)
+                                terminal_verify=terminal_verify)
                         except (PermissionError,RuntimeError,sqlite3.Error):
                             released=False
                         if not released:
@@ -384,6 +407,8 @@ class Dispatcher:
                 else:
                     db.execute("UPDATE runs SET state=?,token=NULL,reason=? WHERE id=?",(target,reason,run))
                 event(db,run,target,{"engine_exit":code,"reason":reason,"verified":target=="succeeded"})
+            if domain is not None:
+                domain.close()
             return run
 
 

@@ -31,6 +31,13 @@ jobs:
           test -x "$DVIR_TEST_DAGU"
           python3 -m unittest workflows.test_workflows workflows.test_integrated_fixture workflows.test_authoritative_runtime -v
           python3 -m unittest discover -s integrations/mcp -p test_pilot_backend.py -v
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Build exact PWA before product qualification
+        run: |
+          npm ci --prefix dashboard-refine --ignore-scripts --no-audit --no-fund
+          npm run build --prefix dashboard-refine
       - name: Actual integrated product HTTP and MCP (no source overlay)
         run: |
           python3 -m venv "$RUNNER_TEMP/a8-product-venv"

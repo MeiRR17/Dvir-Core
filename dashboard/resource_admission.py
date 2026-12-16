@@ -20,6 +20,10 @@ def key(prefix,*parts):
 class AdmissionDenied(PermissionError):
     pass
 
+class ResourceBusy(AdmissionDenied):
+    """An otherwise authorized task must remain queued; no new execution."""
+    pass
+
 class SharedAdmission:
     """Trusted controller owns evidence, authorization and terminal verification.
     authorize(operation, context) is mandatory; never sourced from job arguments.

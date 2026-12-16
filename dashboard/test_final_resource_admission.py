@@ -203,6 +203,62 @@ class NativeTests(unittest.TestCase):
             self.assertTrue(n.settle(lambda:t))
             self.assertEqual(g.active(),[])
 
+    def test_prepare_and_exact_a3_terminal_binding(self):
+        import subprocess,sys
+        from workspaces.owned_process_tree import OwnedProcessGroup
+        from unittest.mock import Mock,patch
+        import gateway.runtime as native_runtime
+        with tempfile.TemporaryDirectory() as d:
+            n,g,task,ctx,req,billing,quiescent,authority,registry,usage=self.native_fixture(d)
+            billing.return_value=True
+            req={**req,"model":native_runtime.MODEL["codex"]}
+            ctx={**ctx,"model":req["model"]}
+            n=NativeGate(g,task,ctx,req,authority,billing,quiescent)
+            # Only the missing trusted issuer is replaced in this test. The
+            # existing A2 interlock executes real prepare and durable claims.
+            with patch.object(native_runtime,"resolve_native_gate",return_value=n):
+                self.assertIs(native_runtime.require_native_execution("prepare",req,None),n)
+                self.assertTrue(n(req))
+                tid=str(uuid.uuid4())
+                with self.assertRaises(PermissionError):
+                    native_runtime.require_native_execution("prepare",req,tid)
+                self.assertIs(native_runtime.require_native_execution("launch",req,tid),n)
+                self.assertIs(native_runtime.require_native_execution("worker",req,tid),n)
+                self.assertIs(native_runtime.require_native_execution("prepare",req,tid),n)
+                with self.assertRaises(PermissionError):
+                    native_runtime.require_native_execution("prepare",req,str(uuid.uuid4()))
+                self.assertIs(native_runtime.require_native_execution("provider",req,tid),n)
+                with self.assertRaises(PermissionError):
+                    native_runtime.require_native_execution("provider",req,tid)
+            self.assertFalse(n.prepare(req,{}) )
+            self.assertFalse(n.prepare({**req,"scope":"public"}))
+            self.assertFalse(n.prepare(req,tid))
+            self.assertEqual(len(g.active()),1)
+            # Fixed synthetic child only: no provider or credential access.
+            p=subprocess.Popen([sys.executable,"-c","import time; time.sleep(10)"],start_new_session=True)
+            group=OwnedProcessGroup(p)
+            try:
+                with self.assertRaises(AdmissionDenied):n.terminal_binding(str(uuid.uuid4()))
+                proof=n.terminal_binding(tid)
+                self.assertEqual(proof["lease"],g.active()[0]["lease"])
+                containment=Mock(return_value=False) # explicit synthetic test evidence only
+                n.bind_terminal_verifier(tid,group,containment)
+                with self.assertRaises(AdmissionDenied):n.bind_terminal_verifier(tid,group,containment)
+                turn={"id":ctx["turn_id"],"session":ctx["session_id"],"task":tid,"status":"completed"}
+                self.assertTrue(n.bind_receipt(lambda:turn))
+                self.assertFalse(n.settle(lambda:turn))
+                group.stop(grace=.1)
+                self.assertFalse(n.settle(lambda:turn))
+                self.assertEqual(len(g.active()),1)
+                containment.return_value=True
+                self.assertTrue(n.settle(lambda:turn))
+                self.assertEqual(g.active(),[])
+            finally:
+                if group.group_exit is None:
+                    # Test-only cleanup of the exact bounded synthetic child.
+                    # Never turn a cleanup wait into a terminal admission proof.
+                    p.wait(timeout=12)
+
     def test_revocation_and_stale_quota_between_claims(self):
         with tempfile.TemporaryDirectory() as d:
             n,g,task,ctx,req,billing,quiescent,authority,registry,usage=self.native_fixture(d)
