@@ -12,6 +12,7 @@ from pathlib import Path
 from dashboard.resource_admission import SharedAdmission, AdmissionDenied, FIXTURE_DIGEST
 from dashboard.resource_intelligence import VERSION, alias, fresh, numeric, DISK_RESERVE, HOST_TTL, route
 from workflows.contract import digest
+from workflows.ledger import event
 
 HEX = re.compile(r"[a-f0-9]{32}")
 TERMINAL = {"succeeded","failed","canceled","paused"}
@@ -96,6 +97,7 @@ class CanonicalAdmission(SharedAdmission):
         db.execute("INSERT INTO resource_run_bindings VALUES(?,?,?,?,?,?,?,?,?,NULL,NULL,'reserved')",
                    (task,run,fence,engine,row["request_digest"],row["definition_digest"],worker,"fixture",lease))
         db.execute("UPDATE integration_links SET lease_id=?,release_state='reserved',resource_contract='a6-canonical-v1' WHERE run_id=?",(lease,run))
+        event(db,run,"resource_reserved",{"task_id":task,"worker":worker,"resource_contract":"a6-canonical-v1","engine_ref":engine})
         return {"task":task,"lease":lease,"worker":worker,"provider":"fixture","status":"reserved"}
 
     def assert_fixture_in_transaction(self,db,run,fence,engine):
@@ -132,55 +134,104 @@ class CanonicalAdmission(SharedAdmission):
         if syn is not None and syn[0] not in NATIVE_TERMINAL:return False
         if link["phase"] in ("unknown","admission_started","session_creating","session_ready","submitted"):
             return False
+        if row["state"]=="succeeded" and (link["phase"]!="completed" or syn is None or syn[0]!="completed"):return False
         if verify({**dict(b),"terminal_state":row["state"]}) is not True:return False
         changed=db.execute("UPDATE leases SET state='released' WHERE task=? AND lease=? AND state='reserved'",
                            (b["task"],b["lease"])).rowcount
         if changed!=1:return False
         db.execute("UPDATE resource_run_bindings SET state='released' WHERE task=?",(b["task"],))
         db.execute("UPDATE integration_links SET release_state='released' WHERE run_id=?",(run,))
+        event(db,run,"resource_released",{"task_id":b["task"],"terminal_state":row["state"],"engine_ref":engine})
         return True
 
 class NativeGate:
-    """Adapter for ExistingGateway.dispatch_authorize, after A6 reservation.
+    """One exact native attempt. ExistingGateway uses this as dispatch_authorize.
 
-    Every attempt has an exact request/lease binding supplied by trusted A2/A4.
-    Independent A3 proof is mandatory for settlement; no terminal JSON shortcut.
+    A2 supplies its already-durable turn intent; no native task can be released
+    without a durable receipt and independent owned-process quiescence.
     """
     def __init__(self,gate,task,context,exact_request,authorize,official_billing,verify_quiescence):
         self.gate,self.task=gate,dict(task)
         self.context,self.request=dict(context),dict(exact_request)
         self.authorize,self.official_billing,self.verify_quiescence=authorize,official_billing,verify_quiescence
-        if (self.context.get("provider")!="codex" or self.request.get("provider")!="codex"
-            or self.request.get("scope")!=self.context.get("scope") or self.request.get("model")!=self.context.get("model")
-            or not alias(self.task.get("id")) or self.task.get("project")!=self.context.get("project")
+        c=self.context
+        if (c.get("provider")!="codex" or self.request.get("provider")!="codex"
+            or self.request.get("scope")!=c.get("scope") or self.request.get("model")!=c.get("model")
+            or not alias(self.task.get("id")) or self.task.get("project")!=c.get("project")
+            or not all(_uuid(c.get(k)) for k in ("run_id","session_id","turn_id","device_id"))
+            or not isinstance(c.get("fence"),str) or not HEX.fullmatch(c["fence"])
             or not isinstance(self.request.get("request_digest"),str)
             or not re.fullmatch(r"[a-f0-9]{64}",self.request["request_digest"])):
             raise AdmissionDenied("native binding mismatch")
 
+    def _router(self):
+        from dashboard.resource_intelligence import Router
+        return Router(self.gate.path)
+
+    def _identity(self):
+        return digest({"context":self.context,"request":self.request,"task":self.task})
+
     def __call__(self,request):
-        # Exact request checked before provider invocation; recheck account-side
-        # billing, trusted authorization and native quota. Never buy credits.
         if (request!=self.request or self.authorize("native_dispatch",{**self.context,"request":self.request}) is not True
             or self.official_billing("codex") is not True):return False
-        # The A2 owner must use this callback once at the final submit boundary,
-        # not as a preview; repeating the same request cannot reserve twice.
-        try:
-            self.gate.reserve_agent(self.task,self.context)
-            return True
+        # No credit purchase or fallback. SharedAdmission checks current native
+        # quota/entitlement and local approval independently of billing.
+        try:decision=self.gate.reserve_agent(self.task,self.context)
         except AdmissionDenied:return False
+        # Crash between transactions holds the lease; never dispatch without
+        # committed exact binding. Recovery cannot invent a native task ID.
+        r=self._router()
+        try:
+            r.db.execute("BEGIN IMMEDIATE")
+            r.db.execute("""CREATE TABLE IF NOT EXISTS resource_native_receipts(
+                task TEXT PRIMARY KEY, lease TEXT UNIQUE NOT NULL, identity TEXT NOT NULL,
+                session TEXT NOT NULL, turn TEXT NOT NULL UNIQUE, native_task TEXT UNIQUE)""")
+            r.db.execute("INSERT INTO resource_native_receipts VALUES(?,?,?,?,?,NULL)",
+                         (self.task["id"],decision["lease"],self._identity(),self.context["session_id"],self.context["turn_id"]))
+            r.db.commit()
+            return True
+        except BaseException:
+            r.db.rollback();raise
+        finally:r.close()
 
-    def settle(self,turn,read_authoritative_turn):
-        # read_authoritative_turn is a trusted A2 callback, not a client payload.
-        # Verify exact task/session/turn/lease against A2/A3 independently.
-        if not isinstance(turn,dict) or turn.get("status") not in NATIVE_TERMINAL:return False
-        if not _uuid(turn.get("id")) or not _uuid(turn.get("task")):return False
+    def bind_receipt(self,read_authoritative_turn):
+        # Callback resolves exact A2 turn by ID (not latest), after persisted ack.
+        t=read_authoritative_turn()
+        if (not isinstance(t,dict) or t.get("id")!=self.context["turn_id"]
+            or t.get("session")!=self.context["session_id"] or not _uuid(t.get("task"))):return False
+        r=self._router()
+        try:
+            r.db.execute("BEGIN IMMEDIATE")
+            rec=r.db.execute("""SELECT n.lease,n.native_task FROM resource_native_receipts n
+                JOIN leases l ON n.task=l.task AND n.lease=l.lease
+                WHERE n.task=? AND n.identity=? AND l.state='reserved'""",(self.task["id"],self._identity())).fetchone()
+            if rec is None or rec[1] not in (None,t["task"]):
+                r.db.rollback();return False
+            r.db.execute("UPDATE resource_native_receipts SET native_task=? WHERE task=? AND identity=?",
+                         (t["task"],self.task["id"],self._identity()))
+            r.db.commit();return True
+        except Exception:
+            r.db.rollback();return False
+        finally:r.close()
+
+    def settle(self,read_authoritative_turn):
+        t=read_authoritative_turn()
+        if (not isinstance(t,dict) or t.get("status") not in NATIVE_TERMINAL
+            or t.get("id")!=self.context["turn_id"] or t.get("session")!=self.context["session_id"]
+            or not _uuid(t.get("task"))):return False
         if self.authorize("native_settle",self.context) is not True:return False
-        observed=read_authoritative_turn()
-        if observed!=turn:return False
+        r=self._router()
+        try:
+            rec=r.db.execute("SELECT lease,native_task FROM resource_native_receipts WHERE task=? AND identity=?",
+                             (self.task["id"],self._identity())).fetchone()
+        except Exception:return False
+        finally:r.close()
+        if rec is None or rec[1]!=t["task"]:return False
         def verify(row):
-            if row.get("worker")!=self.context["worker"] or row.get("provider")!="codex":return False
-            return self.verify_quiescence({**self.context,**row,"native_task":turn["task"],
-                                          "turn":turn["id"],"terminal_state":turn["status"]}) is True
-        # No release unless independent verifier binds exact canonical request,
-        # native task and owned-process quiescence. Unknown remains reserved.
-        return self.gate.settle(self.task["id"],{"native_task":turn["task"]},verify)
+            if (row.get("lease")!=rec[0] or row.get("worker")!=self.context["worker"]
+                or row.get("provider")!="codex"):return False
+            # A3 can construct OwnedTurn from these exact fields and resolve
+            # canonical binding itself. Neither terminal JSON nor a lock is proof.
+            return self.verify_quiescence({**self.context,**row,"native_task":t["task"],
+                                          "turn":t["id"],"terminal_state":t["status"]}) is True
+        return self.gate.settle(self.task["id"],{"native_task":t["task"]},verify)

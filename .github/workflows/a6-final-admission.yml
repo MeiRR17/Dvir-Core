@@ -1,0 +1,23 @@
+name: A6 final admission qualification
+on:
+  push:
+    branches: [workstream/a6-final-resource-admission-cycle-003]
+  pull_request:
+    branches: [integration/cycle-002-mobile-candidate]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Exact source and isolated resource tests
+        env:
+          PYTHONPATH: ".:dashboard:gateway:workspaces:maintenance"
+        run: |
+          git rev-parse HEAD
+          python3 -m unittest dashboard.test_final_resource_admission dashboard.test_resource_intelligence dashboard.test_resource_registry gateway.test_a2_native_gate -v

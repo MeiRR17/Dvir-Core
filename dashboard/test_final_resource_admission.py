@@ -6,6 +6,7 @@ from pathlib import Path
 from dashboard.resource_final_admission import CanonicalAdmission, NativeGate
 from dashboard.resource_admission import AdmissionDenied, FIXTURE_DIGEST
 from dashboard.resource_intelligence import VERSION
+from dashboard.resource_admission import SharedAdmission
 from workflows.ledger import Ledger
 from workflows.library import fixture
 from workflows.contract import canonical,digest
@@ -74,5 +75,60 @@ class CanonicalTests(unittest.TestCase):
             db.execute("UPDATE runs SET state='cancel_requested' WHERE id=?",(self.r,))
             self.assertFalse(self.gate.settle_fixture_in_transaction(db,self.r,self.f,self.e,lambda _:True))
         self.assertEqual(len(self.gate.active()),1)
+
+class NativeTests(unittest.TestCase):
+    def test_exact_native_gate_receipt_and_terminal_proof(self):
+        from unittest.mock import Mock
+        from gateway.a2_runtime_adapter import ExistingGateway
+        with tempfile.TemporaryDirectory() as d:
+            now=time.time()
+            w={"id":"w","authorized":True,"available":True,"observed_at":now,
+               "capabilities":["coding"],"data_classes":["synthetic"],"disk_free_bytes":100*1024**3,
+               "memory_free_percent":80,"cpu_busy_percent":5}
+            p={"id":"codex","authorized":True,"auth_mode":"subscription","observed_at":now,
+               "billing_observed_at":now,"extra_billing_disabled":True,"quota_pool_id":"codex",
+               "capabilities":["coding"],"data_classes":["synthetic"]}
+            a={"approved":True,"project":"fixture","worker":"w","provider":"codex","capability":"coding",
+               "data_class":"synthetic","expires_at":now+300,"extra_spend_usd":0}
+            registry={"schema_version":VERSION,"workers":[w],"providers":[p],"approvals":[a]}
+            usage={"schema_version":"usage.v1","auth_mode":"chatgpt","plan":"plus",
+              "credit_state":{"hasCredits":False,"unlimited":False},"observations":[
+              {"provider":"codex","scope":"account","source":"codex_app_server","quota_pool_id":"codex",
+               "metric":"used_percent","unit":"percent","evidence":"quota","observed_at":now,
+               "window_minutes":m,"window_end":now+600,"value":5} for m in (300,10080)]}
+            g=SharedAdmission(Path(d)/"shared.sqlite",lambda:registry,lambda:usage,lambda *args:True)
+            from gateway.a2_runtime_adapter import digest as request_digest
+            task={"id":"native-test","project":"fixture","capability":"coding","data_class":"synthetic","extra_spend_usd":0}
+            ctx={"project":"fixture","worker":"w","provider":"codex","scope":"synthetic","model":"fixture-model",
+                 **{k:str(uuid.uuid4()) for k in ("run_id","session_id","turn_id","device_id")},"fence":uuid.uuid4().hex}
+            req={"provider":"codex","scope":"synthetic","model":"fixture-model","effort":"high","previous_task":None,
+                 "request_digest":request_digest("fixture","reason","synthetic","high",None)}
+            billing=Mock(return_value=False);quiescent=Mock(return_value=False)
+            n=NativeGate(g,task,ctx,req,lambda *args:True,billing,quiescent)
+            r=Mock();r.MODEL={"codex":"fixture-model"};r.BAD_ENV=()
+            r.auth.return_value={"ok":True};r.official_billing=billing
+            r.agent_usage.return_value={"auth":"chatgpt","plan":"plus","ordinary_usage_allowed":True,
+                "credits_present":False,"quota_exhausted":False,"checked_at":now}
+            jobs=Mock()
+            backend=ExistingGateway(r,jobs,n)
+            with self.assertRaises(PermissionError):backend.submit("codex","fixture","reason","synthetic","high",None)
+            self.assertEqual(g.active(),[])
+            billing.return_value=True
+            with self.assertRaises(PermissionError):backend.submit("codex","changed","reason","synthetic","high",None)
+            self.assertEqual(g.active(),[])
+            jobs.agent_submit.side_effect=lambda *args: self.assertEqual(len(g.active()),1) or {"task_id":str(uuid.uuid4())}
+            result=backend.submit("codex","fixture","reason","synthetic","high",None)
+            jobs.agent_submit.assert_called_once()
+            t={"id":ctx["turn_id"],"session":ctx["session_id"],"task":result["task_id"],"status":"completed"}
+            self.assertFalse(n.settle(lambda:t)) # no durable receipt yet
+            self.assertTrue(n.bind_receipt(lambda:t))
+            self.assertFalse(n.bind_receipt(lambda:{**t,"task":str(uuid.uuid4())}))
+            self.assertFalse(n.settle(lambda:t)) # no independent quiescence
+            self.assertFalse(n.settle(lambda:{**t,"status":"outcome_unknown"}))
+            self.assertFalse(n.settle(lambda:{**t,"task":str(uuid.uuid4())}))
+            self.assertEqual(len(g.active()),1)
+            quiescent.return_value=True
+            self.assertTrue(n.settle(lambda:t))
+            self.assertEqual(g.active(),[])
 
 if __name__=="__main__":unittest.main()
