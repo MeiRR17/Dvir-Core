@@ -132,74 +132,6 @@ def _policy_probe(ledger, run, row, stopped):
     finally:
         db.close()
 
-def _resource_inputs(run):
-    # Test data only. A6 C001 has no fixture-provider mode, so the router's
-    # codex alias and native observations below exercise its contract using
-    # synthetic observations in this private fixture. Never expose as usage.
-    now = time.time()
-    cap = "fixture.execute"
-    task = {"id":task_id(run),"project":"fixture","capability":cap,
-            "data_class":"synthetic","extra_spend_usd":0}
-    worker = {"id":"fixture-worker","authorized":True,"available":True,
-              "observed_at":now,"capabilities":[cap],"data_classes":["synthetic"],
-              "disk_free_bytes":100*1024**3,"memory_free_percent":90,"cpu_busy_percent":1}
-    provider = {"id":"codex","quota_pool_id":"synthetic-only","authorized":True,
-                "auth_mode":"subscription","observed_at":now,"extra_billing_disabled":True,
-                "billing_observed_at":now,"capabilities":[cap],"data_classes":["synthetic"]}
-    approval = {"approved":True,"project":"fixture","worker":"fixture-worker","provider":"codex",
-                "capability":cap,"data_class":"synthetic","expires_at":now+60,"extra_spend_usd":0}
-    usage = {"schema_version":"usage.v1","observations":[
-        {"provider":"codex","source":"codex_app_server","quota_pool_id":"synthetic-only",
-         "window_minutes":m,"metric":"used_percent","scope":"account","evidence":"quota",
-         "unit":"percent","observed_at":now,"value":0,"window_end":now+60}
-        for m in (300,10080)]}
-    return task,{"schema_version":"resource-intelligence.v1","workers":[worker],
-                 "providers":[provider],"approvals":[approval]},usage
-
-def _shared_gate(ledger, run, token):
-    # C002 A6 #48 adds an explicit fixture-only reservation port. If that
-    # source is present, use it; no native entitlement/usage is fabricated.
-    from dashboard.resource_admission import SharedAdmission
-    observed_at=time.time()
-    def registry():
-        return {"schema_version":"resource-intelligence.v1","workers":[{
-            "id":"fixture-worker","authorized":True,"available":True,
-            "observed_at":observed_at,"capabilities":["fixture"],"data_classes":["synthetic"],
-            "disk_free_bytes":100*1024**3,"memory_free_percent":90,"cpu_busy_percent":1}],
-            "providers":[],"approvals":[]}
-    def authorize(operation, context):
-        with ledger.connection() as db:
-            row=current(db,run,token)
-            l=link(db,run)
-            return (operation=="fixture_dispatch" and context=={
-                "project":"fixture","worker":"fixture-worker","definition_digest":row["definition_digest"],
-                "run_id":run,"task_id":task_id(run),"request_digest":row["request_digest"],
-                "policy_digest":l["policy_digest"]} and l["policy_digest"] is not None
-                and l["phase"]=="admission_started" and not l["stop_requested"])
-    return SharedAdmission(ledger.path,registry,lambda:{"schema_version":"usage.v1","observations":[]},authorize)
-
-def _reserve(ledger, run, token):
-    if (REPO/"dashboard/resource_admission.py").is_file():
-        with ledger.connection() as db:
-            row=current(db,run,token)
-            l=link(db,run)
-            context={"project":"fixture","worker":"fixture-worker","definition_digest":row["definition_digest"],
-                     "run_id":run,"task_id":task_id(run),"request_digest":row["request_digest"],
-                     "policy_digest":l["policy_digest"]}
-        gate=_shared_gate(ledger,run,token)
-        return gate.reserve_fixture(task_id(run),context),"a6-shared-fixture"
-    with ledger.connection() as db:
-        if guarded(db):
-            raise PermissionError("guarded pilot requires SharedAdmission")
-    # Exact e9a35dc source-intake baseline lacks SharedAdmission. This path
-    # exercises Router against isolated synthetic data only, not native usage.
-    _,a6,*_=_peer_modules()
-    router=a6.Router(ledger.path)
-    try:
-        return router.reserve(*_resource_inputs(run)),"baseline-router-synthetic"
-    finally:
-        router.close()
-
 def canonical_available():
     return (REPO/"dashboard/resource_final_admission.py").is_file()
 
@@ -224,9 +156,12 @@ def canonical_gate(ledger,db,run,token):
 
 def assert_canonical(ledger,db,run,token):
     l=link(db,run)
-    if l and l["resource_contract"]=="a6-canonical-v1":
-        r=current(db,run,token)
-        canonical_gate(ledger,db,run,token).assert_fixture_in_transaction(db,run,token,r["engine_ref"])
+    if not l or l["resource_contract"]!="a6-canonical-v1" or l["release_state"]!="reserved":
+        raise PermissionError("canonical reservation required")
+    if l["task_id"]!=task_id(run):
+        raise PermissionError("canonical task identity mismatch")
+    r=current(db,run,token)
+    return canonical_gate(ledger,db,run,token).assert_fixture_in_transaction(db,run,token,r["engine_ref"])
 
 def reserve_canonical(ledger,db,run,token,engine):
     return canonical_gate(ledger,db,run,token).reserve_fixture_in_transaction(
@@ -235,9 +170,18 @@ def reserve_canonical(ledger,db,run,token,engine):
 def settle_canonical(ledger,db,run,token,engine,*,owned_engine_exited):
     # A6 verifies exact binding + fixture terminal evidence. No native process
     # attestation is inferred from this synthetic worker's state.
-    return canonical_gate(ledger,db,run,token).settle_fixture_in_transaction(
-        db,run,token,engine,lambda b: owned_engine_exited is True and
-        b["run"]==run and b["fence"]==token and b["engine"]==engine)
+    l=link(db,run)
+    def verify(b):
+        if not (owned_engine_exited is True and b["run"]==run and b["fence"]==token
+                and b["engine"]==engine and b["task"]==task_id(run) and b["lease"]==l["lease_id"]):
+            return False
+        syn=db.execute("SELECT state FROM synthetic_tasks WHERE run_id=? AND task_id=?",(run,b["task"])).fetchone()
+        if syn is None:
+            return b["native_task"] is None and b["turn"] is None and l["provider_task_id"] is None
+        return (syn[0] in TERMINAL and l["provider_state"]==syn[0] and
+                b["native_task"]==l["provider_task_id"]==b["task"] and
+                b["turn"] is not None and b["turn"]==l["turn_id"])
+    return canonical_gate(ledger,db,run,token).settle_fixture_in_transaction(db,run,token,engine,verify)
 
 class SyntheticProvider:
     """Only durable local test records; no executable, SDK, HTTP or credentials."""
@@ -253,8 +197,9 @@ class SyntheticProvider:
         return MODEL
 
     def admission(self, provider):
-        with self.ledger.connection() as db:
+        with self.ledger.tx() as db:
             row = current(db,self.run,self.token)
+            assert_canonical(self.ledger,db,self.run,self.token)
             l = link(db,self.run)
             lease = db.execute("SELECT state FROM leases WHERE task=? AND lease=?",
                                (task_id(self.run),l["lease_id"])).fetchone()
@@ -267,7 +212,10 @@ class SyntheticProvider:
         if provider!="codex" or scope!="synthetic" or previous is not None:
             raise PermissionError("fixed synthetic action only")
         with self.ledger.tx() as db:
-            current(db,self.run,self.token)
+            row=current(db,self.run,self.token)
+            assert_canonical(self.ledger,db,self.run,self.token)
+            if prompt!=row["goal"] or reason!="C002 synthetic fixture":
+                raise PermissionError("exact fixture request mismatch")
             l = link(db,self.run)
             lease = db.execute("SELECT state FROM leases WHERE task=? AND lease=?",
                                (task_id(self.run),l["lease_id"])).fetchone()
@@ -333,7 +281,6 @@ def _replay(ledger, run, token, adapter, sid):
         db.execute("UPDATE integration_links SET provider_cursor=? WHERE run_id=?",(old,run))
 
 def _release(ledger, run, token, *, terminal):
-    _, a6, *_ = _peer_modules()
     if terminal not in TERMINAL and terminal!="never_submitted":
         raise Uncertain("terminal provider evidence required")
     with ledger.connection() as db:
@@ -350,38 +297,7 @@ def _release(ledger, run, token, *, terminal):
     if resource_contract=="a6-canonical-v1":
         # The final A8 transaction must settle together with terminal run state.
         return
-    router=a6.Router(ledger.path)
-    try:
-        # Separate A6 transaction: stable task ID lets us reconcile a crash
-        # between release and the canonical receipt without releasing twice.
-        row=router.db.execute("SELECT lease,state FROM leases WHERE task=?",(task_id(run),)).fetchone()
-        if row is None or row[0]!=lease:
-            raise Uncertain("reservation identity mismatch")
-        if row[1]=="reserved":
-            with ledger.connection() as db:
-                current(db,run,token,allow_cancel=True)
-            if resource_contract=="a6-shared-fixture":
-                def verified(ctx):
-                    with ledger.connection() as db:
-                        current(db,run,token,allow_cancel=True)
-                        l=link(db,run)
-                        proof=db.execute("SELECT state FROM synthetic_tasks WHERE task_id=? AND run_id=?",(task_id(run),run)).fetchone()
-                        return (ctx.get("task")==task_id(run) and ctx.get("lease")==l["lease_id"]
-                                and ctx.get("run_id")==run and ctx.get("terminal")==terminal
-                                and ((proof is None and terminal=="never_submitted") or
-                                     (proof is not None and proof[0]==terminal)))
-                released=_shared_gate(ledger,run,token).settle(task_id(run),{"run_id":run,"terminal":terminal},verified)
-            else:
-                released=router.release(lease,confirmed_terminal=True)
-            if not released: raise Uncertain("resource release unconfirmed")
-        elif row[1]!="released":
-            raise Uncertain("invalid reservation state")
-    finally:
-        router.close()
-    with ledger.connection() as db:
-        recorded=link(db,run)["release_state"]
-    if recorded!="released":
-        mark(ledger,run,token,"resource_released",allow_cancel=True,release_state="released",provider_state=terminal)
+    raise Uncertain("legacy reservation cannot be settled by canonical runtime")
 
 def _prepare(ledger,run,token,row,l):
     if l["phase"]=="new":
@@ -392,27 +308,16 @@ def _prepare(ledger,run,token,row,l):
             mark(ledger,run,token,"policy_fixture_denied",phase="denied")
             raise
         mark(ledger,run,token,"policy_fixture_qualified",policy_digest=approval)
-        if l["resource_contract"]=="a6-canonical-v1":
-            mark(ledger,run,token,"fixture_admission_complete",phase="reserved")
-            return
-        try:
-            decision,resource_contract=_reserve(ledger,run,token)
-        except PermissionError:
-            mark(ledger,run,token,"resource_denied",phase="denied")
-            raise
-        if decision.get("status")!="reserved":
-            mark(ledger,run,token,"resource_denied",phase="denied")
-            raise PermissionError("fixture resource denied")
-        mark(ledger,run,token,"resource_reserved",phase="reserved",
-             lease_id=decision["lease"],release_state="reserved",resource_contract=resource_contract)
-        with ledger.connection() as db:
-            l=link(db,run)
+        with ledger.tx() as db:
+            assert_canonical(ledger,db,run,token)
+        mark(ledger,run,token,"fixture_admission_complete",phase="reserved")
 
 def prepare(ledger,run,token):
     """Guarded launch preflight; same stable lease on a known recovery."""
     with run_lock(ledger,run):
-        with ledger.connection() as db:
+        with ledger.tx() as db:
             row=current(db,run,token)
+            assert_canonical(ledger,db,run,token)
             l=link(db,run)
         if l is None:
             raise PermissionError("integrated run required")
@@ -427,15 +332,14 @@ def release_completed(ledger,run,token):
 
 def execute(ledger, run, token, goal):
     with run_lock(ledger,run):
-        with ledger.connection() as db:
+        with ledger.tx() as db:
             row=current(db,run,token)
+            assert_canonical(ledger,db,run,token)
             l=link(db,run)
         if l is None:
             raise PermissionError("not an integrated run")
         if l["phase"]=="new":
-            _prepare(ledger,run,token,row,l)
-            with ledger.connection() as db:
-                l=link(db,run)
+            raise Uncertain("dispatcher admission not completed")
         if l["phase"]=="reserved":
             mark(ledger,run,token,"agent_session_intent",phase="session_creating")
             a=_adapter(ledger,run,token)
@@ -461,16 +365,28 @@ def execute(ledger, run, token, goal):
             if l["phase"]!="session_ready":
                 raise Uncertain("missing acknowledged turn")
             turn=a.start_turn(sid,goal,"C002 synthetic fixture",task_id(run))
-        if turn["task"]!=task_id(run):
+        if turn["task"]!=task_id(run) or turn["session"]!=sid:
             raise Uncertain("missing or mismatched A2 task receipt")
         if l["phase"]=="session_ready":
-            mark(ledger,run,token,"agent_turn_linked",phase="submitted",turn_id=turn["id"],
-                 provider_task_id=turn["task"],provider_state=turn["status"])
+            with ledger.tx() as db:
+                assert_canonical(ledger,db,run,token)
+                changed=db.execute("""UPDATE resource_run_bindings SET native_task=?,turn=?,state='submitted'
+                    WHERE run=? AND fence=? AND task=? AND state='reserved' AND native_task IS NULL AND turn IS NULL""",
+                    (turn["task"],turn["id"],run,token,task_id(run))).rowcount
+                if changed!=1: raise Uncertain("resource turn receipt mismatch")
+                db.execute("UPDATE integration_links SET phase='submitted',turn_id=?,provider_task_id=?,provider_state=? WHERE run_id=?",
+                           (turn["id"],turn["task"],turn["status"],run))
+                event(db,run,"agent_turn_linked",{"task_id":task_id(run),"turn_id":turn["id"],"state":turn["status"]})
         end=time.monotonic()+7
         while time.monotonic()<end:
             with ledger.connection() as db:
                 current(db,run,token)
             turn=a.reconcile(sid)["turn"]
+            with ledger.tx() as db:
+                b=assert_canonical(ledger,db,run,token)
+                l=link(db,run)
+                if (turn["id"],turn["session"],turn["task"])!=(l["turn_id"],l["session_id"],l["provider_task_id"]) or (b["native_task"],b["turn"])!=(turn["task"],turn["id"]):
+                    raise Uncertain("turn identity changed")
             _replay(ledger,run,token,a,sid)
             if turn["status"]=="completed":
                 result=a.output(sid)["output"]
@@ -494,9 +410,6 @@ def execute(ledger, run, token, goal):
 
 def _stop_exact_fixture(ledger,run,token,a,sid,turn):
     """Use the reviewed A3 exact-turn stop port when present; fixture only."""
-    if not (REPO/"workspaces/worker_process_stop.py").is_file():
-        a.cancel(sid)
-        return
     from workspaces.worker_process_stop import OwnedGatewayStop, OwnedTurn
     def resolve(r,f):
         with ledger.connection() as db:
@@ -554,7 +467,7 @@ def settle(ledger, run, token):
             _release(ledger,run,token,terminal="never_submitted")
             mark(ledger,run,token,"fixture_stopped",allow_cancel=True,phase="stopped")
             return True
-        if turn["task"]!=task_id(run):
+        if (turn["task"],turn["session"],turn["id"])!=(task_id(run),l["session_id"],l["turn_id"]):
             return False
         if turn["status"] in ACTIVE and turn["status"]!="outcome_unknown":
             _stop_exact_fixture(ledger,run,token,a,sid,turn)
