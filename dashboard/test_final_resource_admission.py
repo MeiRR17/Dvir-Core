@@ -136,13 +136,40 @@ class NativeTests(unittest.TestCase):
             billing.return_value=True
             with self.assertRaises(PermissionError):backend.submit("codex","changed","reason","synthetic","high",None)
             self.assertEqual(g.active(),[])
-            jobs.agent_submit.side_effect=lambda *args: self.assertEqual(len(g.active()),1) or {"task_id":str(uuid.uuid4())}
+            # This is an isolated mock of the future A2 trusted composition,
+            # not the real gateway worker or a commissioned provider.
+            def submit(*args):
+                self.assertEqual(len(g.active()),1)
+                tid=str(uuid.uuid4())
+                self.assertFalse(n.claim("provider",req,tid))
+                self.assertFalse(n.claim("launch",{**req,"scope":"public"},tid))
+                self.assertTrue(n.claim("launch",req,tid))
+                self.assertFalse(n.claim("launch",req,tid))
+                self.assertFalse(n.claim("worker",req,str(uuid.uuid4())))
+                self.assertTrue(n.claim("worker",req,tid))
+                billing.return_value=False
+                self.assertFalse(n.claim("provider",req,tid))
+                billing.return_value=True
+                self.assertTrue(n.claim("provider",req,tid))
+                self.assertFalse(n.claim("provider",req,tid))
+                return {"task_id":tid}
+            jobs.agent_submit.side_effect=submit
             result=backend.submit("codex","fixture","reason","synthetic","high",None)
             jobs.agent_submit.assert_called_once()
             t={"id":ctx["turn_id"],"session":ctx["session_id"],"task":result["task_id"],"status":"completed"}
             self.assertFalse(n.settle(lambda:t)) # no durable receipt yet
             self.assertTrue(n.bind_receipt(lambda:t))
             self.assertFalse(n.bind_receipt(lambda:{**t,"task":str(uuid.uuid4())}))
+            from dashboard.resource_intelligence import Router
+            import sqlite3
+            lease=g.active()[0]["lease"]
+            router=Router(g.path)
+            try:
+                self.assertFalse(router.release(lease,confirmed_terminal=True))
+                self.assertFalse(g.settle(task["id"],{},lambda _:True))
+                with self.assertRaises(sqlite3.IntegrityError):
+                    router.db.execute("UPDATE leases SET state='released' WHERE lease=?",(lease,))
+            finally:router.close()
             self.assertFalse(n.settle(lambda:t)) # no independent quiescence
             self.assertFalse(n.settle(lambda:{**t,"status":"outcome_unknown"}))
             self.assertFalse(n.settle(lambda:{**t,"task":str(uuid.uuid4())}))
