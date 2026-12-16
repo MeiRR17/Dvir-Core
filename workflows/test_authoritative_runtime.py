@@ -32,6 +32,29 @@ class AuthoritativeTests(unittest.TestCase):
         self.b=PilotBackend(self.tmp.name,self.token)
         self.r=self.b.submit(PRINCIPAL,PROJECT,self.req)["run_id"]
 
+    def test_no_grant_no_dispatch_or_step(self):
+        import uuid
+        from workflows.runtime import execute_step,BLOCKED
+        with tempfile.TemporaryDirectory() as root:
+            bare=Ledger(root)
+            run=bare.submit(PRINCIPAL,PROJECT,"bare","Synthetic",fixture(),integrated=True)
+            with patch("workflows.runtime.subprocess.Popen") as launch:
+                self.assertIsNone(Dispatcher(bare,DAGU).run_next())
+                launch.assert_not_called()
+            token=uuid.uuid4().hex
+            with bare.tx() as db:db.execute("UPDATE runs SET state='running',token=? WHERE id=?",(token,run))
+            self.assertEqual(execute_step(bare,run,token,"plan"),BLOCKED)
+            self.assertIsNone(bare.state(run)["nodes"][0]["output"])
+
+    def test_granted_run_without_lease_cannot_execute(self):
+        import uuid
+        from workflows.runtime import execute_step,BLOCKED
+        token=uuid.uuid4().hex
+        with self.l.tx() as db:
+            db.execute("UPDATE runs SET state='running',token=?,engine_ref=? WHERE id=?",(token,uuid.uuid4().hex,self.r))
+        self.assertEqual(execute_step(self.l,self.r,token,"plan"),BLOCKED)
+        self.assertEqual(self.l.state(self.r)["nodes"][0]["attempts"],0)
+
     def test_expired_queue_terminal_no_process(self):
         with self.l.tx() as db:
             db.execute("UPDATE mcp_pilot_grants SET expires=0")
@@ -60,13 +83,12 @@ class AuthoritativeTests(unittest.TestCase):
     def test_revocation_between_step_and_receipt(self):
         import uuid
         from workflows.runtime import execute_step, BLOCKED, fixture_action
-        from workflows.integrated_fixture import canonical_available,reserve_canonical
+        from workflows.integrated_fixture import reserve_canonical
         token=uuid.uuid4().hex
         engine=uuid.uuid4().hex
         with self.l.tx() as db:
             db.execute("UPDATE runs SET state='running',token=?,engine_ref=? WHERE id=?",(token,engine,self.r))
-            if canonical_available():
-                reserve_canonical(self.l,db,self.r,token,engine)
+            reserve_canonical(self.l,db,self.r,token,engine)
         def revoke_after_compute(*args):
             output=fixture_action(*args)
             revoke_fixture_grant(self.tmp.name,self.req["idempotency_key"])
@@ -85,8 +107,20 @@ class AuthoritativeTests(unittest.TestCase):
         s=self.b.status(PRINCIPAL,PROJECT,self.r)
         self.assertEqual(s["state"],"succeeded",s)
         self.assertEqual(s["execution_mode"],"integrated-fixture")
-        canonical=(pathlib.Path(__file__).resolve().parents[1]/"dashboard/resource_final_admission.py").is_file()
-        self.assertEqual(s["integration"]["resource_contract"],"a6-canonical-v1" if canonical else "a6-shared-fixture")
+        self.assertEqual(s["integration"]["resource_contract"],"a6-canonical-v1")
+        with self.l.connection() as db:
+            binding=db.execute("SELECT * FROM resource_run_bindings WHERE run=?",(self.r,)).fetchone()
+            grant=db.execute("SELECT * FROM mcp_pilot_grants WHERE request_key='c003'").fetchone()
+            row=db.execute("SELECT * FROM runs WHERE id=?",(self.r,)).fetchone()
+            lease=db.execute("SELECT * FROM leases WHERE task=?",(binding["task"],)).fetchone()
+            self.assertEqual(binding["request_digest"],grant["request_digest"])
+            self.assertEqual(binding["request_digest"],row["request_digest"])
+            self.assertEqual(binding["task"],s["integration"]["task_id"])
+            self.assertEqual(binding["native_task"],s["integration"]["provider_task_id"])
+            self.assertEqual(binding["turn"],s["integration"]["turn_id"])
+            self.assertEqual(binding["lease"],lease["lease"])
+            self.assertEqual(binding["state"],lease["state"])
+            self.assertEqual(lease["state"],"released")
         self.assertEqual(s["integration"]["release_state"],"released")
         self.assertEqual(s["nodes"][-1]["output"]["artifact"]["task_id"],s["integration"]["task_id"])
         self.assertEqual(len(self.b.artifacts(PRINCIPAL,PROJECT,self.r,0,50)["items"]),6)
