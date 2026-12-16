@@ -1,4 +1,4 @@
-// A0-owned route proposal, C002. This client never authenticates a caller by ID.
+// A0-approved synthetic pilot contract, C003. This client never authenticates a caller by ID.
 export const BASE='/api/v2';
 export const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x);
 const digest=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
@@ -45,3 +45,6 @@ export const page=async (run,kind,after,signal)=>validatePage(await request(runP
 export async function submit(data,csrf){const x=await request(BASE+'/workflow-runs',{body:data,csrf});require(obj(x)&&uuid(x.run_id));return x}
 export async function cancel(run,csrf){const x=await request(runPath(run)+'/cancel',{body:{},csrf});require(obj(x)&&typeof x.state==='string');return x}
 export async function approval(a,decision,csrf){if(!id(a.id)||!digest(a.action_digest)||!['approve','reject'].includes(decision))throw new ApiError(400,'אישור לא תקין');return request(runPath(a.run_id)+'/approvals/'+encodeURIComponent(a.id),{body:{decision,action_digest:a.action_digest},csrf})}
+
+// A4 scoped lookup; absence or denied access never proves non-commit.
+export async function lookupSubmission(key,signal){if(!uuid(key))throw new ApiError(400,'מפתח בירור אינו תקין');const x=await request(BASE+'/workflow-runs/by-request-key?key='+encodeURIComponent(key),{signal});if(obj(x)&&uuid(x.run_id))return {status:'committed',run_id:x.run_id};if(obj(x)&&['pending','not_found'].includes(x.status)&&!x.run_id)return {status:x.status};throw new ApiError(502,'תשובת בירור אינה תקינה')}

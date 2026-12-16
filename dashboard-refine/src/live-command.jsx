@@ -1,6 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {NavLink} from 'react-router';
 import * as api from './command-api.js';
+import {validateList} from './portfolio-client.js';
+import {STORAGE_KEY,readPending,writePending,clearPending,withJournal} from './submission-journal.js';
 const label=x=>x===undefined||x===null?'לא ידוע':String(x);
 const date=x=>Number.isFinite(x)?new Date(x*1000).toLocaleString('he-IL'):'לא ידוע';
 const gb=x=>Number.isFinite(x)?(x/1073741824).toFixed(1)+' GiB':'לא ידוע';
@@ -18,6 +20,8 @@ export function useLiveCommand(enabled,runId){
    if(stopped||busy)return;clearTimeout(timer);busy=true;controller=new AbortController();
    try{
     const x=await api.boot(controller.signal);if(stopped)return;
+    // A10's exact filtered projection, consumed through A0's single bootstrap.
+    try{validateList(x.projects)}catch{throw new api.ApiError(502,'חוזה קטלוג A10 אינו תואם')}
     let d=current.current;
     if(runId){
      const run=await api.readRun(runId,controller.signal);
@@ -45,36 +49,59 @@ function renderOutput(value){if(value===null||value===undefined)return 'לא ז�
 export default function LiveCommand({live,section,link,navigate}){
  const {data,detail,fresh}=live;
  const [project,setProject]=useState(''),[agent,setAgent]=useState(''),[workflow,setWorkflow]=useState(''),[goal,setGoal]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
- const sending=useRef(false),pending=useRef(null);
+ const sending=useRef(false),pending=useRef(null),mounted=useRef(false);
+ const [journal,setJournal]=useState({key:null,blocked:true}),[recovered,setRecovered]=useState(null),[checking,setChecking]=useState(false);
+ const syncJournal=()=>{try{setJournal({key:readPending(),blocked:!navigator.locks?.request})}catch{setJournal({key:null,blocked:true})}};
+ useEffect(()=>{mounted.current=true;syncJournal();const sync=e=>{if(e.key===STORAGE_KEY||e.key===null){setRecovered(null);syncJournal()}};window.addEventListener('storage',sync);return()=>{mounted.current=false;window.removeEventListener('storage',sync)}},[]);
  const projects=data.projects.projects,agents=data.agents,workflows=data.workflows,runs=data.runs,approvals=data.approvals;
  const run=detail.run,runId=run?.run_id;
  const availableWorkflows=workflows.filter(w=>w.enabled&&w.project_ids.includes(project)&&w.agent_ids.includes(agent));
  const selected=availableWorkflows.find(w=>w.id===workflow);
- const canSubmit=fresh&&data.capabilities.submit&&!!data.csrf_token&&!!selected&&agents.some(a=>a.id===agent&&a.available)&&projects.some(p=>p.project_id===project)&&goal.trim().length>0&&goal.length<=2000&&!busy;
+ const canSubmit=fresh&&data.capabilities.submit&&!!data.csrf_token&&!!selected&&agents.some(a=>a.id===agent&&a.available)&&projects.some(p=>p.project_id===project)&&goal.trim().length>0&&goal.length<=2000&&!busy&&!journal.blocked&&(!journal.key||pending.current?.key===journal.key)&&!recovered;
  const canCancel=fresh&&data.capabilities.cancel&&!!data.csrf_token&&['queued','eligible','leased','running','paused','pause_requested','waiting_approval'].includes(run?.state)&&!busy;
  const canApprove=a=>fresh&&data.capabilities.approve&&!!data.csrf_token&&a.expires_at>Date.now()/1000&&!busy;
  useEffect(()=>{setNotice('')},[section,runId]);
- // Same-key explicit retry on uncertain transport outcome within this mounted form.
- // Never persist goals, tokens, private IDs or outputs to local/sessionStorage.
+ // Read-only reconciliation on startup/reconnect. Absence and denial remain unknown.
+ async function reconcile(key=journal.key){
+  if(!key||!fresh||checking)return;setChecking(true);setNotice('');
+  try{const x=await api.lookupSubmission(key);if(!mounted.current||readPending()!==key)return;
+   if(x.status==='committed'){setRecovered({key,run_id:x.run_id});setNotice('השרת מצא את ההרצה המקורית.');}
+   else setNotice('השרת טרם אישר את תוצאת ההגשה; המפתח נשמר, אין שליחה אוטומטית.');
+  }catch(e){if(mounted.current)setNotice(errorText(e)+' · תוצאת ההגשה אינה ידועה; המפתח נשמר.');}
+  finally{if(mounted.current)setChecking(false)}
+ }
+ useEffect(()=>{if(fresh&&journal.key)reconcile(journal.key)},[fresh,journal.key]);
+ async function openRecovered(){if(!fresh||!recovered)return;try{await withJournal(()=>{if(!clearPending(recovered.key))throw Error('journal changed')});syncJournal();pending.current=null;setRecovered(null);navigate(link('session',recovered.run_id))}catch{setNotice('לא ניתן לעדכן את יומן ההגשות; לא נשלחה משימה חדשה.')}}
+ // Persist before POST; only explicit same-payload retry while the form is mounted.
  async function submit(e){
   e.preventDefault();if(!canSubmit||sending.current)return;
   const payload={project_id:project,agent_id:agent,workflow_id:selected.id,definition_digest:selected.definition_digest,inputs:{goal:goal.trim()}};
   const fingerprint=JSON.stringify(payload);
   if(pending.current&&pending.current.fingerprint!==fingerprint){setNotice('תוצאת השליחה הקודמת לא ידועה; חזור לאותה בקשה או בקש בירור בשרת.');return}
-  const key=pending.current?.key??crypto.randomUUID();pending.current={key,fingerprint};sending.current=true;setBusy(true);setNotice('');
-  try{const x=await api.submit({...payload,idempotency_key:key},data.csrf_token);pending.current=null;setGoal('');live.refresh();navigate(link('session',x.run_id))}
-  catch(e){if(e instanceof api.ApiError&&[400,401,403,409,422].includes(e.status))pending.current=null;setNotice(errorText(e)+(pending.current?' · מצב השליחה אינו ידוע; ניסיון ידני זהה ישתמש באותו מזהה.':''))
-  }finally{sending.current=false;setBusy(false)}
+  sending.current=true;setBusy(true);setNotice('');
+  try{
+   await withJournal(async()=>{
+    const old=readPending();
+    if(old&&old!==pending.current?.key)throw Error('unresolved request');
+    const key=old??crypto.randomUUID();
+    writePending(key);pending.current={key,fingerprint};if(mounted.current)syncJournal();
+    // Keep the same key on any ambiguous response, including denial after an earlier attempt.
+    const x=await api.submit({...payload,idempotency_key:key},data.csrf_token);
+    if(!mounted.current)return; // The next view will reconcile the durable key.
+    clearPending(key);pending.current=null;syncJournal();setGoal('');live.refresh();navigate(link('session',x.run_id));
+   });
+  }catch(e){if(mounted.current){syncJournal();setNotice(errorText(e)+' · תוצאת ההגשה אינה ידועה; יש לברר מול השרת.');}}
+  finally{sending.current=false;if(mounted.current)setBusy(false)}
  }
  async function act(fn){if(sending.current)return;sending.current=true;setBusy(true);setNotice('');try{await fn();setNotice('בקשה התקבלה; ממתין למצב הרשמי של השרת.');live.refresh()}catch(e){setNotice(errorText(e))}finally{sending.current=false;setBusy(false)}}
  function runLink(r){return <NavLink key={r.run_id} className="dc-item" to={link('session',r.run_id)}><b dir="ltr">{r.run_id}</b><span dir="ltr">{r.state}</span></NavLink>}
  function approvalRow(a){return <div key={a.id} className="dc-item"><b dir="auto">{a.summary}</b><span>תוקף: {date(a.expires_at)}</span><span dir="ltr" style={{overflowWrap:'anywhere'}}>SHA-256: {a.action_digest}</span><NavLink to={link('session',a.run_id)}>פרטי הרצה</NavLink><div className="dc-actions"><button disabled={!canApprove(a)} onClick={()=>act(()=>api.approval(a,'approve',data.csrf_token))}>אשר</button><button disabled={!canApprove(a)} onClick={()=>act(()=>api.approval(a,'reject',data.csrf_token))}>דחה</button></div></div>}
- return <>{notice&&<p role="status" className="dc-status">{notice}</p>}{!fresh&&<p className="dc-status">הנתונים אינם עדכניים; פעולות שינוי מושבתות.</p>}
+ return <>{journal.blocked&&<p role="alert" className="dc-status">יומן הגשות אינו זמין; הגשה חדשה חסומה.</p>}{journal.key&&<div className="dc-status" role="status"><span>קיימת הגשה שטרם יושבה מול השרת.</span><button disabled={!fresh||checking||busy} onClick={()=>reconcile()}>ברר הגשה קודמת</button>{recovered&&<button disabled={!fresh||busy} onClick={openRecovered}>פתח הרצה ששוחזרה</button>}</div>}{notice&&<p role="status" className="dc-status">{notice}</p>}{!fresh&&<p className="dc-status">הנתונים אינם עדכניים; פעולות שינוי מושבתות.</p>}
  {section==='home'&&<><div className="dc-metrics"><Metric title="פרויקטים" value={projects.length}/><Metric title="משימות" value={runs.length}/><Metric title="סוכנים" value={agents.length}/><Metric title="ממתינות לאישור" value={approvals.length}/></div><div className="dc-grid"><Panel title="משימות אחרונות">{runs.length?runs.slice(0,10).map(runLink):<Empty>אין הרצות שהשרת החזיר</Empty>}</Panel><Panel title="פרויקטים">{projects.slice(0,5).map(p=><Row key={p.project_id} title={p.repository.full_name} value={p.status}/>)}</Panel><Panel title="משאבי מערכת">{data.resources.workers.map(w=><Row key={w.id} title={w.id} value={w.fresh===true?pct(w.cpu_busy_percent):'לא עדכני'}/>)}</Panel><Panel title="דורש תשומת לב">{approvals.length?approvals.map(approvalRow):<Empty>אין אישורים שהשרת החזיר</Empty>}</Panel></div></>}
  {section==='projects'&&<Panel title="קטלוג פרויקטים מורשה"><Empty>מקור A10 · {label(data.projects.observed_date)}</Empty>{projects.map(p=><Row key={p.project_id} title={p.repository.full_name} value={p.status}/>)}{!projects.length&&<Empty>אין פרויקטים שהשרת החזיר</Empty>}</Panel>}
  {section==='agents'&&<Panel title="סוכנים וסשנים">{agents.map(a=><Row key={a.id} title={a.label} value={a.available?'זמין לפי השרת':'לא זמין'}/>)}{runs.map(runLink)}{!agents.length&&<Empty>לא הוחזרו יכולות סוכן</Empty>}</Panel>}
  {section==='inbox'&&<Panel title="בקשות אישור">{approvals.map(approvalRow)}{!approvals.length&&<Empty>{data.capabilities.approve?'אין אישורים שהשרת החזיר':'מנגנון אישורים לא הוכשר'}</Empty>}</Panel>}
- {section==='resources'&&<Panel title="משאבים ומכסות">{data.resources.workers.map(w=><div key={w.id}><Row title={w.id} value={w.fresh===true?'עדכני':'לא עדכני'}/><Row title="CPU" value={pct(w.cpu_busy_percent)}/><Row title="זיכרון פנוי" value={pct(w.memory_free_percent)}/><Row title="דיסק פנוי" value={gb(w.disk_free_bytes)}/><Empty>תצפית: {date(w.observed_at)}</Empty></div>)}{data.resources.providers.map(p=><div key={p.id}><Row title={p.id} value={p.quota_status??'לא ידוע'}/><Row title="חיוב נוסף כבוי ומאומת" value={p.billing_verified_disabled===true?'כן':'לא מאומת'}/></div>)}</Panel>}
+ {section==='resources'&&<Panel title="משאבים ומכסות">{data.resources.workers.map(w=><div key={w.id}><Row title={w.id} value={w.fresh===true?'עדכני':'לא עדכני'}/><Row title="CPU" value={w.fresh===true?pct(w.cpu_busy_percent):'לא עדכני'}/><Row title="זיכרון פנוי" value={w.fresh===true?pct(w.memory_free_percent):'לא עדכני'}/><Row title="דיסק פנוי" value={w.fresh===true?gb(w.disk_free_bytes):'לא עדכני'}/><Empty>תצפית: {date(w.observed_at)}</Empty></div>)}{data.resources.providers.map(p=><div key={p.id}><Row title={p.id} value={p.quota_status??'לא ידוע'}/><Row title="חיוב נוסף כבוי ומאומת" value={p.billing_verified_disabled===true?'כן':'לא מאומת'}/></div>)}</Panel>}
  {section==='new'&&<Panel title="הגשת משימה"><form className="dc-form" onSubmit={submit}>
  <label>פרויקט<select aria-label="פרויקט" value={project} onChange={e=>{setProject(e.target.value);setWorkflow('')}} required>{<option value="">בחר פרויקט</option>}{projects.map(p=><option key={p.project_id} value={p.project_id}>{p.repository.full_name}</option>)}</select></label>
  <label>סוכן<select aria-label="סוכן" value={agent} onChange={e=>{setAgent(e.target.value);setWorkflow('')}} required><option value="">בחר סוכן</option>{agents.map(a=><option key={a.id} value={a.id} disabled={!a.available}>{a.label}</option>)}</select></label>
