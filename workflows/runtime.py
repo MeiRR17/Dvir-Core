@@ -6,6 +6,7 @@ import pathlib
 import shlex
 import signal
 import stat
+import sqlite3
 import subprocess
 import sys
 import time
@@ -58,7 +59,8 @@ def fixture_action(action, goal, inputs, attempt):
         review = inputs["review"]
         draft = review["draft"]
         return {"goal":draft["goal"],"content":draft["content"],
-                "checks":["acceptance"],"fix_rounds":0 if review["passed"] else 1}
+                "checks":["acceptance"],"fix_rounds":0 if review["passed"] else 1,
+                **({"task_id":draft["task_id"]} if "task_id" in draft else {})}
     if action == "fixture.verify@1":
         draft = inputs["fix"]
         if draft["goal"]!=goal or draft["checks"]!=["acceptance"] or draft["fix_rounds"]>1:
@@ -77,7 +79,9 @@ def execute_step(ledger, run, token, id):
         if r is None or r["token"] != token or r["state"] != "running" or time.time() >= r["deadline"]:
             return BLOCKED
         d = json.loads(r["definition"])
-        if digest(d) != r["definition_digest"] or digest(d) != digest(fixture()):
+        integrated=db.execute("SELECT 1 FROM integration_links WHERE run_id=?",(run,)).fetchone() is not None
+        request=digest({"definition":d,"goal":r["goal"],**({"mode":"integrated-fixture"} if integrated else {})})
+        if digest(d) != r["definition_digest"] or digest(d) != digest(fixture()) or request!=r["request_digest"]:
             return BLOCKED
         spec = next((n for n in d["nodes"] if n["id"]==id),None)
         if spec is None:
@@ -102,12 +106,25 @@ def execute_step(ledger, run, token, id):
         db.execute("UPDATE nodes SET state='running',attempts=? WHERE run_id=? AND id=?",(attempt,run,id))
         event(db,run,"node_started",{"node_id":id,"attempt":attempt,"idempotency_key":digest([run,id])})
         goal = r["goal"]
-    # Pure bounded action only. The DB commit below is the only side effect.
+    # Only the registered local fixture may call peer adapters. All effects are private local receipts.
     try:
-        output = fixture_action(spec["action"],goal,inputs,attempt)
+        if integrated and id=="execute" and attempt>1:
+            from .integrated_fixture import execute
+            output=execute(ledger,run,token,goal)
+        else:
+            output = fixture_action(spec["action"],goal,inputs,attempt)
         state = "succeeded" if output is not None else ("retry_pending" if attempt<spec["max_attempts"] else "failed")
     except (ValueError,PermissionError,KeyError,TypeError):
         output, state = None,"failed"
+    except RuntimeError:
+        if not integrated:
+            raise
+        # Leave the checkpoint uncommitted; only reconciled fixture work can replay.
+        return BLOCKED
+    except (OSError,sqlite3.Error):
+        if not integrated:
+            raise
+        return BLOCKED
     with ledger.tx() as db:
         current = db.execute("SELECT token,state,deadline FROM runs WHERE id=?",(run,)).fetchone()
         if current is None or current["token"]!=token or current["state"] not in ("running","pause_requested","cancel_requested") or time.time() >= current["deadline"]:
@@ -141,6 +158,32 @@ class Dispatcher:
         self.ledger=ledger
         self.dagu=str(pathlib.Path(dagu).resolve())
 
+    def _recover_cancellation(self):
+        # Only invoked while the dispatcher lock is exclusively held.
+        # Fence the old worker first, then observe/cancel its known task.
+        with self.ledger.tx() as db:
+            candidates=db.execute("""SELECT r.id,r.state FROM runs r JOIN integration_links i ON i.run_id=r.id
+                WHERE r.state='cancel_requested' AND i.phase NOT IN ('new','denied','completed','stopped')""").fetchall()
+        for row in candidates:
+            run=row["id"]
+            token=uuid.uuid4().hex
+            with self.ledger.tx() as db:
+                db.execute("UPDATE runs SET token=? WHERE id=? AND state='cancel_requested'",(token,run))
+                event(db,run,"cancel_recovery_fenced",{})
+            from .integrated_fixture import settle
+            try:
+                settled=settle(self.ledger,run,token)
+            except (RuntimeError,ValueError,PermissionError,OSError,sqlite3.Error):
+                settled=False
+            with self.ledger.tx() as db:
+                db.execute("UPDATE nodes SET state='interrupted' WHERE run_id=? AND state='running'",(run,))
+                if not settled:
+                    db.execute("UPDATE integration_links SET phase='unknown' WHERE run_id=?",(run,))
+                target="canceled" if settled else "outcome_unknown"
+                db.execute("UPDATE runs SET state=?,token=NULL,reason=? WHERE id=? AND token=?",
+                           (target,"cancel recovery settled" if settled else "cancel outcome unknown",run,token))
+                event(db,run,target,{"reconciled":settled})
+
     def run_next(self):
         lockpath=self.ledger.root/"dispatcher.lock"
         fd=os.open(lockpath,os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
@@ -152,6 +195,7 @@ class Dispatcher:
                 fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
             except BlockingIOError:
                 return None
+            self._recover_cancellation()
             with self.ledger.tx() as db:
                 self.ledger.reconcile(db)
                 # Expired queued tasks do not execute.
@@ -164,7 +208,9 @@ class Dispatcher:
                     return None
                 run=r["id"]
                 definition=json.loads(r["definition"])
-                if digest(definition)!=r["definition_digest"] or digest(definition)!=digest(fixture()):
+                integrated=db.execute("SELECT 1 FROM integration_links WHERE run_id=?",(run,)).fetchone() is not None
+                request=digest({"definition":definition,"goal":r["goal"],**({"mode":"integrated-fixture"} if integrated else {})})
+                if digest(definition)!=r["definition_digest"] or digest(definition)!=digest(fixture()) or request!=r["request_digest"]:
                     db.execute("UPDATE runs SET state='failed',reason='definition not qualified' WHERE id=?",(run,))
                     event(db,run,"failed",{"reason":"definition not qualified"})
                     return run
@@ -172,6 +218,7 @@ class Dispatcher:
                 engine_ref=uuid.uuid4().hex
                 db.execute("UPDATE runs SET state='running',token=?,engine_ref=? WHERE id=?",(token,engine_ref,run))
                 event(db,run,"leased",{"engine_run_ref":engine_ref,"worker":"local-fixture"})
+                integrated=db.execute("SELECT 1 FROM integration_links WHERE run_id=?",(run,)).fetchone() is not None
             code, reason = None, None
             p=None
             try:
@@ -205,6 +252,17 @@ class Dispatcher:
                         _stop_owned(p)
                     except subprocess.SubprocessError:
                         reason="engine termination unconfirmed"
+            settled=True
+            if integrated:
+                with self.ledger.connection() as db:
+                    rstate=db.execute("SELECT state FROM runs WHERE id=?",(run,)).fetchone()[0]
+                    phase=db.execute("SELECT phase FROM integration_links WHERE run_id=?",(run,)).fetchone()[0]
+                if (rstate=="cancel_requested" or reason=="deadline expired" or (code!=0 and rstate!="pause_requested")) and phase not in ("new","denied","completed"):
+                    from .integrated_fixture import settle
+                    try:
+                        settled=settle(self.ledger,run,token)
+                    except (RuntimeError,ValueError,PermissionError,OSError,sqlite3.Error):
+                        settled=False
             with self.ledger.tx() as db:
                 current=db.execute("SELECT state,token FROM runs WHERE id=?",(run,)).fetchone()
                 if current["token"]!=token:
@@ -220,7 +278,17 @@ class Dispatcher:
                     receipt=json.loads(final["output"])
                     final_valid=isinstance(receipt,dict) and "artifact" in receipt and receipt.get("sha256")==digest(receipt["artifact"])
                 # Cancellation only confirmed for fixture domain, after process exit and fencing.
-                if reason=="engine termination unconfirmed":
+                if integrated:
+                    il=db.execute("SELECT phase,release_state FROM integration_links WHERE run_id=?",(run,)).fetchone()
+                    if not settled:
+                        db.execute("UPDATE integration_links SET phase='unknown' WHERE run_id=?",(run,))
+                    if all_verified:
+                        full=db.execute("SELECT task_id,result_digest FROM integration_links WHERE run_id=?",(run,)).fetchone()
+                        if (il["phase"]!="completed" or il["release_state"]!="released"
+                            or not final_valid or receipt["artifact"].get("task_id")!=full["task_id"]
+                            or digest(receipt["artifact"].get("content"))!=full["result_digest"]):
+                            final_valid=False
+                if reason=="engine termination unconfirmed" or not settled:
                     target="outcome_unknown"
                 elif current["state"]=="cancel_requested":
                     target="canceled"
@@ -228,7 +296,7 @@ class Dispatcher:
                     target="paused"
                 elif code==0 and all_verified and final_valid and time.time()<r["deadline"]:
                     target="succeeded"
-                elif unfinished:
+                elif unfinished and (not integrated or phase not in ("stopped","denied")):
                     target="outcome_unknown"
                 else:
                     target="failed"

@@ -1,0 +1,42 @@
+name: A9 CYCLE-002 independent integrated qualification
+on:
+  push:
+    branches: [workstream/dvir-core-a9-cycle-002]
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: .:workspaces:maintenance:maintenance/workspaces-planning:dashboard:gateway:integrations/mcp:planning
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify integrated source parent and test-only diff
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD^)" = "e9a35dcac650e945e7e45072269c867bd7808bb3"
+          git diff --name-only HEAD^ HEAD
+          test -z "$(git diff --name-only HEAD^ HEAD | grep -v -E '^planning/(test_a9_integrated_c002.py|A9_CYCLE_002_QUALIFICATION.md)$|^\.github/workflows/a9-integrated-c002.yml$' || true)"
+      - name: Independent integrated controls
+        run: python3 -m unittest -v planning.test_a9_integrated_c002.IntegratedControls
+      - name: Existing integrated Workspaces regression
+        if: ${{ always() && !cancelled() }}
+        run: python3 -m unittest discover -s workspaces -p 'test_*.py' -v
+      - name: Integrated adapter and resource tests
+        if: ${{ always() && !cancelled() }}
+        run: |
+          python3 -m unittest discover -s gateway -p 'test_a2_runtime_adapter.py' -v
+          python3 -m unittest discover -s dashboard -p 'test_resource_intelligence.py' -v
+          python3 gateway/budget_policy.py -v
+      - name: Integrated MCP and workflow regression
+        if: ${{ always() && !cancelled() }}
+        run: |
+          python3 -m unittest discover -s integrations/mcp -p 'test_*.py' -v
+          python3 -m unittest -v workflows.test_workflows
+      - name: Mandatory release gates (failures must remain visible)
+        if: ${{ always() && !cancelled() }}
+        run: python3 -m unittest -v planning.test_a9_integrated_c002.MandatoryReleaseGates
