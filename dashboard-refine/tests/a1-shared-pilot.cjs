@@ -42,18 +42,31 @@ const base=origin.origin+'/refine/#/command/',storageKey='dvir-a1-pending-reques
   phase='select workflow';await p.getByLabel('תהליך',{exact:true}).selectOption(workflow.id);
   assert.equal(await p.getByLabel('מטרה',{exact:true}).inputValue(),goal);
   const grant=initial.approved_submissions.find(g=>g.goal===goal&&g.project_id===project.project_id&&g.agent_id===agent.id&&g.workflow_id===workflow.id);assert.ok(grant);
-  // Do not fabricate a backend reply: only discard the actual successful HTTP acknowledgment.
-  await ctx.route('**/api/v2/workflow-runs',async route=>{
-   if(route.request().method()!=='POST')return route.continue();
-   posts++;key=route.request().postDataJSON().idempotency_key;assert.equal(key,grant.idempotency_key);
-   const res=await route.fetch({headers:await route.request().allHeaders()});console.log('Actual POST status',res.status());assert.ok(res.ok(),'shared submission denied');
-   canonical=(await res.json()).run_id;assert.match(canonical,/^[a-f0-9-]{36}$/);
-   await route.abort('failed');
+  // Chrome sends the original request; intercept only its real response.
+  // route.fetch previously returned HTTP 400 before the server accepted a run.
+  ctx.on('request',req=>{
+   if(req.method()==='POST'&&req.url()===origin.origin+'/api/v2/workflow-runs'){
+    posts++;key=req.postDataJSON().idempotency_key;
+   }
+  });
+  const cdp=await ctx.newCDPSession(p);
+  let injectionError=null;
+  await cdp.send('Fetch.enable',{patterns:[{urlPattern:origin.origin+'/api/v2/workflow-runs',requestStage:'Response'}]});
+  cdp.on('Fetch.requestPaused',async e=>{
+   try{
+    if(e.request.method!=='POST'){await cdp.send('Fetch.continueRequest',{requestId:e.requestId});return}
+    console.log('Original browser POST status',e.responseStatusCode);
+    const response=await cdp.send('Fetch.getResponseBody',{requestId:e.requestId});
+    const payload=JSON.parse(response.base64Encoded?Buffer.from(response.body,'base64').toString('utf8'):response.body);
+    if(e.responseStatusCode!==200)throw Error('POST denied: '+String(payload.error??'unknown'));
+    assert.equal(key,grant.idempotency_key);canonical=payload.run_id;assert.match(canonical,/^[a-f0-9-]{36}$/);
+   }catch(err){injectionError=err;console.log('Response interception:',err.message)}
+   finally{await cdp.send('Fetch.failRequest',{requestId:e.requestId,errorReason:'Failed'}).catch(err=>{injectionError=err;console.log('Response drop failed:',err.message)})}
   });
   phase='click approved grant';await p.getByRole('button',{name:'הגש משימה',exact:true}).click();phase='await lost acknowledgment recovery';
   await p.getByText('קיימת הגשה שטרם יושבה מול השרת.').waitFor();
   await p.getByRole('button',{name:'פתח הרצה ששוחזרה'}).waitFor({timeout:30000});
-  assert.ok(canonical&&key);assert.equal(await p.evaluate(k=>localStorage.getItem(k),storageKey),key);
+  assert.ifError(injectionError);assert.ok(canonical&&key);assert.equal(await p.evaluate(k=>localStorage.getItem(k),storageKey),key);
   phase='close and reopen form';await p.close();p=await ctx.newPage();await p.goto(base+'new');
   await p.getByRole('button',{name:'פתח הרצה ששוחזרה'}).waitFor({timeout:30000});
   await p.getByRole('button',{name:'פתח הרצה ששוחזרה'}).click();
