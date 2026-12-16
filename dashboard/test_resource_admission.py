@@ -4,11 +4,14 @@ import time
 import unittest
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-from dashboard.resource_admission import SharedAdmission,ResourceRuntime,ResourceDispatcher,AdmissionDenied,key,FIXTURE_DIGEST
+from dashboard.resource_admission import SharedAdmission,ResourceRuntime,AdmissionDenied,key,FIXTURE_DIGEST
 from dashboard.resource_intelligence import VERSION
 from gateway.test_a2_runtime_adapter import Fixture
 from workflows.ledger import Ledger
 from workflows.library import fixture
+from workflows.contract import digest
+from workflows.runtime import Dispatcher
+from integrations.mcp.pilot_backend import PilotBackend, provision_fixture_grant
 
 class AdmissionTests(unittest.TestCase):
     def setUp(self):
@@ -30,7 +33,8 @@ class AdmissionTests(unittest.TestCase):
                      "window_minutes":m,"window_end":self.now+600,"value":5} for m in (300,10080)]}
         self.allowed=True
         self.proved=False
-        self.gate=SharedAdmission(self.root/"shared.sqlite",lambda:self.registry,lambda:self.usage,lambda op,ctx:self.allowed)
+        self.ledger=Ledger(self.root/"shared")
+        self.gate=SharedAdmission(self.ledger.path,lambda:self.registry,lambda:self.usage,lambda op,ctx:self.allowed)
         self.backend=Fixture()
         self.a=self.runtime()
         self.sid=self.a.create_session("codex")
@@ -82,18 +86,36 @@ class AdmissionTests(unittest.TestCase):
         with self.assertRaises(AdmissionDenied):self.start()
         self.assertEqual(self.backend.calls,[])
         self.assertEqual(self.gate.active(),[])
+    def canonical_run(self):
+        # Real A4 grant, real integrated submission and the SAME ledger/lease
+        # used by the synthetic A2 resource test. No legacy wrapper or bypass.
+        import secrets
+        token=secrets.token_hex(32)
+        req={"workflow_id":"P01-fixture","workflow_version":fixture()["version"],
+             "definition_digest":digest(fixture()),"input_digest":digest({"goal":"Synthetic"}),
+             "idempotency_key":"one","inputs":{"goal":"Synthetic"}}
+        provision_fixture_grant(self.ledger.root,token,req,time.time()+300)
+        backend=PilotBackend(self.ledger.root,token)
+        run=backend.submit("fixture-owner","fixture",req)["run_id"]
+        return self.ledger,run,backend
     def test_a8_shares_slot_and_real_exit(self):
-        ledger=Ledger(self.root/"a8")
-        run=ledger.submit("fixture-owner","fixture","one","Synthetic",fixture())
-        d=ResourceDispatcher(ledger,self.gate,"w","/usr/bin/true")
+        from unittest.mock import patch
+        ledger,run,_=self.canonical_run()
+        d=Dispatcher(ledger,"/usr/bin/true")
         t=self.start()
-        with self.assertRaises(AdmissionDenied):d.run_next()
+        with patch("workflows.runtime.subprocess.Popen") as launch:
+            self.assertIsNone(d.run_next())
+            launch.assert_not_called()
         self.assertEqual(ledger.state(run)["state"],"queued")
         self.backend.records[t["task"]]["status"]="completed"
         self.proved=True
         self.a.status(self.sid)
         self.assertEqual(d.run_next(),run)
-        self.assertEqual(ledger.state(run)["state"],"failed") # true is not Dagu completion
+        state=ledger.state(run)
+        self.assertEqual(state["state"],"failed") # true is not Dagu completion
+        self.assertEqual(state["integration"]["resource_contract"],"a6-canonical-v1")
+        self.assertEqual(state["integration"]["release_state"],"released")
+        self.assertEqual(state["events"][-1]["payload"]["engine_exit"],0)
         self.assertEqual(self.gate.active(),[])
     def test_fixture_crash_hold_and_explicit_reconciliation(self):
         ctx={"project":"fixture","worker":"w","definition_digest":FIXTURE_DIGEST}
@@ -106,9 +128,8 @@ class AdmissionTests(unittest.TestCase):
         self.start()
     @unittest.skipUnless(Path(os.environ.get("DVIR_TEST_DAGU","/opt/homebrew/bin/dagu")).is_file(),"Dagu unavailable")
     def test_real_dagu_cancel_keeps_slot_until_exit(self):
-        ledger=Ledger(self.root/"a8-real")
-        run=ledger.submit("fixture-owner","fixture","one","Synthetic",fixture())
-        d=ResourceDispatcher(ledger,self.gate,"w",os.environ.get("DVIR_TEST_DAGU","/opt/homebrew/bin/dagu"))
+        ledger,run,backend=self.canonical_run()
+        d=Dispatcher(ledger,os.environ.get("DVIR_TEST_DAGU","/opt/homebrew/bin/dagu"))
         with ThreadPoolExecutor(max_workers=1) as ex:
             future=ex.submit(d.run_next)
             deadline=time.monotonic()+12
@@ -119,9 +140,12 @@ class AdmissionTests(unittest.TestCase):
             else:self.fail("no observed Dagu retry")
             self.assertEqual(len(self.gate.active()),1)
             with self.assertRaises(AdmissionDenied):self.start()
-            self.assertEqual(ledger.control(run,"cancel"),"cancel_requested")
+            self.assertEqual(backend.cancel("fixture-owner","fixture",run)["state"],"cancel_requested")
             self.assertEqual(future.result(timeout=20),run)
-        self.assertEqual(ledger.state(run)["state"],"canceled")
+        state=ledger.state(run)
+        self.assertEqual(state["state"],"canceled")
+        self.assertEqual(state["integration"]["resource_contract"],"a6-canonical-v1")
+        self.assertEqual(state["integration"]["release_state"],"released")
         self.assertEqual(self.gate.active(),[])
         self.start()
         self.assertEqual(len(self.backend.calls),1)

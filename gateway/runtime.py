@@ -318,7 +318,10 @@ def require_native_execution(stage="prepare",request=None,native_task=None):
     from dashboard.resource_final_admission import NativeGate
     if type(gate) is not NativeGate or gate.request!=request or not callable(getattr(gate,"claim",None)):
         raise PermissionError("verified A6 native gate unavailable")
-    if stage!="prepare" and gate.claim(stage,request,native_task) is not True:
+    if stage=="prepare":
+        if gate.prepare(request,native_task) is not True:
+            raise PermissionError("current native preflight denied")
+    elif gate.claim(stage,request,native_task) is not True:
         raise PermissionError("current grant or reserved native lease denied")
     return gate
 
