@@ -1,9 +1,9 @@
 name: A4 authoritative shared backend
 on:
   push:
-    branches: [workstream/dvir-core-a4-cycle-003]
+    branches: [workstream/dvir-core-a4-cycle-003, workstream/dvir-core-a4-cycle-004]
   pull_request:
-    branches: [integration/cycle-002-mobile-candidate]
+    branches: [integration/cycle-002-mobile-candidate, integration/cycle-003-qualification]
 permissions:
   contents: read
 concurrency:
@@ -18,6 +18,18 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: dashboard-refine/package-lock.json
+      - name: Build exact integrated PWA
+        working-directory: dashboard-refine
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          test ! -e ../dashboard/refine
+          cp -R dist ../dashboard/refine
       - name: Prepare disposable pinned test tools
         run: |
           set -euo pipefail
