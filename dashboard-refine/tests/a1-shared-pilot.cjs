@@ -50,7 +50,8 @@ const base=origin.origin+'/refine/#/command/',storageKey='dvir-a1-pending-reques
    }
   });
   const cdp=await ctx.newCDPSession(p);
-  let injectionError=null;
+  let injectionError=null,finishDrop;
+  const dropDone=new Promise(resolve=>{finishDrop=resolve});
   await cdp.send('Fetch.enable',{patterns:[{urlPattern:origin.origin+'/api/v2/workflow-runs',requestStage:'Response'}]});
   cdp.on('Fetch.requestPaused',async e=>{
    try{
@@ -61,21 +62,24 @@ const base=origin.origin+'/refine/#/command/',storageKey='dvir-a1-pending-reques
     if(e.responseStatusCode!==200)throw Error('POST denied: '+String(payload.error??'unknown'));
     assert.equal(key,grant.idempotency_key);canonical=payload.run_id;assert.match(canonical,/^[a-f0-9-]{36}$/);
    }catch(err){injectionError=err;console.log('Response interception:',err.message)}
-   finally{await cdp.send('Fetch.failRequest',{requestId:e.requestId,errorReason:'Failed'}).catch(err=>{injectionError=err;console.log('Response drop failed:',err.message)})}
+   finally{await cdp.send('Fetch.failRequest',{requestId:e.requestId,errorReason:'Failed'}).catch(err=>{injectionError=err;console.log('Response drop failed:',err.message)});finishDrop()}
   });
   phase='click approved grant';await p.getByRole('button',{name:'הגש משימה',exact:true}).click();phase='await lost acknowledgment recovery';
   await p.getByText('קיימת הגשה שטרם יושבה מול השרת.').waitFor();
-  await p.getByRole('button',{name:'פתח הרצה ששוחזרה'}).waitFor({timeout:30000});
+  await Promise.race([dropDone,new Promise((_,reject)=>setTimeout(()=>reject(Error('response drop timeout')),15000))]);
   assert.ifError(injectionError);assert.ok(canonical&&key);assert.equal(await p.evaluate(k=>localStorage.getItem(k),storageKey),key);
-  phase='close and reopen form';await p.close();p=await ctx.newPage();await p.goto(base+'new');
+  phase='close and reopen form';await p.close();p=await ctx.newPage();
+  const lookup=p.waitForResponse(res=>new URL(res.url()).pathname==='/api/v2/workflow-runs/by-key'&&res.status()===200);
+  await p.goto(base+'new');assert.equal((await (await lookup).json()).run_id,canonical);
   await p.getByRole('button',{name:'פתח הרצה ששוחזרה'}).waitFor({timeout:30000});
   await p.getByRole('button',{name:'פתח הרצה ששוחזרה'}).click();
   await p.getByText(canonical,{exact:true}).waitFor();assert.ok(p.url().endsWith(canonical));
-  assert.equal(await p.evaluate(k=>localStorage.getItem(k),storageKey),null);assert.equal(posts,1);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),storageKey),null);assert.equal(posts,1);console.log('PASS original POST committed, closed form recovered via actual by-key, one POST');
   phase='reload and reconnect';await p.reload();await p.getByText(canonical,{exact:true}).waitFor();
   await ctx.setOffline(true);await p.getByText('הנתונים אינם עדכניים; פעולות שינוי מושבתות.').waitFor({timeout:15000});
   assert.equal(await p.getByRole('button',{name:'בקש ביטול'}).isDisabled(),true);
-  await ctx.setOffline(false);
+  const reconnected=p.waitForResponse(res=>new URL(res.url()).pathname==='/api/v2/command-center'&&res.status()===200);
+  await ctx.setOffline(false);await reconnected;await p.getByText('הנתונים אינם עדכניים; פעולות שינוי מושבתות.').waitFor({state:'hidden',timeout:15000});console.log('PASS actual disconnect/reconnect');
   phase='terminal '+mode;
   if(mode==='cancel'){
    const b=p.getByRole('button',{name:'בקש ביטול'});await b.waitFor();await b.click({timeout:15000});
@@ -95,4 +99,4 @@ const base=origin.origin+'/refine/#/command/',storageKey='dvir-a1-pending-reques
   assert.deepEqual(await p.evaluate(()=>caches.keys()),[]);
   console.log('PASS shared A4 HTTP pilot '+mode+', dropped real acknowledgment, one POST, scoped recovery, reload, reconnect, authoritative event receipts');
  }finally{await browser.close()}
-})().catch(e=>{console.error(e.name+': shared pilot test failed at '+phase+'; inspect private local test output');process.exit(1)});
+})().catch(e=>{console.error(e.name+': shared pilot test failed at '+phase+'; '+String(e.message).split('\n')[0]);process.exit(1)});
