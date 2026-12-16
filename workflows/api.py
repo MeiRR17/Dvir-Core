@@ -4,14 +4,17 @@ The trusted controller supplies authorize(principal, project, operation, target)
 Do not turn caller-supplied principal/project IDs into authentication.
 Production dispatch remains denied until A2/A4/A6/A9 admission is integrated.
 """
-from .contract import digest, exact
+import json
+from .contract import digest, exact, canonical
 from .library import fixture,library
 from .graph import graph
 
 class WorkflowAPI:
-    def __init__(self,ledger,authorize):
+    def __init__(self,ledger,authorize,*,integrated=False):
         self.ledger=ledger
         self.authorize=authorize
+        if type(integrated) is not bool: raise ValueError('invalid fixture mode')
+        self.integrated=integrated
 
     def _check(self,principal,project,operation,target):
         if self.authorize(principal,project,operation,target) is not True:
@@ -30,12 +33,15 @@ class WorkflowAPI:
 
     def submit(self,principal,project,request):
         exact(request,("workflow_id","definition_digest","idempotency_key","inputs"))
-        self._check(principal,project,"submit",request["workflow_id"])
+        # Copy the exact payload before authorization; no mutable client object
+        # can alter the definition, key or input after the trusted callback.
+        request=json.loads(canonical(request))
         exact(request["inputs"],("goal",))
+        self._check(principal,project,"submit",request)
         d=fixture()
         if request["workflow_id"]!=d["id"] or request["definition_digest"]!=digest(d):
             raise PermissionError("provider and resource admission not qualified")
-        return {"run_id":self.ledger.submit(principal,project,request["idempotency_key"],request["inputs"]["goal"],d)}
+        return {"run_id":self.ledger.submit(principal,project,request["idempotency_key"],request["inputs"]["goal"],d,integrated=self.integrated)}
 
     def status(self,principal,project,run_id):
         self._check(principal,project,"status",run_id)
