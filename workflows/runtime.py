@@ -36,7 +36,8 @@ def compile_dag(definition, root, run, token, python=None, import_root=None):
         if import_root is not None:
             # Dagu sanitizes PYTHONPATH; make the exact read-only projected
             # product import root explicit without exposing the real checkout.
-            entry=[python,"-c","import sys;sys.path.insert(0,"+repr(str(import_root))+");from workflows.cli import main;raise SystemExit(main())"]
+            from workspaces.execution_containment import protected_step_bootstrap
+            entry=[python,"-c",protected_step_bootstrap(import_root)]
         cmd=shlex.join([*entry,"step",str(root),run,token,id])
         lines.extend(["  - name: "+id, "    command: "+json.dumps(cmd),
                       "    timeout_sec: "+str(n["timeout_s"])])
