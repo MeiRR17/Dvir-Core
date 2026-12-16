@@ -147,7 +147,19 @@ class Handler(BaseHTTPRequestHandler):
         # Only exact known static asset paths reach the legacy GET dispatcher.
         # All other paths (including malformed or encoded API aliases) enter
         # the strict shared router; legacy API actions cannot fall through.
-        if self.command=="GET" and (self.path in ("/","/refine/","/legacy/","/app.js","/tabler.min.css",
+        # The HTTP parser normalizes leading // before do_GET. Check the raw
+        # target and transport before entering the static allowlist.
+        parts=self.requestline.split()
+        static_transport=(len(parts)==3 and parts[1]==self.path
+            and len(self.headers.get_all("Host",[]))==1
+            and self.headers.get("Host") in self.server.allowed_hosts
+            and not any(self.headers.get_all(k,[]) for k in ("Transfer-Encoding","Forwarded",
+                "X-Forwarded-For","X-Forwarded-Host","X-Forwarded-Proto","Authorization"))
+            and self.headers.get_all("Content-Length",[]) in ([],["0"])
+            and len(self.headers.get_all("Origin",[]))<=1
+            and len(self.headers.get_all("Sec-Fetch-Site",[]))<=1
+            and self.headers.get("Origin") in (None,"http://"+self.headers.get("Host","")))
+        if static_transport and self.command=="GET" and (self.path in ("/","/refine/","/legacy/","/app.js","/tabler.min.css",
             "/refine/manifest.webmanifest","/refine/sw.js","/refine/icon.svg","/refine/icon-192.png",
             "/refine/icon-512.png","/refine/version.json") or
             re.fullmatch(r"/refine/assets/[A-Za-z0-9_.-]+\.(js|css)",self.path)):
