@@ -1,0 +1,55 @@
+name: A5 CYCLE-005 separated preview and production gates
+on:
+  pull_request:
+    branches: [integration/cycle-004-qualification]
+permissions:
+  contents: read
+jobs:
+  preview-lifecycle:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Readiness transport regressions
+        env:
+          PYTHONPATH: planning
+        run: python3 -m unittest discover -s planning -p 'test_preview_readiness.py' -v
+      - name: Exact checkout and fresh two-revision protected preview
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          git merge-base --is-ancestor a46cf361908f0115e31fdc436d7b9a06fcb84225 HEAD
+          python3 planning/a5_local_preview_delivery.py --source "$PWD" --commit "$(git rev-parse HEAD)" > "$RUNNER_TEMP/a5-preview.json"
+          cat "$RUNNER_TEMP/a5-preview.json"
+      - name: Original file recovery regression (not production qualification)
+        env:
+          PYTHONPATH: planning
+        run: python3 -m unittest discover -s planning -p 'test_release*.py' -v
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: a5-preview-${{ matrix.os }}
+          path: ${{ runner.temp }}/a5-preview.json
+          if-no-files-found: error
+          retention-days: 7
+  production-original-gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      PYTHONPATH: .:planning:dashboard:gateway:workspaces:maintenance:maintenance/workspaces-planning:integrations/mcp:shared
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Original A9 production health gap assertion — remains binding for production
+        run: python3 -m unittest -v planning.test_a9_integrated_c004.ProtectedPreviewGates.test_production_health_gap_crash_before_live_verification
