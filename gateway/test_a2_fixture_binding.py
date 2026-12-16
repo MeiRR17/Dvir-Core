@@ -1,126 +1,164 @@
+"""A2 regression coverage on the guarded A4/A6/A8 canonical fixture.
+
+No native provider, no alternate resource DB, no direct unguarded submission.
+The test-only local claim simulates the trusted dispatcher transaction with
+actual pilot grant and canonical reserve; process tests live in A8.
+The old two-turn fixture is still covered by RuntimeAdapter's independent
+session/resume test; the canonical P01 deliberately admits exactly one turn.
+"""
+import secrets
 import tempfile
+import time
 import unittest
 import uuid
-import time
 from pathlib import Path
+from unittest.mock import patch
 from gateway.a2_runtime_adapter import RuntimeAdapter
 from gateway.a2_fixture_binding import FixtureBinding
-from gateway.test_a2_runtime_adapter import Fixture
-from dashboard.resource_intelligence import Router,VERSION
+from gateway.test_a2_runtime_adapter import Fixture,Tests as AdapterTests
+from integrations.mcp.pilot_backend import (
+    PilotBackend,provision_fixture_grant,revoke_fixture_grant,PRINCIPAL as P,PROJECT as J)
 from workflows.ledger import Ledger
 from workflows.api import WorkflowAPI
 from workflows.library import fixture
 from workflows.contract import digest
-from integrations.mcp.runtime_bridge import RuntimeBridge
+from workflows.integrated_fixture import (
+    reserve_canonical,assert_canonical,prepare,execute,settle,settle_canonical,
+    _adapter,mark,task_id,SyntheticProvider,Uncertain)
+from dashboard.resource_final_admission import AdmissionDenied
 
-P,J="fixture-owner","fixture"
-def evidence():
-    now=time.time()
-    w={"id":"worker-a","authorized":True,"available":True,"observed_at":now,
-       "cpu_busy_percent":20,"memory_free_percent":70,"disk_free_bytes":100*1024**3,
-       "capabilities":["coding"],"data_classes":["synthetic"]}
-    p={"id":"codex","authorized":True,"auth_mode":"subscription","observed_at":now,
-       "billing_observed_at":now,"extra_billing_disabled":True,"quota_pool_id":"codex",
-       "capabilities":["coding"],"data_classes":["synthetic"]}
-    a={"approved":True,"project":J,"worker":"worker-a","provider":"codex","capability":"coding",
-       "data_class":"synthetic","expires_at":now+900,"extra_spend_usd":0}
-    r={"schema_version":VERSION,"workers":[w],"providers":[p],"approvals":[a]}
-    u={"schema_version":"usage.v1","observations":[{"provider":"codex","scope":"account","source":"codex_app_server",
-       "quota_pool_id":"codex","metric":"used_percent","unit":"percent","evidence":"quota","observed_at":now,
-       "window_minutes":m,"window_end":now+900,"value":25} for m in (300,10080)]}
-    return r,u
+# Avoid collecting imported unittest classes twice.
+del AdapterTests
 
 class Tests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory()
-        self.root=Path(self.tmp.name);self.allowed=True
-        self.ledger=Ledger(self.root/"workflow")
-        self.provider=Fixture()
-        self.adapter=RuntimeAdapter(self.root/"sessions",self.provider)
-        self.router=Router(self.root/"lease.sqlite")
-        self.auth=lambda p,j,o,t:(p,j)==(P,J) and self.allowed
-        self.stop=lambda p,j,o,t:(p,j)==(P,J)
-        self.api=RuntimeBridge(WorkflowAPI(self.ledger,self.auth),self.auth)
-        self.b=FixtureBinding(self.ledger,self.adapter,self.router,self.auth,self.stop)
-        self.registry,self.usage=evidence()
-    def tearDown(self):self.router.close();self.tmp.cleanup()
-    def claim(self,key):
-        req={"workflow_id":"P01-fixture","definition_digest":digest(fixture()),
-             "idempotency_key":key,"inputs":{"goal":"bounded fixture"}}
-        rid=self.api.submit(P,J,req)["run_id"]
-        self.assertEqual(self.api.submit(P,J,req)["run_id"],rid)
-        token=uuid.uuid4().hex
-        # Simulate a fenced A8 worker claim; this is not a real provider/Dagu action.
+        self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name).resolve()
+        self.ledger=Ledger(self.root)
+        self.credential=secrets.token_hex(32)
+    def submit(self,key):
+        d=fixture()
+        req={"workflow_id":d["id"],"workflow_version":d["version"],
+             "definition_digest":digest(d),"idempotency_key":key,
+             "inputs":{"goal":"bounded fixture"}}
+        req["input_digest"]=digest(req["inputs"])
+        provision_fixture_grant(self.root,self.credential,req,time.time()+120)
+        b=PilotBackend(self.root,self.credential)
+        run=b.submit(P,J,req)["run_id"]
+        self.assertEqual(b.submit(P,J,req)["run_id"],run)
+        return run,b,req
+    def claim(self,run):
+        t,e=uuid.uuid4().hex,uuid.uuid4().hex
         with self.ledger.tx() as db:
-            db.execute("UPDATE runs SET state='running',token=? WHERE id=?",(token,rid))
-            db.execute("UPDATE nodes SET state='running',attempts=1 WHERE run_id=? AND id='plan'",(rid,))
-        return rid,token
-    def bind(self,r,t):
-        return self.b.bind(P,J,r,t,"plan",1,self.registry,self.usage)
-    def turn(self,r,t,prompt,idem,**kw):
-        return self.b.turn(P,J,r,t,prompt,idem,self.registry,self.usage,**kw)
-    def complete(self,t):
-        self.provider.records[t["task"]]["status"]="completed"
+            db.execute("UPDATE runs SET state='running',token=?,engine_ref=? WHERE id=? AND state='queued'",(t,e,run))
+            reserve_canonical(self.ledger,db,run,t,e)
+        prepare(self.ledger,run,t)
+        return t,e
+    def active(self):
+        with self.ledger.connection() as db:
+            return db.execute("SELECT COUNT(*) FROM leases WHERE state='reserved'").fetchone()[0]
+    def count_submits(self,run):
+        with self.ledger.connection() as db:
+            return db.execute("SELECT COUNT(*) FROM synthetic_tasks WHERE run_id=?",(run,)).fetchone()[0]
+    def finish(self,run,t,e,state):
+        # Test-only no-OS-child fixture terminal receipt. The real Dagu/A3
+        # test independently covers process exit; never a native attestation.
+        with self.ledger.tx() as db:
+            db.execute("UPDATE runs SET state=? WHERE id=?",(state,run))
+            return settle_canonical(self.ledger,db,run,t,e,owned_engine_exited=True)
     def test_two_turns_reopen_and_replay(self):
-        r,t=self.claim("one");b=self.bind(r,t)
-        self.assertEqual(self.bind(r,t)["session"],b["session"])
-        x=self.turn(r,t,"first","first")
-        self.assertEqual(self.turn(r,t,"first","first")["id"],x["id"])
-        self.complete(x);s=self.b.observe(P,J,r,t)["turn"]
-        self.adapter=RuntimeAdapter(self.root/"sessions",self.provider)
-        self.b=FixtureBinding(self.ledger,self.adapter,self.router,self.auth,self.stop)
-        y=self.turn(r,t,"followup","second",resume=True)
-        self.complete(y);v=self.b.observe(P,J,r,t)["turn"]
-        self.assertEqual(s["native_session"],v["native_session"])
-        self.assertEqual(self.provider.calls,[None,x["task"]])
-        page=self.api.events(P,J,r,0,2)
-        tail=self.api.events(P,J,r,page["next_cursor"],100)
-        self.assertTrue(any(e["kind"]=="agent_state" and e["payload"]["state"]=="completed" for e in tail["items"]))
-        self.assertEqual(len({e["seq"] for e in page["items"]+tail["items"]}),len(page["items"]+tail["items"]))
-        self.assertTrue(self.b.release(P,J,r,t))
+        r,b,_=self.submit("one");t,e=self.claim(r)
+        result=execute(self.ledger,r,t,"bounded fixture")
+        # Reopen actual A2 ledger and replay the same completed canonical turn.
+        self.ledger=Ledger(self.root)
+        self.assertEqual(execute(self.ledger,r,t,"bounded fixture"),result)
+        s=self.ledger.state(r)["integration"];a=_adapter(self.ledger,r,t)
+        turn=a.reconcile(s["session_id"])["turn"]
+        self.assertEqual(turn["status"],"completed")
+        self.assertEqual(turn["task"],task_id(r))
+        self.assertEqual(self.count_submits(r),1)
+        # P01 only grants one exact turn; a different follow-up cannot
+        # reuse that grant. Generic two-turn same-session resume is tested
+        # by test_a2_runtime_adapter.test_same_session_resume_and_restart.
+        with self.assertRaises(PermissionError):
+            a.resume(s["session_id"],"followup","C002 synthetic fixture","second")
+        self.assertEqual(self.count_submits(r),1)
+        page=b.events(P,J,r,0,2)
+        tail=b.events(P,J,r,page["next_cursor"],100)
+        self.assertTrue(any(x["kind"]=="agent_observation" and x["payload"]["state"]=="completed" for x in tail["items"]))
+        seq=[x["seq"] for x in page["items"]+tail["items"]]
+        self.assertEqual(len(set(seq)),len(seq))
+        self.assertTrue(self.finish(r,t,e,"succeeded"))
+        self.assertEqual(self.active(),0)
     def test_one_lease_and_revoked_cancel(self):
-        r,t=self.claim("one");self.bind(r,t)
-        x=self.turn(r,t,"first","first")
-        r2,t2=self.claim("two")
-        with self.assertRaises(PermissionError):self.bind(r2,t2)
-        self.allowed=False
-        with self.assertRaises(PermissionError):self.turn(r,t,"new","two")
-        self.assertEqual(self.b.cancel(P,J,r,t)["status"],"cancellation_requested")
-        self.assertFalse(self.b.release(P,J,r,t))
-        self.provider.records[x["task"]]["status"]="cancelled"
-        self.assertTrue(self.b.release(P,J,r,t))
-        self.allowed=True;self.bind(r2,t2)
+        r,b,req=self.submit("one");t,e=self.claim(r)
+        # Arrange an acknowledged real synthetic task using the exact
+        # canonical session and receipt path, then revoke before completion.
+        original=SyntheticProvider.status
+        def cancel_after_ack(provider,tid):
+            with self.ledger.connection() as db:
+                row=db.execute("SELECT phase FROM integration_links WHERE run_id=?",(r,)).fetchone()
+            if row[0]=="submitted":
+                revoke_fixture_grant(self.root,req["idempotency_key"])
+                raise Uncertain("test revocation after exact acknowledgement")
+            return original(provider,tid)
+        with patch.object(SyntheticProvider,"status",cancel_after_ack):
+            with self.assertRaises((Uncertain,PermissionError)):
+                execute(self.ledger,r,t,"bounded fixture")
+        r2,_,_=self.submit("two")
+        with self.assertRaises(AdmissionDenied):self.claim(r2)
+        self.assertEqual(self.active(),1)
+        with self.assertRaises((Uncertain,PermissionError)):
+            execute(self.ledger,r,t,"bounded fixture")
+        self.assertEqual(self.count_submits(r),1)
+        # Revoked grant cannot authorize execution, but owned cleanup must
+        # still be able to cancel and reconcile the existing exact task.
+        self.assertTrue(settle(self.ledger,r,t))
+        self.assertEqual(self.active(),1)
+        self.assertTrue(self.finish(r,t,e,"failed"))
+        self.assertEqual(self.active(),0)
+        self.claim(r2)
+        self.assertEqual(self.active(),1)
     def test_unknown_retains_lease(self):
-        r,t=self.claim("one");self.bind(r,t);self.provider.fail=True
-        with self.assertRaises(TimeoutError):self.turn(r,t,"first","first")
-        self.assertEqual(self.b.observe(P,J,r,t)["turn"]["status"],"outcome_unknown")
-        self.assertFalse(self.b.release(P,J,r,t))
-        r2,t2=self.claim("two")
-        with self.assertRaises(PermissionError):self.bind(r2,t2)
-        self.assertEqual(len(self.provider.calls),1)
+        r,_,_=self.submit("one");t,e=self.claim(r)
+        with self.ledger.tx() as db:
+            db.execute("UPDATE integration_links SET fault='lost_ack' WHERE run_id=?",(r,))
+        with self.assertRaises(TimeoutError):
+            execute(self.ledger,r,t,"bounded fixture")
+        l=self.ledger.state(r)["integration"];a=_adapter(self.ledger,r,t)
+        self.assertEqual(a.reconcile(l["session_id"])["turn"]["status"],"outcome_unknown")
+        self.assertFalse(settle(self.ledger,r,t))
+        self.assertEqual(self.active(),1)
+        with self.assertRaises(Uncertain):execute(self.ledger,r,t,"bounded fixture")
+        self.assertEqual(self.count_submits(r),1)
+        r2,_,_=self.submit("two")
+        with self.assertRaises(AdmissionDenied):self.claim(r2)
     def test_denials(self):
-        r,t=self.claim("one")
-        with self.assertRaises(PermissionError):self.bind(r,uuid.uuid4().hex)
-        with self.assertRaises(PermissionError):self.b.bind("other",J,r,t,"plan",1,self.registry,self.usage)
-        self.registry["providers"][0]["extra_billing_disabled"]=False
-        with self.assertRaises(PermissionError):self.bind(r,t)
-        self.assertEqual(self.provider.calls,[])
+        r,b,req=self.submit("one")
+        # The retired direct WorkflowAPI is forbidden, not restored.
+        with self.assertRaises(PermissionError):
+            WorkflowAPI(self.ledger,lambda *args:True).submit(P,J,{k:req[k] for k in ("workflow_id","definition_digest","idempotency_key","inputs")})
+        with self.assertRaises(PermissionError):b.submit("other",J,req)
+        t,e=self.claim(r)
+        with self.assertRaises(Uncertain):prepare(self.ledger,r,uuid.uuid4().hex)
+        self.assertEqual(self.count_submits(r),0)
+        self.assertEqual(self.active(),1)
     def test_fresh_evidence_and_exact_turn_authorization(self):
-        r,t=self.claim("one");self.bind(r,t)
-        self.registry["providers"][0]["billing_observed_at"]=0
-        with self.assertRaises(PermissionError):self.turn(r,t,"first","first")
-        self.registry,self.usage=evidence()
-        captured=[]
-        def auth(p,j,o,target):
-            captured.append(target)
-            return o!="turn"
-        self.b.authorize=auth
-        with self.assertRaises(PermissionError):self.turn(r,t,"first","first")
-        self.assertEqual(len(captured[-1]["turn_digest"]),64)
-        self.assertEqual(captured[-1]["idempotency_key"],"first")
-        self.assertFalse(self.provider.calls)
+        r,_,_=self.submit("one");t,e=self.claim(r)
+        p=SyntheticProvider(self.ledger,r,t)
+        # Fixed fixture requires exact approved goal and active lease.
+        with self.assertRaises(PermissionError):
+            p.submit("codex","different goal","C002 synthetic fixture","synthetic","high",None)
+        with self.ledger.tx() as db:
+            db.execute("UPDATE mcp_pilot_grants SET expires=0 WHERE request_key='one'")
+        with self.assertRaises((Uncertain,PermissionError)):execute(self.ledger,r,t,"bounded fixture")
+        self.assertEqual(self.count_submits(r),0)
+        self.assertEqual(self.active(),1)
     def test_native_backend_refused(self):
-        self.provider.capabilities=lambda:{"fixture":False}
-        with self.assertRaises(PermissionError):FixtureBinding(self.ledger,self.adapter,self.router,self.auth,self.stop)
+        p=Fixture();p.capabilities=lambda:{"fixture":False}
+        a=RuntimeAdapter(self.root/"sessions",p)
+        with self.assertRaises(PermissionError):
+            FixtureBinding(self.ledger,a,None,None,None)
 
 if __name__=="__main__":unittest.main()
