@@ -174,7 +174,7 @@ def stop_child(p):
             except ProcessLookupError:pass
             p.wait()
 
-def collect_output(p, prompt, d, timeout=180):
+def collect_output(p, prompt, d, timeout=180, owned_group=None):
     """Bounded native JSONL stream. Store only assistant text, never reasoning or tool payloads."""
     import threading
     def feed():
@@ -217,10 +217,21 @@ def collect_output(p, prompt, d, timeout=180):
                     d["partial_output"]=(d.get("partial_output","")+text+"\n")[-24000:]
                     save(d)
         if buf:lines.append(buf.decode("utf-8",errors="replace"))
-        p.wait(timeout=max(0.1,deadline-time.monotonic()))
+        if owned_group is None:
+            # Legacy local synthetic collector test only. Native execution always
+            # supplies the exact A3 owned group; never reap ahead of group proof.
+            p.wait(timeout=max(0.1,deadline-time.monotonic()))
+        else:
+            while not owned_group.leader_exited():
+                if cancellation_requested(d["task_id"]):raise TaskCancelled()
+                if time.monotonic()>=deadline:raise TimeoutError("turn timeout")
+                time.sleep(.025)
+            owned_group.stop()
         if cancellation_requested(d["task_id"]):raise TaskCancelled()
         return "\n".join(lines)
-    finally:stop_child(p)
+    finally:
+        if owned_group is None:stop_child(p)
+        else:owned_group.stop()
 
 def codex_turn_context(session_id,cwd):
     """Read only selected local metadata from a gateway-owned session.
@@ -262,10 +273,63 @@ def verified_resume(task_id,provider,scope):
         raise ValueError("invalid resume workspace")
     return prev
 
+def restrictive_profile_args(work):
+    """Exact Codex named tool-sandbox profile, shared with the sentinel probe.
+
+    This restricts tool file access; it does not certify outer CLI or credential
+    containment. A commissioned native controller is still required.
+    """
+    work=pathlib.Path(work)
+    st=work.lstat()
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077:
+        raise PermissionError("private owned workspace required")
+    path=json.dumps(str(work.resolve(strict=True)),ensure_ascii=False)
+    return ["-c",'default_permissions="dvir_sentinel"',
+            "-c",'permissions.dvir_sentinel.filesystem={":minimal"="read",'+path+'="read"}',
+            "-c","permissions.dvir_sentinel.network.enabled=false"]
+
+def exact_native_request(provider,prompt,reason,scope,effort,previous):
+    from hashlib import sha256
+    raw=json.dumps((prompt,reason,scope,effort,previous),ensure_ascii=False,separators=(",",":"))
+    return {"provider":provider,"model":MODEL[provider],"scope":scope,"effort":effort,
+            "previous_task":previous,"request_digest":sha256(raw.encode()).hexdigest()}
+
+def resolve_native_gate(request,native_task):
+    """Trusted-controller commissioning point, intentionally unavailable at this pin.
+
+    A6 PR #66 NativeGate.claim requires a fresh, exact reconstructed gate from
+    fixed private controller state. A4/A8 have only a synthetic grant issuer.
+    No job-supplied database, callable, path, token, environment flag or boolean
+    may supply this gate. The owner must qualify the native issuer and complete
+    OS isolation/containment before a reviewed controller binds this function.
+    """
+    raise PermissionError("native execution uncommissioned: exact grant, A6 lease and isolation required")
+
+def require_native_execution(stage="prepare",request=None,native_task=None):
+    """Use A6's existing atomic claim state machine, not a second grant store."""
+    if stage not in ("prepare","launch","worker","provider") or type(request) is not dict:
+        raise PermissionError("exact native request required")
+    if request.get("provider")!="codex" or request.get("model")!=MODEL["codex"]:
+        raise PermissionError("native provider/model unqualified")
+    if stage!="prepare":
+        if not isinstance(native_task,str) or str(uuid.UUID(native_task))!=native_task:
+            raise PermissionError("exact native task required")
+    gate=resolve_native_gate(request,native_task)
+    from dashboard.resource_final_admission import NativeGate
+    if type(gate) is not NativeGate or gate.request!=request or not callable(getattr(gate,"claim",None)):
+        raise PermissionError("verified A6 native gate unavailable")
+    if stage!="prepare" and gate.claim(stage,request,native_task) is not True:
+        raise PermissionError("current grant or reserved native lease denied")
+    return gate
+
 def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=None, _task_id=None):
     if provider not in MODEL or effort not in EFFORT[provider]:raise ValueError("unsupported provider or effort; no fallback")
     if scope not in ("public","synthetic") or not reason.strip() or not 0<len(prompt)<=24000:raise ValueError("explicit reason and approved context required")
     if any(os.environ.get(k) for k in BAD_ENV):raise ValueError("credential/provider override present")
+    # Direct synchronous calls cannot bypass the worker's one-use claim.
+    if _task_id is None:raise PermissionError("native worker task required")
+    exact=exact_native_request(provider,prompt,reason,scope,effort,resume_task)
+    require_native_execution("prepare",exact,_task_id)
     if _task_id and cancellation_requested(_task_id):return {"status":"cancelled"}
     # One concurrent turn per provider, across MCP and CLI invocations.
     with open(ROOT/"locks"/provider,"a") as lock:
@@ -281,7 +345,7 @@ def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=No
         reasons=denial_reasons(evidence,entitlement_probe=True)
         if not a.get("ok") or reasons:return {"status":"blocked","reasons":list(reasons),"subscription_auth":a.get("ok")}
         # Admission is a bounded explicit entitlement probe until exact response metadata verified.
-        # Never grants automatic project/filesystem access; CLI native sandbox is not full read isolation.
+        # Named tool sandbox does not certify outer CLI/credential containment.
         prev=verified_resume(resume_task,provider,scope) if resume_task else None
         task_id=str(uuid.UUID(_task_id)) if _task_id else str(uuid.uuid4()); cwd=ROOT/"work"/(prev["work_id"] if prev else task_id);cwd.mkdir(mode=0o700,exist_ok=True)
         d={"task_id":task_id,"provider":provider,"requested_model":MODEL[provider],"effort":effort,"reason":reason,"scope":scope,"work_id":cwd.name,"status":"running","execution_kind":"queued_worker" if _task_id else "synchronous","started_at":time.time(),"quota_source":u.get("source"),"billing_evidence":"provider-specific official UI observation; expires after 24 hours"}
@@ -291,14 +355,22 @@ def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=No
             args=[BIN[provider],"--safe-mode","--setting-sources","","--strict-mcp-config","--mcp-config",'{"mcpServers":{}}',"--no-chrome","--tools","","--permission-mode","dontAsk","--model",MODEL[provider],"--effort",effort,"--output-format","stream-json","--verbose","--print"]
             if prev:args+=["--resume",prev["session_id"]]
         else:
-            args=[BIN[provider],"-a","never","-s","read-only","exec"]
+            args=[BIN[provider],"-a","never",*restrictive_profile_args(cwd),"exec"]
             if prev:args+=["resume"]
             args+=["--ignore-user-config","--ignore-rules","--skip-git-repo-check","-m",MODEL[provider],"-c",'model_reasoning_effort="'+effort+'"',"--json"]
             if prev:args+=[prev["session_id"]]
         args+=["-"]
+        # A3 process group proof is mandatory for native execution; no fallback
+        # to leader-only wait or signaling a persisted PID.
+        from workspaces.owned_process_tree import OwnedProcessGroup, Unconfirmed
+        if not all(hasattr(os,k) for k in ("waitid","P_PID","WEXITED","WNOHANG","WNOWAIT")):
+            raise PermissionError("native process ownership proof unsupported")
         try:
+            # A6 rechecks exact grant, active reservation, quota and phase.
+            require_native_execution("provider",exact,task_id)
             p=subprocess.Popen(args,cwd=cwd,env=env(),stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True)
-            out=collect_output(p, "Text-only consultation. Do not use tools or access files.\n"+prompt, d)
+            group=OwnedProcessGroup(p)
+            out=collect_output(p, "Text-only consultation. Do not use tools or access files.\n"+prompt, d, owned_group=group)
             texts=[];observed=set();sid=None;done=False;unexpected=False;quota=[];provider_error=None
             for line in out.splitlines():
                 try:x=json.loads(line)
@@ -339,6 +411,7 @@ def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=No
             else:
                 d["status"]="completed" if verified else "completed_model_unverified"
                 d["result"]="\n".join(texts)
+        except Unconfirmed:d.update(status="outcome_unknown",error="owned process group quiescence unconfirmed")
         except ProviderQuotaStop:d.update(status="blocked",error="native quota/overage event; stopped without fallback")
         except UnexpectedNativeEffect:d.update(status="failed",error="unexpected native tool event")
         except TaskCancelled:d.update(status="cancelled")
