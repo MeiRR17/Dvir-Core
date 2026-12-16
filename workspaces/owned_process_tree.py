@@ -1,4 +1,4 @@
-"""C004 narrow POSIX group-stop primitive for the existing supervisors.
+"""C005 narrow POSIX group-stop primitive for the existing supervisors.
 
 Only a live Popen handle created with start_new_session=True, exclusively
 owned by the calling supervisor. Never signal a persisted PID. A group proof
@@ -30,24 +30,67 @@ class OwnedProcessGroup:
         self._exit = None
         if not all(hasattr(os, k) for k in ("waitid", "P_PID", "WEXITED", "WNOHANG", "WNOWAIT")):
             raise Unconfirmed("non-reaping wait unsupported")
+        # Acquire ownership once, while the kernel still exposes a live
+        # dedicated session leader. An already-exited initial child is
+        # deliberately unknown; a supervisor must acquire before it exits.
+        if self._waitable_exit():
+            raise Unconfirmed("leader exited before group ownership acquired")
+        try:
+            pgid = os.getpgid(child.pid)
+            sid = os.getsid(child.pid)
+        except OSError as exc:
+            raise Unconfirmed("live group ownership unavailable") from exc
+        if pgid != child.pid or sid != child.pid or pgid == os.getpgrp():
+            raise Unconfirmed("not a dedicated session and process group")
+        self._pgid = pgid
         self._anchor()
 
     @property
     def group_exit(self):
         return self._exit
 
-    def _anchor(self):
-        # No poll()/wait() or other reaper may run until this helper finishes.
-        # WNOWAIT keeps even an exited leader's identity pinned.
+    def _waitable_exit(self):
+        # A successful non-reaping wait is proof of the exact direct-child
+        # relationship, not just a number in a process table. Do not reap.
         if self.child.returncode is not None:
             raise Unconfirmed("leader already reaped")
         try:
-            info = os.waitid(os.P_PID, self.child.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
-            if os.getpgid(self.child.pid) != self.child.pid or self.child.pid == os.getpgrp():
-                raise Unconfirmed("not a dedicated process group")
+            info = os.waitid(os.P_PID, self.child.pid,
+                             os.WEXITED | os.WNOHANG | os.WNOWAIT)
         except (OSError, ValueError) as exc:
-            raise Unconfirmed("owned leader unavailable") from exc
-        return getattr(info, "si_pid", 0) == self.child.pid
+            raise Unconfirmed("owned child no longer waitable") from exc
+        if info is None or info.si_pid == 0:
+            return False
+        if (info.si_pid != self.child.pid or info.si_code not in
+                (os.CLD_EXITED, os.CLD_KILLED, os.CLD_DUMPED)):
+            raise Unconfirmed("unexpected child observation")
+        return True
+
+    def _anchor(self):
+        # On Darwin a zombie is waitable but getpgid/getsid can return ESRCH.
+        # The previously verified dedicated group ID stays protected by the
+        # unreaped child. Never reconstruct it from a persisted PID.
+        if self._waitable_exit():
+            return True
+        try:
+            pgid = os.getpgid(self.child.pid)
+            sid = os.getsid(self.child.pid)
+        except ProcessLookupError as exc:
+            # Exit may race the live lookup. Require fresh kernel proof.
+            # Darwin can transiently hide the exiting leader before waitid
+            # publishes the exit. Require the same unreaped child proof;
+            # bounded retry is observation only, never a numeric-PID fallback.
+            until = time.monotonic() + .25
+            while time.monotonic() < until:
+                if self._waitable_exit():
+                    return True
+                time.sleep(.005)
+            raise Unconfirmed("live leader identity unavailable") from exc
+        except OSError as exc:
+            raise Unconfirmed("live group lookup failed") from exc
+        if pgid != self._pgid or sid != self._pgid:
+            raise Unconfirmed("owned group identity changed")
+        return self._waitable_exit()
 
     def leader_exited(self):
         if self._exit is not None:
@@ -64,11 +107,17 @@ class OwnedProcessGroup:
             for line in output.splitlines():
                 if not line.strip(): continue
                 pid, group, state = line.split()
-                if int(group) == self.child.pid:
+                if int(group) == self._pgid:
                     members[int(pid)] = state
-            # A missing anchor or malformed process snapshot is unknown.
-            if self.child.pid not in members:
-                raise Unconfirmed("leader missing from process snapshot")
+            # Darwin can omit a zombie or show it outside its former group.
+            # A missing live leader is unknown; a missing exited leader is
+            # allowed ONLY with a fresh non-reaping kernel exit observation.
+            exited = self._anchor()
+            state = members.get(self.child.pid)
+            if not exited and (state is None or state.startswith("Z")):
+                raise Unconfirmed("live leader missing from process snapshot")
+            # Snapshot may predate a concurrent exit; count it as live
+            # conservatively until a subsequent snapshot confirms drainage.
             return {pid for pid,state in members.items() if not state.startswith("Z")}
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             raise Unconfirmed("group observation failed") from exc
@@ -76,7 +125,7 @@ class OwnedProcessGroup:
     def _signal(self, sig):
         self._anchor()
         try:
-            os.killpg(self.child.pid, sig)
+            os.killpg(self._pgid, sig)
         except ProcessLookupError:
             # No assumption of quiescence; verify again.
             pass
@@ -110,6 +159,9 @@ class OwnedProcessGroup:
                 self._signal(signal.SIGKILL)
                 if not self._drained(kill_timeout):
                     raise Unconfirmed("process group not confirmed drained")
+        # Re-check the direct-child anchor immediately before the sole reap.
+        if not self._anchor():
+            raise Unconfirmed("leader exit not confirmed")
         self._exit = GroupExit(self.child.wait(timeout=kill_timeout), escalated)
         return self._exit
 

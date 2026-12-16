@@ -1,9 +1,9 @@
 name: A4 authoritative shared backend
 on:
   push:
-    branches: [workstream/dvir-core-a4-cycle-003, workstream/dvir-core-a4-cycle-004]
+    branches: [workstream/dvir-core-a4-cycle-003, workstream/dvir-core-a4-cycle-004, workstream/dvir-core-a4-cycle-005]
   pull_request:
-    branches: [integration/cycle-002-mobile-candidate, integration/cycle-003-qualification]
+    branches: [integration/cycle-002-mobile-candidate, integration/cycle-003-qualification, integration/cycle-004-qualification]
 permissions:
   contents: read
 concurrency:
@@ -29,7 +29,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npm run build
           test ! -e ../dashboard/refine
-          cp -R dist ../dashboard/refine
+          test -f dist/index.html
       - name: Prepare disposable pinned test tools
         run: |
           set -euo pipefail
@@ -46,7 +46,10 @@ jobs:
           "$binary" version
       - name: Scoped backend regression tests
         run: |
+          "$RUNNER_TEMP/a4-venv/bin/python" -m unittest -v dashboard.test_qualification_pwa
           "$RUNNER_TEMP/a4-venv/bin/python" -m unittest discover -s integrations/mcp -p 'test_*.py' -v
       - name: Actual HTTP and MCP same-run integration (required, no skip)
         run: |
           "$RUNNER_TEMP/a4-venv/bin/python" dashboard/qualification_shared_backend.py "$A4_DAGU"
+          test ! -e dashboard/refine
+          git diff --exit-code

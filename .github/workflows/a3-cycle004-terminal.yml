@@ -1,9 +1,9 @@
-name: A3 C004 process group terminal proof
+name: A3 C005 Darwin process termination
 on:
   push:
-    branches: [workstream/dvir-core-a3-cycle-004, integration/cycle-004-qualification]
+    branches: [workstream/dvir-core-a3-cycle-005, integration/cycle-004-qualification]
   pull_request:
-    branches: [integration/cycle-003-qualification]
+    branches: [integration/cycle-004-qualification]
     paths:
       - 'workspaces/owned_process_tree.py'
       - 'workspaces/test_owned_process_tree.py'
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 5
     steps:

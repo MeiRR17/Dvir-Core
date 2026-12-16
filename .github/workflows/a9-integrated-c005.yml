@@ -1,0 +1,223 @@
+name: A9 CYCLE-005 independent release closure
+on:
+  push:
+    branches: [workstream/dvir-core-a9-cycle-005, integration/cycle-004-qualification]
+permissions:
+  contents: read
+jobs:
+  gates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: .:workspaces:maintenance:maintenance/workspaces-planning:dashboard:gateway:integrations/mcp:planning:shared
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact source and appropriate branch scope
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "a46cf361908f0115e31fdc436d7b9a06fcb84225" HEAD
+          git diff --name-only a46cf361908f0115e31fdc436d7b9a06fcb84225 HEAD
+          if [ "$GITHUB_REF_NAME" = "workstream/dvir-core-a9-cycle-005" ]; then
+            test -z "$(git diff --name-only a46cf361908f0115e31fdc436d7b9a06fcb84225 HEAD | grep -v -E '^planning/(test_a9_integrated_c005.py|A9_CYCLE_005_QUALIFICATION.md)$|^\.github/workflows/a9-integrated-c005.yml$' || true)"
+          fi
+          git diff --exit-code HEAD -- .
+      - name: Original seven plus C003 independent gates and protected preview gates
+        run: python3 -m unittest -v planning.test_a9_integrated_c005.IntegratedControls planning.test_a9_integrated_c005.MandatoryReleaseGates planning.test_a9_integrated_c005.AdditionalRemediationGates planning.test_a9_integrated_c005.ProtectedPreviewGates planning.test_a9_integrated_c005.ClosureControls.test_production_apply_is_explicitly_disabled
+      - name: Release crash and recovery tests
+        if: ${{ always() && !cancelled() }}
+        run: PYTHONPATH=planning python3 -m unittest discover -s planning -p 'test_release*.py' -v
+      - name: Actual owned worker stop and worker journal
+        if: ${{ always() && !cancelled() }}
+        run: PYTHONPATH=workspaces:gateway:maintenance:maintenance/workspaces-planning python3 -m unittest discover -s workspaces -p 'test_*worker*.py' -v
+      - name: Native admission and owned child fixture
+        if: ${{ always() && !cancelled() }}
+        run: PYTHONPATH=gateway:shared python3 -m unittest discover -s gateway -p 'test_a2_native*.py' -v
+      - name: Mandatory native interlock and independent real synthetic stop
+        if: ${{ always() && !cancelled() }}
+        run: |
+          python3 -m unittest discover -s gateway -p 'test_a2_mandatory_native.py' -v
+          python3 -m unittest -v planning.test_a9_integrated_c005.CanonicalStopControls.test_revoked_execution_real_term_sentinel_alive planning.test_a9_integrated_c005.CanonicalStopControls.test_revoked_execution_real_kill_escalation_sentinel_alive
+      - name: Actual Linux owned process trees (no skips)
+        if: ${{ always() && !cancelled() }}
+        run: |
+          python3 - <<'PY'
+          import unittest
+          s=unittest.defaultTestLoader.discover("workspaces",pattern="test_owned_process_tree.py")
+          r=unittest.TextTestRunner(verbosity=2).run(s)
+          if r.skipped or not r.wasSuccessful():raise SystemExit(1)
+          PY
+      - name: Canonical A6 admission and terminal verifier
+        if: ${{ always() && !cancelled() }}
+        env:
+          PYTHONPATH: .:dashboard:gateway:shared
+        run: python3 -m unittest -v dashboard.test_final_resource_admission
+  dagu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact source and appropriate branch scope
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "a46cf361908f0115e31fdc436d7b9a06fcb84225" HEAD
+          git diff --name-only a46cf361908f0115e31fdc436d7b9a06fcb84225 HEAD
+          if [ "$GITHUB_REF_NAME" = "workstream/dvir-core-a9-cycle-005" ]; then
+            test -z "$(git diff --name-only a46cf361908f0115e31fdc436d7b9a06fcb84225 HEAD | grep -v -E '^planning/(test_a9_integrated_c005.py|A9_CYCLE_005_QUALIFICATION.md)$|^\.github/workflows/a9-integrated-c005.yml$' || true)"
+          fi
+          git diff --exit-code HEAD -- .
+      - name: Verify official Dagu 2.27.0 archive and binary
+        run: |
+          curl --fail --location --silent --show-error --max-time 120 'https://github.com/dagucloud/dagu/releases/download/v2.27.0/dagu_2.27.0_linux_amd64.tar.gz' -o "$RUNNER_TEMP/dagu.tar.gz"
+          echo "a9045768c9777d0b938585696e0491bc0ce46fbeb0419989b34fde63a0cc6f85  $RUNNER_TEMP/dagu.tar.gz" | sha256sum --check -
+          mkdir "$RUNNER_TEMP/dagu-bin"
+          tar -xzf "$RUNNER_TEMP/dagu.tar.gz" -C "$RUNNER_TEMP/dagu-bin"
+          binary=$(find "$RUNNER_TEMP/dagu-bin" -type f -name dagu -print -quit)
+          test -x "$binary"
+          "$binary" version
+          echo "DVIR_TEST_DAGU=$binary" >> "$GITHUB_ENV"
+      - name: Actual Dagu all mandatory suites no skips
+        env:
+          PYTHONPATH: .:integrations/mcp:workspaces:maintenance:maintenance/workspaces-planning:shared
+        run: |
+          python3 - <<'PY'
+          import unittest
+          from workflows import test_workflows,test_integrated_fixture,test_authoritative_runtime
+          suite=unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromModule(m) for m in (test_workflows,test_integrated_fixture,test_authoritative_runtime))
+          r=unittest.TextTestRunner(verbosity=2).run(suite)
+          if r.skipped or not r.wasSuccessful():raise SystemExit(1)
+          PY
+      - name: Resource reservation including real Dagu cancellation (no skips)
+        if: ${{ always() && !cancelled() }}
+        env:
+          PYTHONPATH: .:dashboard:gateway:shared
+        run: |
+          test -x "$DVIR_TEST_DAGU"
+          python3 - <<'PY'
+          import unittest
+          suite=unittest.defaultTestLoader.discover("dashboard",pattern="test_resource_admission.py")
+          r=unittest.TextTestRunner(verbosity=2).run(suite)
+          if r.skipped or not r.wasSuccessful():raise SystemExit(1)
+          PY
+      - name: Canonical actual Dagu slot and cancel (no legacy wrapper)
+        if: ${{ always() && !cancelled() }}
+        env:
+          PYTHONPATH: .:dashboard:gateway:shared
+        run: python3 -m unittest -v planning.test_a9_integrated_c005.ClosureControls.test_actual_canonical_slot_cancel_and_reuse
+  product:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact source and appropriate branch scope
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "a46cf361908f0115e31fdc436d7b9a06fcb84225" HEAD
+          git diff --name-only a46cf361908f0115e31fdc436d7b9a06fcb84225 HEAD
+          if [ "$GITHUB_REF_NAME" = "workstream/dvir-core-a9-cycle-005" ]; then
+            test -z "$(git diff --name-only a46cf361908f0115e31fdc436d7b9a06fcb84225 HEAD | grep -v -E '^planning/(test_a9_integrated_c005.py|A9_CYCLE_005_QUALIFICATION.md)$|^\.github/workflows/a9-integrated-c005.yml$' || true)"
+          fi
+          git diff --exit-code HEAD -- .
+      - name: Verify official Dagu 2.27.0 archive and binary
+        run: |
+          curl --fail --location --silent --show-error --max-time 120 'https://github.com/dagucloud/dagu/releases/download/v2.27.0/dagu_2.27.0_linux_amd64.tar.gz' -o "$RUNNER_TEMP/dagu.tar.gz"
+          echo "a9045768c9777d0b938585696e0491bc0ce46fbeb0419989b34fde63a0cc6f85  $RUNNER_TEMP/dagu.tar.gz" | sha256sum --check -
+          mkdir "$RUNNER_TEMP/dagu-bin"
+          tar -xzf "$RUNNER_TEMP/dagu.tar.gz" -C "$RUNNER_TEMP/dagu-bin"
+          binary=$(find "$RUNNER_TEMP/dagu-bin" -type f -name dagu -print -quit)
+          test -x "$binary"
+          "$binary" version
+          echo "DVIR_TEST_DAGU=$binary" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Build and JS regression
+        if: ${{ always() && !cancelled() }}
+        run: |
+          node dashboard-refine/tests/a1-recovery.mjs
+          node dashboard-refine/tests/a10-portfolio.mjs
+          npm ci --prefix dashboard-refine --ignore-scripts --no-audit --no-fund
+          npm run build --prefix dashboard-refine
+          npm ci --prefix integrations/mcp --ignore-scripts --no-audit --no-fund
+      - name: Stage generated assets only (no source overlay)
+        run: |
+          mkdir -p dashboard/refine
+          cp -a dashboard-refine/dist/. dashboard/refine/
+          git diff --exit-code HEAD -- .
+      - name: Actual product HTTP and MCP on same source
+        run: |
+          python3 -m venv "$RUNNER_TEMP/a9-venv"
+          "$RUNNER_TEMP/a9-venv/bin/python" -m pip install --disable-pip-version-check 'mcp==1.30.0'
+          "$RUNNER_TEMP/a9-venv/bin/python" planning/a9_c004_harness.py http "$DVIR_TEST_DAGU"
+      - name: Protected preview recovery and actual loopback health
+        if: ${{ always() && !cancelled() }}
+        env:
+          PYTHONPATH: .:planning:dashboard:integrations/mcp:integrations/portfolio
+        run: python3 -m unittest -v planning.test_protected_preview
+      - name: Actual product Playwright acceptance
+        if: ${{ always() && !cancelled() }}
+        run: |
+          test -x "$DVIR_TEST_DAGU"
+          test -d dashboard-refine/dist
+          CI=true python3 planning/a9_c004_harness.py browser "$DVIR_TEST_DAGU"
+  darwin:
+    runs-on: macos-15
+    timeout-minutes: 12
+    env:
+      PYTHONPATH: .:workspaces:gateway:dashboard:shared:integrations/mcp:maintenance:maintenance/workspaces-planning
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Exact Darwin tree termination cases, no skips
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 - <<'PY'
+          import unittest
+          s=unittest.defaultTestLoader.discover("workspaces",pattern="test_owned_process_tree.py")
+          r=unittest.TextTestRunner(verbosity=2).run(s)
+          if r.skipped or not r.wasSuccessful():raise SystemExit(1)
+          PY
+  native-sentinel:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Download pinned official CLI into disposable runner temp only
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$(uname -m)" in
+            arm64) arch=aarch64; sha=256570f8e2078e860bf28b03edd0f4494f30423a7ac87dfd6c4ea1263b263c3d ;;
+            x86_64) arch=x86_64; sha=35674209c472b04fb458ca4d02f46652b29de25d537cd7eea3cf21b8031e3356 ;;
+            *) exit 2 ;;
+          esac
+          f="$RUNNER_TEMP/codex-pinned.tar.gz"
+          curl -fLsS --max-time 180 "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-$arch-apple-darwin.tar.gz" -o "$f"
+          printf '%s  %s\n' "$sha" "$f" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/codex-pinned"
+          tar -xzf "$f" -C "$RUNNER_TEMP/codex-pinned"
+          test -x "$RUNNER_TEMP/codex-pinned/codex-$arch-apple-darwin"
+          echo "CODEX_BINARY=$RUNNER_TEMP/codex-pinned/codex-$arch-apple-darwin" >> "$GITHUB_ENV"
+      - name: Exact same legacy negative then restrictive native permission profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          set +e
+          python3 gateway/a2_sentinel_qualification.py --binary "$CODEX_BINARY" --legacy
+          code=$?
+          set -e
+          test "$code" = 1
+          python3 gateway/a2_sentinel_qualification.py --binary "$CODEX_BINARY"

@@ -121,6 +121,10 @@ class AuthoritativeTests(unittest.TestCase):
             self.assertEqual(binding["lease"],lease["lease"])
             self.assertEqual(binding["state"],lease["state"])
             self.assertEqual(lease["state"],"released")
+            receipt=db.execute("SELECT * FROM canonical_terminal_receipts WHERE run=?",(self.r,)).fetchone()
+            for key in ("run","task","lease","fence","engine"):
+                self.assertEqual(receipt[key],binding[key])
+            self.assertEqual(receipt["terminal_state"],"succeeded")
         self.assertEqual(s["integration"]["release_state"],"released")
         self.assertEqual(s["nodes"][-1]["output"]["artifact"]["task_id"],s["integration"]["task_id"])
         self.assertEqual(len(self.b.artifacts(PRINCIPAL,PROJECT,self.r,0,50)["items"]),6)
@@ -147,12 +151,34 @@ class AuthoritativeTests(unittest.TestCase):
             self.assertEqual(s["state"],"failed",s)
             self.assertIsNone(s["nodes"][-1]["output"])
             self.assertEqual(s["integration"]["release_state"],"released")
+            with self.l.connection() as db:
+                receipt=db.execute("SELECT * FROM canonical_terminal_receipts WHERE run=?",(self.r,)).fetchone()
+                binding=db.execute("SELECT * FROM resource_run_bindings WHERE run=?",(self.r,)).fetchone()
+                for key in ("run","task","lease","fence","engine"):
+                    self.assertEqual(receipt[key],binding[key])
+                self.assertEqual(receipt["terminal_state"],"failed")
             if (pathlib.Path(__file__).resolve().parents[1]/"workspaces/worker_process_stop.py").is_file():
                 self.assertIn("a3_fixture_stop_confirmed",[e["kind"] for e in s["events"]])
             with self.assertRaises(PermissionError):
                 self.b.status(PRINCIPAL,PROJECT,self.r)
         finally:
             if p.poll() is None:p.kill();p.wait(timeout=5)
+
+    @unittest.skipUnless(pathlib.Path(DAGU).is_file(),"Dagu unavailable")
+    def test_terminal_proof_denied_retains_same_lease_and_no_retry(self):
+        # Real Dagu and all actual nodes; inject only denial of independent
+        # termination evidence. It must not create a receipt or free a slot.
+        with patch("workspaces.execution_containment.FixtureDomain.quiescent",return_value=False):
+            self.assertEqual(Dispatcher(self.l,DAGU).run_next(),self.r)
+        state=self.l.state(self.r)
+        self.assertEqual(state["state"],"outcome_unknown")
+        self.assertEqual(state["integration"]["release_state"],"reserved")
+        with self.l.connection() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM canonical_terminal_receipts WHERE run=?",(self.r,)).fetchone()[0],0)
+            self.assertEqual(db.execute("SELECT count(*) FROM synthetic_tasks WHERE run_id=?",(self.r,)).fetchone()[0],1)
+        with patch("workflows.runtime.subprocess.Popen") as launch:
+            self.assertIsNone(Dispatcher(Ledger(self.tmp.name),DAGU).run_next())
+            launch.assert_not_called()
 
     @unittest.skipUnless(pathlib.Path(DAGU).is_file(),"Dagu unavailable")
     def test_guarded_dispatch_crash_preserves_effect_boundary(self):

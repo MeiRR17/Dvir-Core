@@ -1,0 +1,29 @@
+name: A2 CYCLE-005 canonical gateway regressions
+on:
+  pull_request:
+    branches: [integration/cycle-004-qualification]
+    paths:
+      - 'gateway/**'
+      - 'workspaces/**'
+      - 'workflows/**'
+      - '.github/workflows/a2-cycle005.yml'
+permissions:
+  contents: read
+jobs:
+  gateway:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      PYTHONPATH: gateway:dashboard:workspaces:planning:maintenance/workspaces-planning:.
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Exact source and canonical gateway regressions
+        run: |
+          git rev-parse HEAD
+          python3 -m unittest discover -s gateway -p 'test_*.py' -v
+          python3 gateway/budget_policy.py -v
+          python3 -m unittest -v workspaces.test_native_grant
