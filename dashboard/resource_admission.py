@@ -40,7 +40,7 @@ class SharedAdmission:
         if decision["status"]!="reserved":
             raise AdmissionDenied(decision.get("reason","admission_denied"))
         return decision
-    def reserve_agent(self,task,context):
+    def native_candidates(self,task,context):
         self._check("agent_dispatch",context)
         if context["provider"]!="codex" or context["scope"] not in ("synthetic","public"):
             raise AdmissionDenied("provider_or_scope_unqualified")
@@ -59,6 +59,9 @@ class SharedAdmission:
             raise AdmissionDenied("native_quota_stale_or_unknown")
         selected={**registry,"workers":[w for w in registry.get("workers",[]) if w.get("id")==context["worker"]],
                   "providers":[p for p in registry.get("providers",[]) if p.get("id")==context["provider"]]}
+        return selected,usage,now
+    def reserve_agent(self,task,context):
+        selected,usage,now=self.native_candidates(task,context)
         return self._reserve(task,selected,usage,now)
     def reserve_fixture(self,task_id,context):
         # Pure Dagu fixture only: no LLM, network, paid usage, arbitrary command.
