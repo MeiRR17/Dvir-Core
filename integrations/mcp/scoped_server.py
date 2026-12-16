@@ -24,7 +24,7 @@ def capability_catalog()->dict:
     """Read public candidate metadata; no authorization or execution is granted."""
     from capability_registry import catalog_summary
     return catalog_summary()
-def build_pilot_server(root, token):
+def build_pilot_server(root, token, *, integrated=True):
     """The existing stdio entrypoint, explicit isolated pilot mode only."""
     import sys
     from pathlib import Path
@@ -32,7 +32,7 @@ def build_pilot_server(root, token):
     from pydantic import StrictStr
     from pilot_backend import PilotBackend, PRINCIPAL, PROJECT
     from runtime_bridge import RuntimeBridge
-    backend = PilotBackend(root, token)
+    backend = PilotBackend(root, token, integrated=integrated)
     bridge = RuntimeBridge(backend, backend.authorize)
     server = FastMCP("Dvir-Core scoped runtime pilot")
 
@@ -70,10 +70,10 @@ def build_pilot_server(root, token):
 if __name__=="__main__":
     import os
     import sys
-    if len(sys.argv)==3 and sys.argv[1]=="--pilot-root":
+    if len(sys.argv)==3 and sys.argv[1] in ("--pilot-root","--shared-root"):
         # The trusted local launcher supplies the session secret, not a tool argument.
         token = os.environ.pop("DVIR_PILOT_SESSION_TOKEN", None)
-        build_pilot_server(sys.argv[2], token).run(transport="stdio")
+        build_pilot_server(sys.argv[2], token, integrated=True).run(transport="stdio")
     elif len(sys.argv)==1:
         mcp.run(transport="stdio")
     else:

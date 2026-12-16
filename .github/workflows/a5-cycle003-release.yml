@@ -1,0 +1,74 @@
+name: A5 CYCLE-003 crash-consistent release and real Dagu
+on:
+  pull_request:
+    branches: [integration/cycle-002-mobile-candidate]
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: .:planning:dashboard:gateway:workspaces:maintenance:maintenance/workspaces-planning:integrations/mcp
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact baseline ancestry
+        run: |
+          git rev-parse HEAD
+          git merge-base --is-ancestor 9ec7fd5fe6bf1f4d1723daeaf2a86dfd66a63529 HEAD
+          git diff --name-only 9ec7fd5fe6bf1f4d1723daeaf2a86dfd66a63529 HEAD
+      - name: Crash, restart, rollback and original A9 release assertion
+        run: |
+          python3 -m unittest discover -s planning -p 'test_release*.py' -v
+          python3 -m unittest -v planning.test_a9_integrated_c002.MandatoryReleaseGates.test_REL001_abrupt_release_death_recovers_prior
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: dashboard-refine/package-lock.json
+      - name: Build and manifest recovery fixture
+        run: |
+          (cd dashboard-refine && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
+          python3 planning/a5_release_fixture.py --output "$RUNNER_TEMP/a5-c003-release.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: a5-c003-release
+          path: ${{ runner.temp }}/a5-c003-release.json
+          if-no-files-found: error
+          retention-days: 7
+  dagu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact ancestry and pinned Dagu release asset
+        run: |
+          git rev-parse HEAD
+          git merge-base --is-ancestor 9ec7fd5fe6bf1f4d1723daeaf2a86dfd66a63529 HEAD
+          mkdir -p "$RUNNER_TEMP/dagu-bin"
+          curl --fail --location --silent --show-error --retry 2 'https://github.com/dagucloud/dagu/releases/download/v2.27.0/dagu_2.27.0_linux_amd64.tar.gz' -o "$RUNNER_TEMP/dagu.tar.gz"
+          echo "a9045768c9777d0b938585696e0491bc0ce46fbeb0419989b34fde63a0cc6f85  $RUNNER_TEMP/dagu.tar.gz" | sha256sum --check -
+          tar -xzf "$RUNNER_TEMP/dagu.tar.gz" -C "$RUNNER_TEMP/dagu-bin" dagu
+          test -x "$RUNNER_TEMP/dagu-bin/dagu"
+          "$RUNNER_TEMP/dagu-bin/dagu" version
+          echo "DVIR_TEST_DAGU=$RUNNER_TEMP/dagu-bin/dagu" >> "$GITHUB_ENV"
+      - name: Mandatory real Dagu acceptance (any skip fails)
+        run: |
+          python3 - <<'PY'
+          import unittest
+          from workflows import test_workflows, test_integrated_fixture
+          suite=unittest.TestSuite()
+          for module in (test_workflows,test_integrated_fixture):
+              suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(module))
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.skipped or not result.wasSuccessful():
+              raise SystemExit(1)
+          PY

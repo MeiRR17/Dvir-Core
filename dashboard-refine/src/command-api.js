@@ -1,6 +1,7 @@
-// A0-owned route proposal, C002. This client never authenticates a caller by ID.
+// A0-approved synthetic pilot contract, C003. This client never authenticates a caller by ID.
 export const BASE='/api/v2';
 export const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x);
+export const requestKey=x=>typeof x==='string'&&/^[A-Za-z0-9_.-]{1,128}$/.test(x);
 const digest=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9_.:-]{1,128}$/.test(x);
 const seq=x=>Number.isSafeInteger(x)&&x>=0;
@@ -21,13 +22,15 @@ export async function request(path,{signal,csrf,body}={}){
  }finally{clearTimeout(timeout);signal?.removeEventListener('abort',abort)}
 }
 export function validateBootstrap(x){
- require(obj(x)&&x.schema_version==='2.0'&&['synthetic','live'].includes(x.execution_mode)&&obj(x.capabilities)&&['submit','cancel','approve'].every(k=>typeof x.capabilities[k]==='boolean'));
+ require(obj(x)&&x.schema_version==='2.0'&&x.execution_mode==='synthetic'&&obj(x.capabilities)&&['submit','cancel','approve'].every(k=>typeof x.capabilities[k]==='boolean'));
  require(obj(x.projects)&&x.projects.schema_version===1&&arr(x.projects.projects,p=>obj(p)&&id(p.project_id)&&obj(p.repository)&&typeof p.repository.full_name==='string')&&unique(x.projects.projects,'project_id'));
  require(obj(x.resources)&&typeof x.resources.schema_version==='string'&&arr(x.resources.workers,w=>obj(w)&&id(w.id))&&arr(x.resources.providers,p=>obj(p)&&id(p.id)));
  require(arr(x.agents,a=>obj(a)&&id(a.id)&&typeof a.label==='string'&&typeof a.available==='boolean')&&unique(x.agents,'id'));
  require(arr(x.workflows,w=>obj(w)&&id(w.id)&&digest(w.definition_digest)&&arr(w.project_ids,id)&&arr(w.agent_ids,id)&&typeof w.enabled==='boolean')&&unique(x.workflows,'id'));
  require(arr(x.runs,r=>obj(r)&&uuid(r.run_id)&&id(r.project)&&typeof r.state==='string')&&unique(x.runs,'run_id'));
  require(arr(x.approvals,a=>obj(a)&&id(a.id)&&uuid(a.run_id)&&digest(a.action_digest)&&typeof a.summary==='string'&&Number.isFinite(a.expires_at))&&unique(x.approvals,'id'));
+ require(x.capabilities.approve===false&&x.approvals.length===0);
+ require(arr(x.approved_submissions,g=>obj(g)&&requestKey(g.idempotency_key)&&id(g.project_id)&&id(g.agent_id)&&id(g.workflow_id)&&digest(g.definition_digest)&&typeof g.goal==='string'&&g.goal.length>=1&&g.goal.length<=2000&&Number.isFinite(g.expires_at))&&unique(x.approved_submissions,'idempotency_key'));
  if(Object.values(x.capabilities).some(v=>v===true))require(typeof x.csrf_token==='string'&&x.csrf_token.length>=16);
  return x;
 }
@@ -45,3 +48,6 @@ export const page=async (run,kind,after,signal)=>validatePage(await request(runP
 export async function submit(data,csrf){const x=await request(BASE+'/workflow-runs',{body:data,csrf});require(obj(x)&&uuid(x.run_id));return x}
 export async function cancel(run,csrf){const x=await request(runPath(run)+'/cancel',{body:{},csrf});require(obj(x)&&typeof x.state==='string');return x}
 export async function approval(a,decision,csrf){if(!id(a.id)||!digest(a.action_digest)||!['approve','reject'].includes(decision))throw new ApiError(400,'אישור לא תקין');return request(runPath(a.run_id)+'/approvals/'+encodeURIComponent(a.id),{body:{decision,action_digest:a.action_digest},csrf})}
+
+// A4 scoped lookup; absence or denied access never proves non-commit.
+export async function lookupSubmission(key,signal){if(!requestKey(key))throw new ApiError(400,'מפתח בירור אינו תקין');const x=await request(BASE+'/workflow-runs/by-key?idempotency_key='+encodeURIComponent(key),{signal});if(obj(x)&&uuid(x.run_id))return {status:'committed',run_id:x.run_id};if(obj(x)&&['pending','not_found'].includes(x.status)&&!x.run_id)return {status:x.status};throw new ApiError(502,'תשובת בירור אינה תקינה')}

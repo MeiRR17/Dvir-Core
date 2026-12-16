@@ -11,9 +11,7 @@ def agent_submit(provider, prompt, reason, scope, effort="xhigh", resume_task=No
     if any(os.environ.get(k) for k in r.BAD_ENV):
         raise ValueError("credential/provider override present")
     if resume_task:
-        prev=r.agent_status(resume_task)
-        if prev.get("provider")!=provider or prev.get("scope")!=scope:
-            raise ValueError("resume provider/scope mismatch")
+        r.verified_resume(resume_task,provider,scope)
     tid=str(uuid.uuid4())
     d={"task_id":tid,"provider":provider,"requested_model":r.MODEL[provider],
        "scope":scope,"effort":effort,"reason":reason,"status":"queued","execution_kind":"queued_worker","submitted_at":time.time()}

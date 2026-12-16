@@ -44,9 +44,10 @@ class SharedAdmission:
         self._check("agent_dispatch",context)
         if context["provider"]!="codex" or context["scope"] not in ("synthetic","public"):
             raise AdmissionDenied("provider_or_scope_unqualified")
-        now=time.time()
         registry=self.registry()
         usage=self.usage()
+        # Capture clock after live provider/worker sampling, not before it.
+        now=time.time()
         # No fallback to another provider or worker; source must be current native snapshot.
         if usage.get("auth_mode")!="chatgpt" or usage.get("plan")!="plus":
             raise AdmissionDenied("native_entitlement_unknown")
