@@ -8,6 +8,7 @@ import tempfile
 import time
 import unittest
 import uuid
+from unittest.mock import patch
 from owned_process_tree import OwnedProcessGroup, TerminalVerifier, Unconfirmed
 
 LEAF = """import pathlib,signal,sys,time
@@ -105,6 +106,42 @@ class TreeTests(unittest.TestCase):
         self.assertTrue(all(not alive(p) for p in self.pids))
         self.assertIsNone(self.sentinel.poll())
 
+    def test_exited_leader_never_requires_live_lookup(self):
+        self.launch("natural")
+        deadline=time.monotonic()+3
+        while not self.group.leader_exited() and time.monotonic()<deadline:time.sleep(.02)
+        self.assertTrue(self.group.leader_exited())
+        self.assertTrue(all(alive(p) for p in self.pids))
+        # On either OS force Darwin's live-lookup behavior after actual exit.
+        # waitid, ps, signals and wait remain real OS operations.
+        with patch("owned_process_tree.os.getpgid",side_effect=ProcessLookupError("exited")), \
+             patch("owned_process_tree.os.getsid",side_effect=ProcessLookupError("exited")):
+            result=self.group.stop(grace=.2)
+        self.assertEqual(result.returncode,0)
+        self.assertTrue(result.escalated)
+        self.assertTrue(all(not alive(p) for p in self.pids))
+        self.assertIsNone(self.sentinel.poll())
+
+    def test_lost_child_handle_never_signals_or_releases(self):
+        self.launch("natural")
+        self.assertEqual(self.parent.wait(timeout=5),0)
+        b=self.binding()
+        with patch("owned_process_tree.os.killpg") as signal_group:
+            with self.assertRaises(Unconfirmed):self.group.stop(grace=.2)
+            signal_group.assert_not_called()
+        self.assertFalse(TerminalVerifier(b,self.group,lambda _:True)({**b,"terminal_state":"canceled"}))
+        self.assertTrue(all(alive(p) for p in self.pids))
+        self.assertIsNone(self.sentinel.poll())
+
+    def test_foreign_group_rejected_before_signal(self):
+        p=subprocess.Popen([sys.executable,"-c","import time;time.sleep(5)"])
+        try:
+            with patch("owned_process_tree.os.killpg") as signal_group:
+                with self.assertRaises(Unconfirmed):OwnedProcessGroup(p)
+                signal_group.assert_not_called()
+        finally:
+            p.kill();p.wait(timeout=5)
+
     def test_escape_is_not_containment_proof(self):
         self.launch("escape")
         b=self.binding()
@@ -166,6 +203,10 @@ class TreeTests(unittest.TestCase):
                 self.assertFalse(gate.settle_fixture_in_transaction(db,run,fence,engine,verifier))
             self.assertEqual(len(gate.active()),1)
             self.group.stop(grace=.2)
+            with ledger.tx() as db:
+                self.assertFalse(gate.settle_fixture_in_transaction(db,run,fence,engine,
+                    TerminalVerifier(expected,self.group,lambda _:False)))
+            self.assertEqual(len(gate.active()),1)
             with ledger.tx() as db:
                 self.assertTrue(gate.settle_fixture_in_transaction(db,run,fence,engine,verifier))
             self.assertEqual(gate.active(),[])
