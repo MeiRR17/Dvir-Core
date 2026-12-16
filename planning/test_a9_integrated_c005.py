@@ -448,5 +448,36 @@ class ClosureControls(unittest.TestCase):
             finally:
                 if p.poll() is None:p.kill();p.wait(timeout=5)
 
+
+# Preserve old positive stop fixture's OS assertions, but no longer assume
+# readiness/Mock jobs can authorize the uncommissioned actual native path.
+from workspaces import test_actual_worker_stop as _old_stop
+class CanonicalStopControls(_old_stop.ActualStopTests):
+    def exercise_real_stop(self,ignore_term,expected_signal):
+        import jobs
+        self.start_owned(ignore_term)
+        with patch.object(self.backend,"readiness",return_value={"eligible":True}), patch.object(jobs,"agent_submit") as dispatch:
+            # Even when a synthetic readiness snapshot is favorable, there is
+            # no commissioned resolver. No dispatch permission is invented.
+            with self.assertRaises(PermissionError):
+                self.backend.submit("codex","fixture","fixture","synthetic","high",None)
+            self.execution_allowed=False
+            with self.assertRaises(PermissionError):
+                self.backend.submit("codex","fixture","fixture","synthetic","high",None)
+            dispatch.assert_not_called()
+        # Same real child + independent stop authority and proof checks as C004.
+        with patch.object(self.backend,"admission",side_effect=AssertionError("execute authority consulted")):
+            self.assertEqual(self.request(),{"state":"cancel_requested","confirmed":False})
+            self.thread.join(timeout=15)
+            self.assertFalse(self.thread.is_alive())
+            self.assertEqual(self.errors,[])
+            self.assertEqual(self.child.returncode,-expected_signal)
+            self.assertIsNone(self.sentinel.poll())
+            self.assertEqual(self.confirm(),{"state":"outcome_unknown","confirmed":False})
+            self.proof=True
+            self.assertEqual(self.confirm(),{"state":"canceled","confirmed":True})
+            self.assertIsNone(self.sentinel.poll())
+            self.assertEqual(self.request()["state"],"terminal_unverified")
+
 if __name__=="__main__":
     unittest.main()

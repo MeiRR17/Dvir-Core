@@ -35,6 +35,20 @@ jobs:
       - name: Native admission and owned child fixture
         if: ${{ always() && !cancelled() }}
         run: PYTHONPATH=gateway:shared python3 -m unittest discover -s gateway -p 'test_a2_native*.py' -v
+      - name: Mandatory native interlock and independent real synthetic stop
+        if: ${{ always() && !cancelled() }}
+        run: |
+          python3 -m unittest discover -s gateway -p 'test_a2_mandatory_native.py' -v
+          python3 -m unittest -v planning.test_a9_integrated_c005.CanonicalStopControls.test_revoked_execution_real_term_sentinel_alive planning.test_a9_integrated_c005.CanonicalStopControls.test_revoked_execution_real_kill_escalation_sentinel_alive
+      - name: Actual Linux owned process trees (no skips)
+        if: ${{ always() && !cancelled() }}
+        run: |
+          python3 - <<'PY'
+          import unittest
+          s=unittest.defaultTestLoader.discover("workspaces",pattern="test_owned_process_tree.py")
+          r=unittest.TextTestRunner(verbosity=2).run(s)
+          if r.skipped or not r.wasSuccessful():raise SystemExit(1)
+          PY
       - name: Canonical A6 admission and terminal verifier
         if: ${{ always() && !cancelled() }}
         env:
