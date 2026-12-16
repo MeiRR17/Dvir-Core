@@ -42,6 +42,42 @@ class AuthoritativeTests(unittest.TestCase):
         with self.l.connection() as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM synthetic_tasks").fetchone()[0],0)
 
+    def test_grant_expires_after_admission_before_popen(self):
+        from workflows.integrated_fixture import prepare
+        def expire_after_prepare(ledger,run,token):
+            prepare(ledger,run,token)
+            with ledger.tx() as db:
+                db.execute("UPDATE mcp_pilot_grants SET expires=0")
+        with patch("workflows.integrated_fixture.prepare",side_effect=expire_after_prepare):
+            with patch("workflows.runtime.subprocess.Popen") as launch:
+                self.assertEqual(Dispatcher(self.l,DAGU).run_next(),self.r)
+                launch.assert_not_called()
+        s=self.l.state(self.r)
+        self.assertEqual(s["state"],"failed",s)
+        self.assertEqual(s["integration"]["release_state"],"released")
+        self.assertIsNone(s["nodes"][-1]["output"])
+
+    def test_revocation_between_step_and_receipt(self):
+        import uuid
+        from workflows.runtime import execute_step, BLOCKED, fixture_action
+        from workflows.integrated_fixture import canonical_available,reserve_canonical
+        token=uuid.uuid4().hex
+        engine=uuid.uuid4().hex
+        with self.l.tx() as db:
+            db.execute("UPDATE runs SET state='running',token=?,engine_ref=? WHERE id=?",(token,engine,self.r))
+            if canonical_available():
+                reserve_canonical(self.l,db,self.r,token,engine)
+        def revoke_after_compute(*args):
+            output=fixture_action(*args)
+            revoke_fixture_grant(self.tmp.name,self.req["idempotency_key"])
+            return output
+        with patch("workflows.runtime.fixture_action",side_effect=revoke_after_compute):
+            self.assertEqual(execute_step(self.l,self.r,token,"plan"),BLOCKED)
+        s=self.l.state(self.r)
+        self.assertEqual(s["nodes"][0]["attempts"],1)
+        self.assertIsNone(s["nodes"][0]["output"])
+        self.assertFalse(any(e["kind"]=="node_succeeded" for e in s["events"]))
+
     @unittest.skipUnless(pathlib.Path(DAGU).is_file(),"Dagu unavailable")
     def test_actual_guarded_success(self):
         self.assertEqual(self.b.submit(PRINCIPAL,PROJECT,self.req)["run_id"],self.r)
