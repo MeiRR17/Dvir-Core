@@ -158,6 +158,9 @@ class TaskCancelled(Exception):
 class ProviderQuotaStop(Exception):
     pass
 
+class UnexpectedNativeEffect(Exception):
+    pass
+
 def cancellation_requested(task_id):
     return (ROOT/"cancel"/str(uuid.UUID(task_id))).exists()
 
@@ -201,6 +204,9 @@ def collect_output(p, prompt, d, timeout=180):
                     save(d)
                     if event.get("isUsingOverage") is True or event.get("status")=="rejected":
                         raise ProviderQuotaStop("provider reported overage or quota rejection")
+                if d["provider"]=="codex" and x.get("type") in ("item.started","item.updated","item.completed"):
+                    if (x.get("item") or {}).get("type") not in ("agent_message","reasoning","plan"):
+                        raise UnexpectedNativeEffect("unexpected native tool event")
                 text=None
                 if d["provider"]=="codex" and x.get("type")=="item.completed":
                     item=x.get("item") or {}
@@ -240,6 +246,22 @@ def codex_turn_context(session_id,cwd):
         return {"status":"configured_context_only","provider":provider,"turn":latest,"reroute_event":rerouted}
     except (OSError,ValueError,TypeError):return {"status":"unknown"}
 
+def verified_resume(task_id,provider,scope):
+    """Require the same verified model and private workspace at queue and worker."""
+    prev=agent_status(task_id)
+    if (prev.get("provider")!=provider or prev.get("scope")!=scope
+        or prev.get("status")!="completed" or prev.get("requested_model")!=MODEL[provider]
+        or prev.get("observed_models")!=[MODEL[provider]]):
+        raise ValueError("verified same-model resume source required")
+    for key in ("session_id","work_id"):
+        value=prev.get(key)
+        if not isinstance(value,str) or str(uuid.UUID(value))!=value:
+            raise ValueError("invalid resume identity")
+    st=(ROOT/"work"/prev["work_id"]).lstat()
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077:
+        raise ValueError("invalid resume workspace")
+    return prev
+
 def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=None, _task_id=None):
     if provider not in MODEL or effort not in EFFORT[provider]:raise ValueError("unsupported provider or effort; no fallback")
     if scope not in ("public","synthetic") or not reason.strip() or not 0<len(prompt)<=24000:raise ValueError("explicit reason and approved context required")
@@ -260,8 +282,7 @@ def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=No
         if not a.get("ok") or reasons:return {"status":"blocked","reasons":list(reasons),"subscription_auth":a.get("ok")}
         # Admission is a bounded explicit entitlement probe until exact response metadata verified.
         # Never grants automatic project/filesystem access; CLI native sandbox is not full read isolation.
-        prev=agent_status(resume_task) if resume_task else None
-        if prev and (prev.get("provider")!=provider or prev.get("scope")!=scope or prev.get("status") not in ("completed","completed_model_unverified") or not prev.get("session_id")):raise ValueError("invalid resume source")
+        prev=verified_resume(resume_task,provider,scope) if resume_task else None
         task_id=str(uuid.UUID(_task_id)) if _task_id else str(uuid.uuid4()); cwd=ROOT/"work"/(prev["work_id"] if prev else task_id);cwd.mkdir(mode=0o700,exist_ok=True)
         d={"task_id":task_id,"provider":provider,"requested_model":MODEL[provider],"effort":effort,"reason":reason,"scope":scope,"work_id":cwd.name,"status":"running","execution_kind":"queued_worker" if _task_id else "synchronous","started_at":time.time(),"quota_source":u.get("source"),"billing_evidence":"provider-specific official UI observation; expires after 24 hours"}
         if cancellation_requested(task_id):return {"status":"cancelled"}
@@ -305,6 +326,7 @@ def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=No
                         if kind=="agent_message" and t=="item.completed":texts.append(item.get("text",""))
                         elif kind not in ("agent_message","reasoning","plan"):unexpected=True
             verified=len(observed)==1 and verify_result_model(MODEL[provider],next(iter(observed)))
+            if prev and sid!=prev["session_id"]:unexpected=True
             d.update(session_id=sid,observed_models=sorted(observed),exit_code=p.returncode)
             if provider=="claude":d["rate_limit_events"]=quota
             if provider_error:d["provider_error"]=provider_error
@@ -318,6 +340,7 @@ def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=No
                 d["status"]="completed" if verified else "completed_model_unverified"
                 d["result"]="\n".join(texts)
         except ProviderQuotaStop:d.update(status="blocked",error="native quota/overage event; stopped without fallback")
+        except UnexpectedNativeEffect:d.update(status="failed",error="unexpected native tool event")
         except TaskCancelled:d.update(status="cancelled")
         except Exception as e:d.update(status="failed",error=type(e).__name__)
         d["finished_at"]=time.time();save(d);return d
