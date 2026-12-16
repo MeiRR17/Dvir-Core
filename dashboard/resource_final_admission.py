@@ -112,6 +112,7 @@ class CanonicalAdmission(SharedAdmission):
             or b["task"]!=link["task_id"] or b["lease"]!=link["lease_id"] or link["stop_requested"]
             or not _pilot_grant(db,row)):
             raise AdmissionDenied("lease or authority revoked")
+        _worker(self.registry(),b["worker"],time.time())
         self._check("fixture_dispatch",{"project":row["project"],"worker":b["worker"],
             "definition_digest":row["definition_digest"],"run_id":run,"task_id":b["task"],
             "request_digest":row["request_digest"],"fence":fence,"engine_ref":engine})
@@ -158,6 +159,7 @@ class NativeGate:
         if (c.get("provider")!="codex" or self.request.get("provider")!="codex"
             or self.request.get("scope")!=c.get("scope") or self.request.get("model")!=c.get("model")
             or not alias(self.task.get("id")) or self.task.get("project")!=c.get("project")
+            or self.task.get("data_class")!=c.get("scope") or self.task.get("capability")!="coding"
             or not all(_uuid(c.get(k)) for k in ("run_id","session_id","turn_id","device_id"))
             or not isinstance(c.get("fence"),str) or not HEX.fullmatch(c["fence"])
             or not isinstance(self.request.get("request_digest"),str)

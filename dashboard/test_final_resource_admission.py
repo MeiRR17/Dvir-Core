@@ -50,6 +50,26 @@ class CanonicalTests(unittest.TestCase):
         with self.assertRaises(AdmissionDenied):self.reserve(r)
         with self.ledger.tx() as db:
             self.assertEqual(self.gate.assert_fixture_in_transaction(db,self.r,self.f,self.e)["provider"],"fixture")
+    def test_parallel_connections_one_slot(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        runs=[(self.r,self.f,self.e),self.make_run()]
+        barrier=Barrier(2)
+        def claim(r):
+            barrier.wait(timeout=5)
+            try:return self.reserve(r)["status"]
+            except AdmissionDenied:return "denied"
+        with ThreadPoolExecutor(max_workers=2) as ex:
+            results=list(ex.map(claim,runs))
+        self.assertEqual(sorted(results),["denied","reserved"])
+        self.assertEqual(len(self.gate.active()),1)
+    def test_missing_grant_and_wrong_fence(self):
+        with self.assertRaises(AdmissionDenied):
+            self.reserve((self.r,"0"*32,self.e))
+        with self.ledger.tx() as db:db.execute("DELETE FROM mcp_pilot_grants")
+        with self.assertRaises(AdmissionDenied):self.reserve()
+        with self.ledger.connection() as db:
+            self.assertIsNone(db.execute("SELECT lease_id FROM integration_links WHERE run_id=?",(self.r,)).fetchone()[0])
     def test_stale_revoked_and_binding(self):
         self.worker["observed_at"]-=121
         with self.assertRaises(AdmissionDenied):self.reserve()
