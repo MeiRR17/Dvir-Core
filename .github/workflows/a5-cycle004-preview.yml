@@ -37,6 +37,7 @@ jobs:
           python3 -m unittest -v planning.test_a9_integrated_c002.MandatoryReleaseGates.test_REL001_abrupt_release_death_recovers_prior
           python3 -m unittest discover -s planning -p 'test_protected_preview.py' -v
       - name: Prepare verified real Dagu and MCP test dependencies
+        if: ${{ always() && !cancelled() }}
         run: |
           python3 -m venv "$RUNNER_TEMP/a5-venv"
           "$RUNNER_TEMP/a5-venv/bin/python" -m pip install --disable-pip-version-check 'mcp==1.30.0'
@@ -47,6 +48,7 @@ jobs:
           test -x "$RUNNER_TEMP/dagu-bin/dagu"
           echo "DVIR_TEST_DAGU=$RUNNER_TEMP/dagu-bin/dagu" >> "$GITHUB_ENV"
       - name: Actual A4 HTTP MCP and Dagu qualification
+        if: ${{ always() && !cancelled() && env.DVIR_TEST_DAGU != '' }}
         run: |
           "$RUNNER_TEMP/a5-venv/bin/python" dashboard/qualification_shared_backend.py "$DVIR_TEST_DAGU"
       - name: Required Dagu suite no skips

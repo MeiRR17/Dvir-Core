@@ -1,7 +1,7 @@
 """Protected local synthetic preview; never starts the installed dashboard."""
 import argparse
 import hashlib
-import http.client
+import http.client as http_client
 import json
 import os
 from pathlib import Path
@@ -17,6 +17,7 @@ import release
 
 MARKER="preview-owner.json"
 POINTER="selected.json"
+PREVIOUS="previous.json"
 MANIFEST="preview-manifest.json"
 PREFIXES=("dashboard/","workflows/","gateway/","integrations/mcp/",
           "integrations/portfolio/","shared/","workspaces/","maintenance/","planning/")
@@ -86,7 +87,7 @@ def generation(root,pointer,expected):
         if release.sha(release.regular(release.scoped(directory,path)))!=h:raise ValueError("member digest mismatch")
     return directory,m
 def request(http,path,cookie=None):
-    c=http.client.HTTPConnection("127.0.0.1",http.server_port,timeout=10)
+    c=http_client.HTTPConnection("127.0.0.1",http.server_port,timeout=10)
     try:
         headers={"Sec-Fetch-Site":"same-origin"}
         if cookie:headers["Cookie"]="dvir_session="+cookie
@@ -96,14 +97,20 @@ def request(http,path,cookie=None):
     finally:c.close()
 def start_product(root,directory,m):
     sys.dont_write_bytecode=True
-    sys.path[:0]=[str(directory/"dashboard"),str(directory),str(directory/"integrations/mcp"),str(directory/"integrations/portfolio")]
+    state=root/("session-"+uuid.uuid4().hex);state.mkdir(mode=0o700)
+    home=state/"home";home.mkdir(mode=0o700)
+    tmp=state/"tmp";tmp.mkdir(mode=0o700)
+    # Separate fixture HOME and cwd. Not an OS security sandbox.
+    os.environ["HOME"]=str(home);os.environ["TMPDIR"]=str(tmp)
+    os.chdir(directory)
+    standard=[x for x in sys.path if x and any(Path(x).resolve().is_relative_to(Path(prefix).resolve()) for prefix in (sys.base_prefix,sys.prefix))]
+    sys.path[:]=[str(directory/"dashboard"),str(directory),str(directory/"integrations/mcp"),str(directory/"integrations/portfolio")]+standard
     from server import create_server,Handler
     from pilot_backend import provision_fixture_grant
     from workflows.contract import digest
     from workflows.library import fixture
     if Path(sys.modules["server"].__file__).resolve()!=directory/"dashboard/server.py":
         raise RuntimeError("wrong product source")
-    state=root/("session-"+uuid.uuid4().hex);state.mkdir(mode=0o700)
     token=secrets.token_hex(32)
     definition=fixture();goal="Synthetic report"
     req={"workflow_id":definition["id"],"workflow_version":definition["version"],
@@ -139,15 +146,32 @@ def start_product(root,directory,m):
 def stop(http,thread):
     http.shutdown();http.server_close();thread.join(timeout=10)
     if thread.is_alive():raise RuntimeError("preview failed to stop")
-def prepare(root,source,expected):
-    check_root(root)
-    pointer=make_generation(root,source,expected)
+def switch_locked(root,pointer):
+    old=read_pointer(root)
     def verify():
-        directory,m=generation(root,pointer,expected)
+        directory,m=generation(root,pointer,pointer["commit"])
         http,thread,_=start_product(root,directory,m)
         stop(http,thread)
-    release.transaction(root,{POINTER:json.dumps(pointer,sort_keys=True).encode()},verify,lambda _:None,lambda:None)
+    entries={POINTER:json.dumps(pointer,sort_keys=True).encode(),
+             PREVIOUS:json.dumps(old,sort_keys=True).encode()}
+    release.transaction_locked(root,entries,verify,lambda _:None,lambda:None)
     return pointer
+def prepare(root,source,expected):
+    check_root(root)
+    with release.guard(root):
+        release.recover_locked(root)
+        pointer=make_generation(root,source,expected)
+        return switch_locked(root,pointer)
+def rollback(root,expected):
+    check_root(root)
+    with release.guard(root):
+        release.recover_locked(root)
+        raw=release.previous(root,{PREVIOUS:None})[PREVIOUS]
+        if raw is None:raise ValueError("no previous approved generation")
+        target=json.loads(raw)
+        generation(root,target,expected)
+        return switch_locked(root,target)
+
 def selected(root,expected):
     check_root(root)
     with release.guard(root):
@@ -168,7 +192,7 @@ def serve(root,expected):
         finally:stop(http,thread)
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument("action",choices=["init","prepare","recover","serve"])
+    p.add_argument("action",choices=["init","prepare","recover","rollback","serve"])
     p.add_argument("root",type=Path)
     p.add_argument("--source",type=Path)
     p.add_argument("--commit")
@@ -178,5 +202,6 @@ def main():
         if a.source is None:raise ValueError("source required")
         print(json.dumps(prepare(root,a.source.resolve(),a.commit)))
     elif a.action=="recover":print(json.dumps(selected(root,a.commit)))
+    elif a.action=="rollback":print(json.dumps(rollback(root,a.commit)))
     else:serve(root,a.commit)
 if __name__=="__main__":main()

@@ -181,23 +181,28 @@ def recover_pending(root):
 
 def transaction(root,entries,verify,backup,recover):
     with guard(root):
+        return transaction_locked(root,entries,verify,backup,recover)
+
+def transaction_locked(root,entries,verify,backup,recover):
+    # Caller owns the exclusive guard for the entire transaction.
+    recover_locked(root)
+    for key in entries:validate_key(key)
+    before=previous(root,entries)
+    backup(before)
+    journal(root,before)
+    try:
+        for key,data in entries.items():write(root,key,data)
+        if previous(root,entries)!=entries:raise RuntimeError("Release hash mismatch")
+        checkpoint("before-health")
+        verify()
+        checkpoint("after-health")
+    except Exception:
         recover_locked(root)
-        for key in entries:validate_key(key)
-        before=previous(root,entries)
-        backup(before)
-        journal(root,before)
-        try:
-            for key,data in entries.items():write(root,key,data)
-            if previous(root,entries)!=entries:raise RuntimeError("Release hash mismatch")
-            checkpoint("before-health")
-            verify()
-            checkpoint("after-health")
-        except Exception:
-            recover_locked(root)
-            recover()
-            raise
-        clear_journal(root)
-        return before
+        recover()
+        raise
+    clear_journal(root)
+    return before
+
 
 def rollback_to(root,target):
     """A durable rollback intent: recovery always finishes the requested old release."""

@@ -1,5 +1,5 @@
 """Crash during protected preview readiness; actual HTTP product health."""
-import os
+import os,json,time,http.client
 from pathlib import Path
 import subprocess,sys,tempfile,unittest
 import release
@@ -49,6 +49,39 @@ protected_preview.prepare(Path(sys.argv[1]),Path(sys.argv[2]),sys.argv[3])
                 self.assertEqual(p.returncode,73,p.stderr)
                 self.assertEqual(preview.selected(root,commit),before)
                 self.assertEqual(preview.selected(root,commit),before)
+            # Successful second selection then explicit health-gated rollback.
+            second=subprocess.run(cmd,env=env,timeout=120,capture_output=True,text=True)
+            self.assertEqual(second.returncode,0,second.stderr)
+            self.assertNotEqual(preview.selected(root,commit),before)
+            rollback=[sys.executable,str(source/"planning/protected_preview.py"),"rollback",str(root),"--commit",commit]
+            result=subprocess.run(rollback,env=env,timeout=120,capture_output=True,text=True)
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertEqual(preview.selected(root,commit),before)
+            serve=[sys.executable,str(source/"planning/protected_preview.py"),"serve",str(root),"--commit",commit]
+            child=subprocess.Popen(serve,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+            try:
+                deadline=time.monotonic()+20
+                ready=[]
+                while time.monotonic()<deadline and child.poll() is None:
+                    ready=list(root.glob("session-*/ready.json"))
+                    if ready:break
+                    time.sleep(.05)
+                self.assertTrue(ready)
+                info=json.loads(ready[0].read_text())
+                self.assertEqual(info["commit"],commit)
+                from urllib.parse import urlsplit
+                c=http.client.HTTPConnection("127.0.0.1",urlsplit(info["origin"]).port,timeout=5)
+                try:
+                    c.request("GET","/refine/")
+                    response=c.getresponse()
+                    self.assertEqual(response.status,200)
+                    response.read()
+                finally:c.close()
+                with self.assertRaises(BlockingIOError):preview.selected(root,commit)
+            finally:
+                if child.poll() is None:child.terminate()
+                child.communicate(timeout=10)
+            self.assertEqual(preview.selected(root,commit),before)
             with self.assertRaises(ValueError):preview.selected(root,"0"*40)
             directory,_=preview.generation(root,before,commit)
             release.write(directory,"dashboard/refine/version.json",b"{}")
