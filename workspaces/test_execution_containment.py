@@ -30,8 +30,11 @@ for k,p in paths.items():
         with pathlib.Path(p).open("a") as f:f.write("probe")
         out[k+"_write"]=True
     except OSError:out[k+"_write"]=False
-child=subprocess.run([sys.executable,"-c","from pathlib import Path; Path("+repr(paths["outside"])+").read_text()"],capture_output=True)
-out["child_outside_read"]=child.returncode==0
+child_code="from pathlib import Path\\nassert Path("+repr(paths["inside"])+").read_text().startswith('inside')\\ntry: Path("+repr(paths["outside"])+").read_text()\\nexcept OSError: print('DENIED')\\nelse: print('READ')"
+child=subprocess.run([str(pathlib.Path(sys.executable).resolve()),"-c",child_code],capture_output=True,text=True)
+assert child.returncode==0,child.stderr
+assert child.stdout.strip() in ("DENIED","READ")
+out["child_outside_read"]=child.stdout.strip()=="READ"
 pathlib.Path(receipt).write_text(json.dumps(out))
 '''.replace("out={}","paths="+repr({"inside":str(inside),"outside":str(outside),"link":str(link),"traversal":str(state)+"/../outside"})+"\nreceipt="+repr(str(receipt))+"\nout={}"))
             exe.chmod(0o700)
