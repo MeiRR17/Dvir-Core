@@ -8,7 +8,7 @@ assert.equal(readPending(storage),a);assert.throws(()=>writePending(b,storage));
 assert.throws(()=>writePending('private prompt',storage));assert.equal(readPending(storage),a);
 let requested;
 globalThis.fetch=async (path,opts)=>{requested={path,opts};return new Response(JSON.stringify({run_id:run}),{headers:{'content-type':'application/json'}})};
-assert.deepEqual(await lookupSubmission(a),{status:'committed',run_id:run});assert.equal(requested.path,'/api/v2/workflow-runs/by-request-key?key='+a);assert.equal(requested.opts.method,'GET');assert.equal(requested.opts.cache,'no-store');assert.equal(requested.opts.credentials,'same-origin');
+assert.deepEqual(await lookupSubmission(a),{status:'committed',run_id:run});assert.equal(requested.path,'/api/v2/workflow-runs/by-key?idempotency_key='+a);assert.equal(requested.opts.method,'GET');assert.equal(requested.opts.cache,'no-store');assert.equal(requested.opts.credentials,'same-origin');
 for(const status of [401,403,404,503]){globalThis.fetch=async()=>new Response('{}',{status,headers:{'content-type':'application/json'}});await assert.rejects(lookupSubmission(a));assert.equal(readPending(storage),a)}
 globalThis.fetch=async()=>new Response(JSON.stringify({status:'not_found'}),{headers:{'content-type':'application/json'}});
 assert.deepEqual(await lookupSubmission(a),{status:'not_found'});assert.equal(readPending(storage),a);

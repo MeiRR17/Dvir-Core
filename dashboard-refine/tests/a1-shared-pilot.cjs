@@ -25,11 +25,12 @@ const base=origin.origin+'/refine/#/command/',storageKey='dvir-a1-pending-reques
   await p.goto(base+'new');await p.getByLabel('פרויקט',{exact:true}).selectOption(project.project_id);
   await p.getByLabel('סוכן',{exact:true}).selectOption(agent.id);
   await p.getByLabel('תהליך',{exact:true}).selectOption(workflow.id);
-  await p.getByLabel('מטרה',{exact:true}).fill(goal);
+  assert.equal(await p.getByLabel('מטרה',{exact:true}).inputValue(),goal);
+  const grant=initial.approved_submissions.find(g=>g.goal===goal&&g.project_id===project.project_id&&g.agent_id===agent.id&&g.workflow_id===workflow.id);assert.ok(grant);
   // Do not fabricate a backend reply: only discard the actual successful HTTP acknowledgment.
   await ctx.route('**/api/v2/workflow-runs',async route=>{
    if(route.request().method()!=='POST')return route.continue();
-   posts++;key=route.request().postDataJSON().idempotency_key;
+   posts++;key=route.request().postDataJSON().idempotency_key;assert.equal(key,grant.idempotency_key);
    const res=await route.fetch();assert.ok(res.ok(),'shared submission denied');
    canonical=(await res.json()).run_id;assert.match(canonical,/^[a-f0-9-]{36}$/);
    await route.abort('failed');
