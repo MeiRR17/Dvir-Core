@@ -1,0 +1,66 @@
+name: A8 C003 guarded native fixture qualification
+on:
+  push:
+    branches: [workstream/dvir-core-a8-cycle-003]
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify pinned native Dagu release
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          curl --fail --location --silent --show-error --max-time 120 https://github.com/dagucloud/dagu/releases/download/v2.27.0/dagu_2.27.0_linux_amd64.tar.gz -o "$RUNNER_TEMP/dagu.tar.gz"
+          echo "a9045768c9777d0b938585696e0491bc0ce46fbeb0419989b34fde63a0cc6f85  $RUNNER_TEMP/dagu.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/dagu-bin"
+          tar -xzf "$RUNNER_TEMP/dagu.tar.gz" -C "$RUNNER_TEMP/dagu-bin"
+          dagu="$(find "$RUNNER_TEMP/dagu-bin" -type f -name dagu -print -quit)"
+          test -x "$dagu"
+          "$dagu" version
+          echo "DVIR_TEST_DAGU=$dagu" >> "$GITHUB_ENV"
+      - name: Authoritative guarded and existing workflow cases
+        env:
+          PYTHONPATH: .:integrations/mcp:workspaces:maintenance:maintenance/workspaces-planning:shared
+        run: |
+          test -x "$DVIR_TEST_DAGU"
+          python3 -m unittest workflows.test_workflows workflows.test_integrated_fixture workflows.test_authoritative_runtime -v
+          python3 -m unittest discover -s integrations/mcp -p test_pilot_backend.py -v
+      - name: Qualify exact C003 A3 and A6 peer ports (temporary source overlay)
+        env:
+          PYTHONPATH: .:integrations/mcp:workspaces:maintenance:maintenance/workspaces-planning:shared
+        run: |
+          test ! -e dashboard/resource_final_admission.py
+          test ! -e workspaces/worker_process_stop.py
+          git fetch --no-tags https://github.com/MeiRR17/Dvir-Core.git 8f58bb47a11bbc11bbddc6a2500d6666ecd49448
+          git show 8f58bb47a11bbc11bbddc6a2500d6666ecd49448:dashboard/resource_final_admission.py > dashboard/resource_final_admission.py
+          test "$(git hash-object dashboard/resource_final_admission.py)" = "e2fb870912134a143bc3fdf4d85d5ba7ebc73d9a"
+          git show 8f58bb47a11bbc11bbddc6a2500d6666ecd49448:dashboard/resource_admission.py > dashboard/resource_admission.py
+          test "$(git hash-object dashboard/resource_admission.py)" = "3ed2424af06be58a3f5ce6d1128d4df4bcffcfaf"
+          git fetch --no-tags https://github.com/MeiRR17/Dvir-Core.git 73ae0de72e969935f21ecc0dbc0d288f45850232
+          git show 73ae0de72e969935f21ecc0dbc0d288f45850232:workspaces/worker_process_stop.py > workspaces/worker_process_stop.py
+          test "$(git hash-object workspaces/worker_process_stop.py)" = "71da467cddea4dcc9f7ec49a19098426a308fd4a"
+          python3 -m unittest workflows.test_authoritative_runtime -v
+      - name: Exact A4 product HTTP plus MCP shared runtime with peer ports
+        run: |
+          git fetch --no-tags https://github.com/MeiRR17/Dvir-Core.git cf290e73dc55a29bf7adbde12b20e0cf9b747ee9
+          git show cf290e73dc55a29bf7adbde12b20e0cf9b747ee9:dashboard/server.py > dashboard/server.py
+          test "$(git hash-object dashboard/server.py)" = "f0e25bd3a41dfb24274aeefa94dd4c06c3910f9c"
+          git show cf290e73dc55a29bf7adbde12b20e0cf9b747ee9:dashboard/shared_routes.py > dashboard/shared_routes.py
+          test "$(git hash-object dashboard/shared_routes.py)" = "7c86e73b72231e333fd40dbab6a32b6f190ad210"
+          git show cf290e73dc55a29bf7adbde12b20e0cf9b747ee9:dashboard/qualification_shared_backend.py > dashboard/qualification_shared_backend.py
+          test "$(git hash-object dashboard/qualification_shared_backend.py)" = "6b0e39d164469a013d2992240f03f43865880674"
+          git show cf290e73dc55a29bf7adbde12b20e0cf9b747ee9:integrations/mcp/pilot_backend.py > integrations/mcp/pilot_backend.py
+          test "$(git hash-object integrations/mcp/pilot_backend.py)" = "8fdb50e6c50f323a8be43be3e504699850f47161"
+          git show cf290e73dc55a29bf7adbde12b20e0cf9b747ee9:integrations/mcp/scoped_server.py > integrations/mcp/scoped_server.py
+          test "$(git hash-object integrations/mcp/scoped_server.py)" = "0ac07212f3efa8c8c779502e00c0be96d104c53a"
+          # A4 harness capability detection only: the A6 class lives in the new module.
+          # Do not change product handlers, assertions, or provider calls.
+          python3 -c 'from pathlib import Path; p=Path("dashboard/qualification_shared_backend.py"); s=p.read_text(); old="hasattr(resource_admission,\"CanonicalAdmission\")"; assert old in s; p.write_text(s.replace(old,"(ROOT / \"dashboard/resource_final_admission.py\").is_file()"))'
+          python3 -m venv "$RUNNER_TEMP/a8-product-venv"
+          "$RUNNER_TEMP/a8-product-venv/bin/python" -m pip install --disable-pip-version-check 'mcp==1.30.0'
+          "$RUNNER_TEMP/a8-product-venv/bin/python" dashboard/qualification_shared_backend.py "$DVIR_TEST_DAGU"

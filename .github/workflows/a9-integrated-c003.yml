@@ -1,0 +1,39 @@
+name: A9 CYCLE-003 independent remediation qualification
+on:
+  push:
+    branches: [workstream/dvir-core-a9-cycle-003]
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      PYTHONPATH: .:workspaces:maintenance:maintenance/workspaces-planning:dashboard:gateway:integrations/mcp:planning
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify source pin and test-only diff
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD^)" = "9ec7fd5fe6bf1f4d1723daeaf2a86dfd66a63529"
+          git diff --name-only HEAD^ HEAD
+          test -z "$(git diff --name-only HEAD^ HEAD | grep -v -E '^planning/(test_a9_integrated_c003.py|A9_CYCLE_003_QUALIFICATION.md)$|^\.github/workflows/a9-integrated-c003.yml$' || true)"
+      - name: Integrated controls
+        run: python3 -m unittest -v planning.test_a9_integrated_c003.IntegratedControls
+      - name: Seven C002 mandatory gates
+        if: ${{ always() && !cancelled() }}
+        run: python3 -m unittest -v planning.test_a9_integrated_c003.MandatoryReleaseGates
+      - name: Additional independent remediation gates
+        if: ${{ always() && !cancelled() }}
+        run: python3 -m unittest -v planning.test_a9_integrated_c003.AdditionalRemediationGates
+      - name: Native admission and worker regression (synthetic)
+        if: ${{ always() && !cancelled() }}
+        run: |
+          PYTHONPATH=gateway:shared python3 -m unittest discover -s gateway -p test_a2_native_gate.py -v
+          PYTHONPATH=workspaces:maintenance:maintenance/workspaces-planning python3 -m unittest discover -s workspaces -p test_worker_adapter.py -v
+      - name: Integrated Dagu suite (missing binary is NOT qualified)
+        if: ${{ always() && !cancelled() }}
+        run: python3 -m unittest -v workflows.test_integrated_fixture

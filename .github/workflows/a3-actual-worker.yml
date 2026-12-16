@@ -1,0 +1,37 @@
+name: A3 actual owned process qualification
+on:
+  push:
+    branches: [workstream/dvir-core-a3-cycle-003]
+  pull_request:
+    branches: [integration/cycle-002-mobile-candidate]
+    paths:
+      - 'workspaces/worker_process_stop.py'
+      - 'workspaces/test_actual_worker_stop.py'
+      - 'gateway/runtime.py'
+      - 'gateway/jobs.py'
+      - 'gateway/a2_runtime_adapter.py'
+      - '.github/workflows/a3-actual-worker.yml'
+permissions:
+  contents: read
+jobs:
+  owned-process:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Exact revision and actual subprocess termination
+        env:
+          PYTHONPATH: workspaces:gateway
+        run: |
+          git rev-parse HEAD
+          python3 -m unittest discover -s workspaces -p 'test_actual_worker_stop.py' -v
+      - name: Existing worker journal regressions
+        env:
+          PYTHONPATH: workspaces:gateway
+        run: python3 -m unittest discover -s workspaces -p 'test_worker_adapter.py' -v
