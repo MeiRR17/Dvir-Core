@@ -77,8 +77,14 @@ class OwnedProcessGroup:
             sid = os.getsid(self.child.pid)
         except ProcessLookupError as exc:
             # Exit may race the live lookup. Require fresh kernel proof.
-            if self._waitable_exit():
-                return True
+            # Darwin can transiently hide the exiting leader before waitid
+            # publishes the exit. Require the same unreaped child proof;
+            # bounded retry is observation only, never a numeric-PID fallback.
+            until = time.monotonic() + .25
+            while time.monotonic() < until:
+                if self._waitable_exit():
+                    return True
+                time.sleep(.005)
             raise Unconfirmed("live leader identity unavailable") from exc
         except OSError as exc:
             raise Unconfirmed("live group lookup failed") from exc

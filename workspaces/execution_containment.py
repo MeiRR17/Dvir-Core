@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import sysconfig
+import time
 
 PIN = "codex-cli 0.175.0"
 CODE_DIRS = ("workflows","gateway","dashboard","workspaces","integrations/mcp")
@@ -170,3 +171,151 @@ def engine_command(argv, state, work, env):
           "-c","permissions.dvir_engine.network.enabled=false",
           "sandbox",*socket_args,"--",*cmd]
     return args,safe
+
+# Trusted synthetic Darwin supervision only. Seatbelt inherits across fork/exec,
+# but permits setsid/setpgid. Observe its actual kernel policy on live processes
+# instead of treating process-group drainage as complete domain quiescence.
+# sandbox_check is a private Darwin API: unsupported/ambiguous observations
+# fail closed. This is not a general adversarial or native-provider boundary.
+class FixtureDomain:
+    def __init__(self, state, work):
+        import ctypes
+        import tempfile
+        import uuid
+        if sys.platform != "darwin":
+            raise PermissionError("fixture terminal domain unqualified")
+        self.state, self.work = _private_dir(state), _private_dir(work)
+        if not self.work.is_relative_to(self.state):
+            raise PermissionError("fixture scope mismatch")
+        self._ctypes = ctypes
+        try:
+            self._lib = ctypes.CDLL("/usr/lib/libsandbox.1.dylib", use_errno=True)
+            self._check = self._lib.sandbox_check
+            self._check.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+            self._check.restype = ctypes.c_int
+            self._flags = 1 | ctypes.c_int.in_dll(self._lib, "SANDBOX_CHECK_NO_REPORT").value
+            if self._flags != 1073741825:
+                raise PermissionError("unknown sandbox filter ABI")
+        except (OSError, ValueError, AttributeError) as exc:
+            raise PermissionError("kernel sandbox observation unavailable") from exc
+        self._external = tempfile.TemporaryDirectory(prefix="dvir-fixture-proof-")
+        try:
+            external = Path(self._external.name).resolve(strict=True)
+            if external.is_relative_to(self.state) or self.state.is_relative_to(external):
+                raise PermissionError("negative marker is not outside fixture")
+            nonce = uuid.uuid4().hex
+            self._markers = (self.work / ("domain-" + nonce), external / ("outside-" + nonce))
+            self._identities = []
+            for marker in self._markers:
+                fd = os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o400)
+                with os.fdopen(fd, "wb") as f:
+                    f.write(nonce.encode())
+                st = marker.lstat()
+                self._identities.append((st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns))
+            self._observed = False
+            if self._classify(os.getpid()) != (0, 0):
+                raise PermissionError("supervisor marker positive control failed")
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self):
+        self._external.cleanup()
+
+    def _intact(self):
+        for marker, expected in zip(self._markers, self._identities):
+            st = marker.lstat()
+            if not stat.S_ISREG(st.st_mode) or (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns) != expected:
+                raise PermissionError("fixture domain marker changed")
+
+    def _classify(self, pid):
+        result = []
+        for marker in self._markers:
+            self._ctypes.set_errno(0)
+            status = self._check(pid, b"file-read-data", self._flags,
+                                 self._ctypes.c_char_p(os.fsencode(marker)))
+            if status not in (0, 1) or self._ctypes.get_errno():
+                raise PermissionError("kernel sandbox observation ambiguous")
+            result.append(status)
+        return tuple(result)
+
+    def _census(self):
+        # Only inspect same-UID process identity metadata and synthetic marker
+        # permissions. Never signal or inspect another process's actual files.
+        with subprocess.Popen(["/bin/ps", "-axo", "uid=,pid=,pgid=,stat=,lstart="],
+                env={"PATH":"/usr/bin:/bin","LC_ALL":"C"},
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as ps:
+            out, _ = ps.communicate(timeout=3)
+            if ps.returncode != 0:
+                raise PermissionError("process census unavailable")
+            scanner = ps.pid
+        rows = {}
+        for line in out.splitlines():
+            uid, pid, pgid, status, started = line.split(None, 4)
+            pid = int(pid)
+            if int(uid) == os.getuid() and pid != scanner and not status.startswith("Z"):
+                rows[pid] = (int(pgid), started)
+        if os.getpid() not in rows:
+            raise PermissionError("process census lacks supervisor")
+        return rows
+
+    def observe_group(self, pgid):
+        self._intact()
+        for pid, (group, started) in self._census().items():
+            if group == pgid and self._classify(pid) == (0, 1):
+                # A live sandboxed member of the exact owned group was
+                # observed by the supervisor, not reported by the engine.
+                self._observed = True
+                return True
+        return False
+
+    def quiescent(self, _binding):
+        if not self._observed:
+            return False
+        try:
+            self._intact()
+            if self._classify(os.getpid()) != (0, 0):
+                return False
+            # A vanished/replaced PID is uncertainty, not absence. Require
+            # two stable same-UID censuses bracketing the kernel permission
+            # queries, twice. A matching escaped member retains the lease.
+            until = time.monotonic() + 4
+            stable = 0
+            while time.monotonic() < until:
+                try:
+                    before = self._census()
+                    if any(self._classify(pid) == (0, 1) for pid in before):
+                        return False
+                    after = self._census()
+                    if before == after:
+                        stable += 1
+                        if stable == 2:
+                            self._intact()
+                            return True
+                    else:
+                        stable = 0
+                except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+                    # A transient census/query race is not absence. A
+                    # subsequent complete stable observation may resolve it.
+                    stable = 0
+                time.sleep(.025)
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+            return False
+        return False
+
+
+def gated_engine_command(command):
+    """Same sandbox, same engine; a one-byte supervisor gate before exec.
+
+    The actual child remains in the same inherited Seatbelt policy through
+    exec. There is no second scheduler or raw engine fallback.
+    """
+    split = command.index("--")
+    engine = command[split+1:]
+    python = str(_file(sys.executable))
+    bootstrap = ("import os,sys;"
+                 "assert os.read(0,1)==b'G';"
+                 "fd=os.open('/dev/null',os.O_RDONLY);os.dup2(fd,0);"
+                 "os.close(fd) if fd!=0 else None;"
+                 "os.execv(sys.argv[1],sys.argv[1:])")
+    return [*command[:split+1], python, "-I", "-c", bootstrap, *engine]
