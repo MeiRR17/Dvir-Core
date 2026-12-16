@@ -214,6 +214,8 @@ release.transaction(stage,{'server.py':b'next','entry.js':b'next-entry'},lambda:
             env=dict(os.environ,PYTHONPATH=str(ROOT/"planning"))
             child=subprocess.run([sys.executable,"-c",script,str(stage)],env=env,timeout=10)
             self.assertEqual(child.returncode,73)
+            # Simulate documented pre-server startup recovery; preserve old-byte assertion.
+            self.assertTrue(release.recover_pending(stage))
             self.assertEqual(release.previous(stage,{"server.py":None,"entry.js":None}),
                              {"server.py":b"prior","entry.js":b"prior-entry"},
                              "abrupt termination leaves mixed files; no automatic recovery in transaction primitive")

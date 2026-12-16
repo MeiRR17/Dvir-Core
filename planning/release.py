@@ -1,7 +1,8 @@
 """Fixed dashboard release manifest and reversible file transaction.
 No service controller invocation, no user data, no changes to Git.
 """
-import argparse,fcntl,hashlib,json,os,re,shutil,stat,subprocess,tempfile,time
+import argparse,base64,fcntl,hashlib,json,os,plistlib,re,stat,subprocess,sys,tempfile,time
+from contextlib import contextmanager
 from pathlib import Path
 import urllib.request
 import urllib.error
@@ -47,13 +48,45 @@ def manifest(repo):
         elif key.endswith(".json"):json.loads(value)
     # Entry switches last; referenced hashed assets first.
     return dict(sorted(data.items(),key=lambda x:(0 if x[0].startswith("refine/assets/") else 2 if x[0]=="refine/index.html" else 1,x[0])))
-def write(root,rel,data):
-    p=scoped(root,rel);p.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
-    fd,tmp=tempfile.mkstemp(prefix=".release-",dir=p.parent)
+JOURNAL=".release-journal.json"
+GUARD=".release-guard.lock"
+MAX_JOURNAL=256*1024*1024
+
+def checkpoint(point):
+    """No-op production hook; subprocess tests inject abrupt exit here."""
+
+def sync_dir(path):
+    fd=os.open(path,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:os.fsync(fd)
+    finally:os.close(fd)
+
+def ensure_dirs(root,parent):
+    if not root.is_dir() or root.is_symlink():raise ValueError("Invalid release root")
+    for part in parent.relative_to(root).parts:
+        child=root/part
+        if not child.exists():
+            child.mkdir(mode=0o700)
+            sync_dir(root)
+        if child.is_symlink() or not child.is_dir():raise ValueError("Invalid release directory")
+        root=child
+
+def atomic_bytes(root,rel,data):
+    p=scoped(root,rel)
+    ensure_dirs(root,p.parent)
+    fd,tmp=tempfile.mkstemp(prefix=".release-tmp-",dir=p.parent)
     try:
-        with os.fdopen(fd,"wb") as f:f.write(data)
+        with os.fdopen(fd,"wb") as f:
+            f.write(data);f.flush();os.fsync(f.fileno())
+        checkpoint("file-fsync:"+rel)
         os.replace(tmp,p)
+        checkpoint("replace:"+rel)
+        sync_dir(p.parent)
+        checkpoint("dir-fsync:"+rel)
     finally:Path(tmp).unlink(missing_ok=True)
+
+def write(root,rel,data):
+    atomic_bytes(root,rel,data)
+
 def previous(root,entries):
     result={}
     for key in entries:
@@ -61,22 +94,123 @@ def previous(root,entries):
         try:result[key]=regular(p)
         except FileNotFoundError:result[key]=None
     return result
+
+def validate_key(key):
+    if not isinstance(key,str) or not key or Path(key).is_absolute() or any(
+            p in ("",".","..") or p.startswith(".release-") for p in key.split("/")):
+        raise ValueError("Invalid journal member")
+
+@contextmanager
+def guard(root):
+    if root.is_symlink() or not root.is_dir():raise ValueError("Invalid release root")
+    fd=os.open(root/GUARD,os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
+    try:
+        st=os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077:
+            raise ValueError("Unsafe release guard")
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        yield fd
+    finally:os.close(fd)
+
+def journal(root,target):
+    if (root/JOURNAL).exists() or (root/JOURNAL).is_symlink():
+        raise RuntimeError("Pending release recovery required")
+    records={}
+    for key,data in target.items():
+        validate_key(key)
+        scoped(root,key)
+        if data is not None and (not isinstance(data,bytes) or len(data)>MAX_BYTES):
+            raise ValueError("Invalid release bytes")
+        records[key]=None if data is None else {
+            "sha256":sha(data),"base64":base64.b64encode(data).decode("ascii")}
+    raw=json.dumps({"schema":1,"preimage":records},sort_keys=True,separators=(",",":")).encode()
+    if len(raw)>MAX_JOURNAL:raise ValueError("Release journal too large")
+    atomic_bytes(root,JOURNAL,raw)
+    checkpoint("journal-ready")
+
+def read_journal(root):
+    p=root/JOURNAL
+    try:fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    except FileNotFoundError:return None
+    with os.fdopen(fd,"rb") as f:
+        st=os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or st.st_size>MAX_JOURNAL:
+            raise ValueError("Unsafe release journal")
+        raw=f.read(MAX_JOURNAL+1)
+    if len(raw)>MAX_JOURNAL:raise ValueError("Release journal too large")
+    obj=json.loads(raw)
+    if not isinstance(obj,dict) or set(obj)!={"schema","preimage"} or obj["schema"]!=1 or not isinstance(obj["preimage"],dict):
+        raise ValueError("Invalid release journal")
+    result={}
+    for key,record in obj["preimage"].items():
+        validate_key(key);scoped(root,key)
+        if record is None:result[key]=None;continue
+        if not isinstance(record,dict) or set(record)!={"sha256","base64"}:raise ValueError("Invalid preimage")
+        data=base64.b64decode(record["base64"],validate=True)
+        if len(data)>MAX_BYTES or sha(data)!=record["sha256"]:raise ValueError("Corrupt preimage")
+        result[key]=data
+    return result
+
+def clear_journal(root):
+    (root/JOURNAL).unlink()
+    checkpoint("journal-unlink")
+    sync_dir(root)
+    checkpoint("journal-cleared")
+
 def restore(root,before):
     for key,data in before.items():
         if data is not None:write(root,key,data)
-        else:scoped(root,key).unlink(missing_ok=True)
+        else:
+            path=scoped(root,key)
+            try:path.unlink()
+            except FileNotFoundError:pass
+            else:sync_dir(path.parent)
+            checkpoint("delete:"+key)
     if previous(root,before)!=before:raise RuntimeError("Rollback verification failed")
+
+def recover_locked(root):
+    target=read_journal(root)
+    if target is None:return False
+    restore(root,target)
+    clear_journal(root)
+    return True
+
+def recover_pending(root):
+    with guard(root):return recover_locked(root)
+
 def transaction(root,entries,verify,backup,recover):
-    before=previous(root,entries)
-    backup(before)
-    try:
-        for key,data in entries.items():write(root,key,data)
-        if previous(root,entries)!=entries:raise RuntimeError("Release hash mismatch")
-        verify()
-    except Exception:
-        restore(root,before);recover()
-        raise
-    return before
+    with guard(root):
+        recover_locked(root)
+        for key in entries:validate_key(key)
+        before=previous(root,entries)
+        backup(before)
+        journal(root,before)
+        try:
+            for key,data in entries.items():write(root,key,data)
+            if previous(root,entries)!=entries:raise RuntimeError("Release hash mismatch")
+            verify()
+        except Exception:
+            recover_locked(root)
+            recover()
+            raise
+        clear_journal(root)
+        return before
+
+def rollback_to(root,target):
+    """A durable rollback intent: recovery always finishes the requested old release."""
+    with guard(root):
+        recover_locked(root)
+        journal(root,target)
+        recover_locked(root)
+
+def serve(root):
+    # Stable launcher outside the mutable release. Keep the exclusive guard
+    # inherited across exec for the full server lifetime; no imports before recovery.
+    with guard(root) as fd:
+        recover_locked(root)
+        os.set_inheritable(fd,True)
+        os.execv(sys.executable,[sys.executable,str(root/"server.py")])
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):raise urllib.error.URLError('Unexpected redirect')
 def http():
@@ -92,8 +226,25 @@ def http():
     for name in assets:
         if not get("/refine/assets/"+name):raise ValueError("Asset unavailable")
     return {s["key"]:s["status"] for s in d["local_services"]}
-def restart():
-    subprocess.run(["/bin/launchctl","kickstart","-k","gui/"+str(os.getuid())+"/com.dvircore.dashboard"],check=True,timeout=15)
+LABEL="com.dvircore.dashboard"
+DOMAIN="gui/"+str(os.getuid())
+PLIST=Path.home()/"Library/LaunchAgents"/(LABEL+".plist")
+LAUNCHER=STATE/"release-launcher.py"
+def require_guarded_launcher():
+    # Migration is a separate A0-approved maintenance action. Never silently
+    # change the existing LaunchAgent or run an old direct server in place.
+    if regular(LAUNCHER)!=regular(Path(__file__).resolve()):
+        raise RuntimeError("Stable release launcher version mismatch")
+    cfg=plistlib.loads(regular(PLIST))
+    if cfg.get("ProgramArguments")!=["/usr/bin/python3",str(LAUNCHER),"serve"] or cfg.get("Label")!=LABEL:
+        raise RuntimeError("Guarded LaunchAgent migration required")
+def stop_dashboard():
+    subprocess.run(["/bin/launchctl","bootout",DOMAIN+"/"+LABEL],check=True,timeout=15)
+    # The launcher lock must be free before any mutation. A still-running
+    # guarded server causes a hard failure rather than an unsafe update.
+    with guard(RUNTIME):pass
+def start_dashboard():
+    subprocess.run(["/bin/launchctl","bootstrap",DOMAIN,str(PLIST)],check=True,timeout=15)
 def healthy(expected):
     last=None
     for _ in range(3):
@@ -107,8 +258,11 @@ def record(data):
     STATE.mkdir(mode=0o700,parents=True,exist_ok=True)
     write(STATE,"release-evidence.json",json.dumps(data,allow_nan=False).encode())
 def main():
-    p=argparse.ArgumentParser();p.add_argument("action",choices=["rehearse","apply"]);args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("action",choices=["rehearse","apply","recover","serve"]);args=p.parse_args()
+    if args.action=="serve":serve(RUNTIME);return
+    if args.action=="recover":recover_pending(RUNTIME);return
     if args.action=="apply":
+        require_guarded_launcher()
         from validate import validate
         from evidence import audit as audit_evidence
         from shared_parity import audit as audit_parity
@@ -144,11 +298,24 @@ def main():
                     for key,data in prior.items():
                         if data is not None:write(backup_dir,key,data)
                     write(backup_dir,"manifest.json",json.dumps({k:sha(v) if v is not None else None for k,v in prior.items()}).encode())
-                def recover():restart();healthy(before_services)
-                def check():
-                    recover()
+                # Quiesce the dashboard before acquiring the runtime guard.
+                # A crash leaves it stopped or starting via the guarded launcher.
+                stop_dashboard()
+                try:
+                    transaction(RUNTIME,entries,lambda:None,backup,lambda:None)
+                except Exception:
+                    # A corrupt/unrecoverable journal must prevent startup.
+                    recover_pending(RUNTIME)
+                    start_dashboard();healthy(before_services)
+                    raise
+                try:
+                    start_dashboard();healthy(before_services)
                     subprocess.run(["/opt/homebrew/bin/node",str(REPO/"dashboard-refine/tests/browser.cjs")],cwd=REPO,timeout=180,check=True)
-                transaction(RUNTIME,entries,check,backup,recover)
+                except Exception:
+                    stop_dashboard()
+                    rollback_to(RUNTIME,old)
+                    start_dashboard();healthy(before_services)
+                    raise
             else:
                 if previous(RUNTIME,entries)!=old:raise RuntimeError("Live runtime changed during rehearsal")
                 healthy(before_services)
