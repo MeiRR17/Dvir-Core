@@ -49,7 +49,8 @@ class AuthoritativeTests(unittest.TestCase):
         s=self.b.status(PRINCIPAL,PROJECT,self.r)
         self.assertEqual(s["state"],"succeeded",s)
         self.assertEqual(s["execution_mode"],"integrated-fixture")
-        self.assertEqual(s["integration"]["resource_contract"],"a6-shared-fixture")
+        canonical=(pathlib.Path(__file__).resolve().parents[1]/"dashboard/resource_final_admission.py").is_file()
+        self.assertEqual(s["integration"]["resource_contract"],"a6-canonical-v1" if canonical else "a6-shared-fixture")
         self.assertEqual(s["integration"]["release_state"],"released")
         self.assertEqual(s["nodes"][-1]["output"]["artifact"]["task_id"],s["integration"]["task_id"])
         self.assertEqual(len(self.b.artifacts(PRINCIPAL,PROJECT,self.r,0,50)["items"]),6)
@@ -76,8 +77,40 @@ class AuthoritativeTests(unittest.TestCase):
             self.assertEqual(s["state"],"failed",s)
             self.assertIsNone(s["nodes"][-1]["output"])
             self.assertEqual(s["integration"]["release_state"],"released")
+            if (pathlib.Path(__file__).resolve().parents[1]/"workspaces/worker_process_stop.py").is_file():
+                self.assertIn("a3_fixture_stop_confirmed",[e["kind"] for e in s["events"]])
             with self.assertRaises(PermissionError):
                 self.b.status(PRINCIPAL,PROJECT,self.r)
+        finally:
+            if p.poll() is None:p.kill();p.wait(timeout=5)
+
+    @unittest.skipUnless(pathlib.Path(DAGU).is_file(),"Dagu unavailable")
+    def test_guarded_dispatch_crash_preserves_effect_boundary(self):
+        p=subprocess.Popen([sys.executable,"-m","workflows.cli","dispatch",self.tmp.name,"--dagu",DAGU],
+                           stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        try:
+            end=time.monotonic()+15
+            while time.monotonic()<end:
+                s=self.l.state(self.r)
+                if s["integration"]["phase"]=="submitted":break
+                if p.poll() is not None:self.fail(str(s))
+                time.sleep(.02)
+            else:self.fail("no acknowledged task")
+            p.kill();p.wait(timeout=5)
+            canonical=s["integration"]["resource_contract"]=="a6-canonical-v1"
+            result=Dispatcher(Ledger(self.tmp.name),DAGU).run_next()
+            restored=self.l.state(self.r)
+            if canonical:
+                # A6 new fence cannot be transferred without independent
+                # old-engine quiescence. Fail closed, retain the same lease.
+                self.assertIsNone(result)
+                self.assertEqual(restored["state"],"outcome_unknown")
+                self.assertEqual(restored["integration"]["release_state"],"reserved")
+            else:
+                self.assertEqual(result,self.r)
+                self.assertEqual(restored["state"],"succeeded")
+            with self.l.connection() as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM synthetic_tasks").fetchone()[0],1)
         finally:
             if p.poll() is None:p.kill();p.wait(timeout=5)
 

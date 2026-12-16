@@ -234,6 +234,16 @@ class Ledger:
         rows = db.execute("SELECT id,state,token,deadline FROM runs WHERE token IS NOT NULL OR state='outcome_unknown'").fetchall()
         for row in rows:
             run = row["id"]
+            resource=db.execute("SELECT resource_contract,release_state FROM integration_links WHERE run_id=?",(run,)).fetchone()
+            if resource and resource["resource_contract"]=="a6-canonical-v1" and resource["release_state"]=="reserved":
+                # No fence transfer without independent old-engine quiescence.
+                # Keep the binding and reservation; state fences old children.
+                if row["state"]!="outcome_unknown":
+                    db.execute("UPDATE nodes SET state='outcome_unknown' WHERE run_id=? AND state='running'",(run,))
+                    db.execute("UPDATE integration_links SET phase='unknown' WHERE run_id=?",(run,))
+                    db.execute("UPDATE runs SET state='outcome_unknown',reason='old engine quiescence unverified' WHERE id=?",(run,))
+                    event(db,run,"outcome_unknown",{"reason":"canonical lease requires old engine quiescence"})
+                continue
             if policy_denial(db,run):
                 continue # sweep/stop owns denied work; no replay
             db.execute("UPDATE nodes SET state='outcome_unknown' WHERE run_id=? AND state='running'",(run,))

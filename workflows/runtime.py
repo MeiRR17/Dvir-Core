@@ -85,6 +85,12 @@ def execute_step(ledger, run, token, id):
         request=digest({"definition":d,"goal":r["goal"],**({"mode":"integrated-fixture"} if integrated else {})})
         if digest(d) != r["definition_digest"] or digest(d) != digest(fixture()) or request!=r["request_digest"]:
             return BLOCKED
+        if integrated:
+            from .integrated_fixture import assert_canonical
+            try:
+                assert_canonical(ledger,db,run,token)
+            except (PermissionError,RuntimeError,sqlite3.Error):
+                return BLOCKED
         spec = next((n for n in d["nodes"] if n["id"]==id),None)
         if spec is None:
             return BLOCKED
@@ -133,6 +139,12 @@ def execute_step(ledger, run, token, id):
             return BLOCKED
         if policy_denial(db,run):
             return BLOCKED
+        if integrated:
+            from .integrated_fixture import assert_canonical
+            try:
+                assert_canonical(ledger,db,run,token)
+            except (PermissionError,RuntimeError,sqlite3.Error):
+                return BLOCKED
         # CAS protects against stale subprocesses even after dispatcher crash.
         cur=db.execute("UPDATE nodes SET state=?,output=?,output_digest=? WHERE run_id=? AND id=? AND attempts=? AND state='running'",
                        (state,canonical(output) if output is not None else None,digest(output) if output is not None else None,run,id,attempt))
@@ -166,10 +178,18 @@ class Dispatcher:
         # Only invoked while the dispatcher lock is exclusively held.
         # Fence the old worker first, then observe/cancel its known task.
         with self.ledger.tx() as db:
-            candidates=db.execute("""SELECT r.id,r.state FROM runs r JOIN integration_links i ON i.run_id=r.id
+            candidates=db.execute("""SELECT r.id,r.state,i.resource_contract,i.release_state FROM runs r JOIN integration_links i ON i.run_id=r.id
                 WHERE r.state='cancel_requested' AND (i.phase NOT IN ('new','denied','stopped') OR r.token IS NOT NULL)""").fetchall()
         for row in candidates:
             run=row["id"]
+            if row["resource_contract"]=="a6-canonical-v1" and row["release_state"]=="reserved":
+                # Restart cannot certify the old Dagu process group is gone.
+                with self.ledger.tx() as db:
+                    db.execute("UPDATE nodes SET state='outcome_unknown' WHERE run_id=? AND state='running'",(run,))
+                    db.execute("UPDATE integration_links SET phase='unknown' WHERE run_id=?",(run,))
+                    db.execute("UPDATE runs SET state='outcome_unknown',reason='old engine stop unverified' WHERE id=?",(run,))
+                    event(db,run,"outcome_unknown",{"reason":"canonical stop recovery requires quiescence"})
+                continue
             token=uuid.uuid4().hex
             with self.ledger.tx() as db:
                 db.execute("UPDATE runs SET token=? WHERE id=? AND state='cancel_requested'",(token,run))
@@ -228,6 +248,15 @@ class Dispatcher:
                 event(db,run,"leased",{"engine_run_ref":engine_ref,"worker":"local-fixture"})
                 integrated=db.execute("SELECT 1 FROM integration_links WHERE run_id=?",(run,)).fetchone() is not None
                 pilot=guarded(db)
+                if pilot:
+                    from .integrated_fixture import canonical_available,reserve_canonical
+                    if canonical_available():
+                        try:
+                            reserve_canonical(self.ledger,db,run,token,engine_ref)
+                        except PermissionError:
+                            db.execute("UPDATE runs SET state='failed',token=NULL,reason='canonical resource denied' WHERE id=?",(run,))
+                            event(db,run,"failed",{"reason":"canonical resource denied"})
+                            return run
             code, reason = None, None
             p=None
             try:
@@ -257,6 +286,8 @@ class Dispatcher:
                                 ON l.task=i.task_id AND l.lease=i.lease_id
                                 WHERE i.run_id=? AND l.state='reserved'""",(run,)).fetchone()
                             if not lease: raise PermissionError("fixture reservation missing")
+                            from .integrated_fixture import assert_canonical
+                            assert_canonical(self.ledger,db,run,token)
                         p=subprocess.Popen([self.dagu,"start","--dagu-home",str(home),"--run-id",engine_ref,str(dag)],
                             cwd=work,env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
                     while p.poll() is None:
@@ -310,13 +341,15 @@ class Dispatcher:
                     receipt=json.loads(final["output"])
                     final_valid=isinstance(receipt,dict) and "artifact" in receipt and receipt.get("sha256")==digest(receipt["artifact"])
                 # Cancellation only confirmed for fixture domain, after process exit and fencing.
+                canonical_resource=False
                 if integrated:
-                    il=db.execute("SELECT phase,release_state FROM integration_links WHERE run_id=?",(run,)).fetchone()
+                    il=db.execute("SELECT phase,release_state,resource_contract FROM integration_links WHERE run_id=?",(run,)).fetchone()
+                    canonical_resource=il["resource_contract"]=="a6-canonical-v1"
                     if not settled:
                         db.execute("UPDATE integration_links SET phase='unknown' WHERE run_id=?",(run,))
                     if all_verified:
                         full=db.execute("SELECT task_id,result_digest FROM integration_links WHERE run_id=?",(run,)).fetchone()
-                        if (il["phase"]!="completed" or il["release_state"]!="released"
+                        if (il["phase"]!="completed" or il["release_state"]!=("reserved" if canonical_resource else "released")
                             or not final_valid or receipt["artifact"].get("task_id")!=full["task_id"]
                             or digest(receipt["artifact"].get("content"))!=full["result_digest"]):
                             final_valid=False
@@ -337,7 +370,27 @@ class Dispatcher:
                     target="failed"
                 if target=="failed" and reason is None:
                     reason="engine failed or completion evidence missing"
-                db.execute("UPDATE runs SET state=?,token=NULL,reason=? WHERE id=?",(target,reason,run))
+                if canonical_resource:
+                    # A6 settles the exact lease with terminal state in the
+                    # same transaction. Unknown outcomes retain the fence.
+                    if target in ("succeeded","failed","canceled","paused"):
+                        from .integrated_fixture import settle_canonical
+                        db.execute("UPDATE runs SET state=?,reason=? WHERE id=?",(target,reason,run))
+                        try:
+                            released=settle_canonical(self.ledger,db,run,token,engine_ref,
+                                owned_engine_exited=(p is None or p.poll() is not None) and reason!="engine termination unconfirmed")
+                        except (PermissionError,RuntimeError,sqlite3.Error):
+                            released=False
+                        if not released:
+                            target="outcome_unknown"
+                            reason="canonical settlement unconfirmed"
+                            db.execute("UPDATE integration_links SET phase='unknown' WHERE run_id=?",(run,))
+                    if target=="outcome_unknown":
+                        db.execute("UPDATE runs SET state=?,reason=? WHERE id=?",(target,reason,run))
+                    else:
+                        db.execute("UPDATE runs SET state=?,token=NULL,reason=? WHERE id=?",(target,reason,run))
+                else:
+                    db.execute("UPDATE runs SET state=?,token=NULL,reason=? WHERE id=?",(target,reason,run))
                 event(db,run,target,{"engine_exit":code,"reason":reason,"verified":target=="succeeded"})
             return run
 

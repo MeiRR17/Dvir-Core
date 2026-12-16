@@ -30,3 +30,17 @@ jobs:
           test -x "$DVIR_TEST_DAGU"
           python3 -m unittest workflows.test_workflows workflows.test_integrated_fixture workflows.test_authoritative_runtime -v
           python3 -m unittest discover -s integrations/mcp -p test_pilot_backend.py -v
+      - name: Qualify exact C003 A3 and A6 peer ports (temporary source overlay)
+        env:
+          PYTHONPATH: .:integrations/mcp:workspaces:maintenance:maintenance/workspaces-planning:shared
+        run: |
+          test ! -e dashboard/resource_final_admission.py
+          test ! -e workspaces/worker_process_stop.py
+          git fetch --no-tags https://github.com/MeiRR17/Dvir-Core.git 1c310ea31ea1c37cc4567969a6bf327aef5a2d24
+          git show 1c310ea31ea1c37cc4567969a6bf327aef5a2d24:dashboard/resource_final_admission.py > dashboard/resource_final_admission.py
+          test "$(git hash-object dashboard/resource_final_admission.py)" = "ce67ceb56b0bcc6cc9ba1115d613fbd35f057aec"
+          git fetch --no-tags https://github.com/MeiRR17/Dvir-Core.git 73ae0de72e969935f21ecc0dbc0d288f45850232
+          git show 73ae0de72e969935f21ecc0dbc0d288f45850232:workspaces/worker_process_stop.py > workspaces/worker_process_stop.py
+          test "$(git hash-object workspaces/worker_process_stop.py)" = "71da467cddea4dcc9f7ec49a19098426a308fd4a"
+          python3 -m unittest workflows.test_authoritative_runtime -v
+          rm -f dashboard/resource_final_admission.py workspaces/worker_process_stop.py
