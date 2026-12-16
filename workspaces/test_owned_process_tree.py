@@ -130,6 +130,47 @@ class TreeTests(unittest.TestCase):
         self.assertFalse(TerminalVerifier(b,self.group,offline)(row))
         with self.assertRaises(Unconfirmed):OwnedProcessGroup(self.parent)
 
+    def test_actual_a6_canonical_lease_retained_until_process_proof(self):
+        from dashboard.resource_final_admission import CanonicalAdmission
+        from dashboard.resource_intelligence import VERSION
+        from workflows.ledger import Ledger
+        from workflows.library import fixture
+        from workflows.contract import digest
+        from integrations.mcp.pilot_backend import SCHEMA
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger=Ledger(tmp)
+            worker={"id":"w","authorized":True,"available":True,"observed_at":time.time(),
+                "capabilities":["fixture"],"data_classes":["synthetic"],"disk_free_bytes":100*1024**3,
+                "memory_free_percent":90,"cpu_busy_percent":10}
+            gate=CanonicalAdmission(ledger.path,lambda:{"schema_version":VERSION,"workers":[worker],
+                "providers":[],"approvals":[]},lambda:{"schema_version":"usage.v1","observations":[]},
+                lambda op,ctx:True)
+            run=ledger.submit("fixture-owner","fixture",uuid.uuid4().hex,"Synthetic",fixture(),integrated=True)
+            fence,engine=uuid.uuid4().hex,uuid.uuid4().hex
+            with ledger.tx() as db:
+                db.execute(SCHEMA)
+                row=db.execute("SELECT * FROM runs WHERE id=?",(run,)).fetchone()
+                db.execute("INSERT INTO mcp_pilot_grants VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0)",
+                    (row["request_key"],"0"*64,row["principal"],row["project"],fixture()["id"],fixture()["version"],
+                     row["definition_digest"],digest({"goal":row["goal"]}),row["request_digest"],row["goal"],row["definition"],time.time()+600))
+                db.execute("UPDATE runs SET state='running',token=?,engine_ref=? WHERE id=?",(fence,engine,run))
+                gate.reserve_fixture_in_transaction(db,run,fence,engine,"w")
+                b=dict(db.execute("SELECT * FROM resource_run_bindings WHERE run=?",(run,)).fetchone())
+            self.launch()
+            expected={k:b[k] for k in ("run","fence","engine","task","lease","worker","provider")}
+            verifier=TerminalVerifier(expected,self.group,lambda exact:exact==expected)
+            with ledger.tx() as db:
+                # Intentionally adversarial terminal record before actual exit.
+                db.execute("UPDATE runs SET state='canceled' WHERE id=?",(run,))
+                self.assertFalse(gate.settle_fixture_in_transaction(db,run,fence,engine,verifier))
+            self.assertEqual(len(gate.active()),1)
+            self.group.stop(grace=.2)
+            with ledger.tx() as db:
+                self.assertTrue(gate.settle_fixture_in_transaction(db,run,fence,engine,verifier))
+            self.assertEqual(gate.active(),[])
+            self.assertIsNone(self.sentinel.poll())
+
     def test_native_requires_exact_independent_containment(self):
         self.launch()
         self.group.stop(grace=.2)
