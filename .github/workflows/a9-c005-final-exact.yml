@@ -30,6 +30,28 @@ jobs:
       - name: Use available Python 3.13 runtime
         run: |
           if test -x /opt/homebrew/bin/python3.13; then echo "DVIR_PY=/opt/homebrew/bin/python3.13" >> "$GITHUB_ENV"; else echo "DVIR_PY=$(command -v python3)" >> "$GITHUB_ENV"; fi
+      - name: Verify and tighten only hosted runner runtime executable permissions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          "$DVIR_PY" - <<'PY'
+          import os, pathlib, stat, sys
+          p=pathlib.Path(sys.executable).resolve(strict=True)
+          st=p.stat()
+          print("runtime",p,"uid",st.st_uid,"current uid",os.getuid(),"mode",oct(stat.S_IMODE(st.st_mode)),flush=True)
+          assert stat.S_ISREG(st.st_mode)
+          assert st.st_uid in (os.getuid(),0), "untrusted interpreter owner"
+          if st.st_mode & 0o022:
+              if st.st_uid == os.getuid():
+                  p.chmod(stat.S_IMODE(st.st_mode) & ~0o022)
+              else:
+                  import subprocess
+                  subprocess.run(["/usr/bin/sudo","/bin/chmod","go-w",str(p)],check=True)
+          from workspaces.execution_containment import _file
+          assert _file(sys.executable)==p
+          print("trusted runtime",p,oct(stat.S_IMODE(p.stat().st_mode)),flush=True)
+          PY
       - name: Verify official pinned Dagu and Codex archives
         shell: bash
         run: |
@@ -128,6 +150,28 @@ jobs:
       - name: Use available Python 3.13 runtime
         run: |
           if test -x /opt/homebrew/bin/python3.13; then echo "DVIR_PY=/opt/homebrew/bin/python3.13" >> "$GITHUB_ENV"; else echo "DVIR_PY=$(command -v python3)" >> "$GITHUB_ENV"; fi
+      - name: Verify and tighten only hosted runner runtime executable permissions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          "$DVIR_PY" - <<'PY'
+          import os, pathlib, stat, sys
+          p=pathlib.Path(sys.executable).resolve(strict=True)
+          st=p.stat()
+          print("runtime",p,"uid",st.st_uid,"current uid",os.getuid(),"mode",oct(stat.S_IMODE(st.st_mode)),flush=True)
+          assert stat.S_ISREG(st.st_mode)
+          assert st.st_uid in (os.getuid(),0), "untrusted interpreter owner"
+          if st.st_mode & 0o022:
+              if st.st_uid == os.getuid():
+                  p.chmod(stat.S_IMODE(st.st_mode) & ~0o022)
+              else:
+                  import subprocess
+                  subprocess.run(["/usr/bin/sudo","/bin/chmod","go-w",str(p)],check=True)
+          from workspaces.execution_containment import _file
+          assert _file(sys.executable)==p
+          print("trusted runtime",p,oct(stat.S_IMODE(p.stat().st_mode)),flush=True)
+          PY
       - name: Verify official pinned Dagu and Codex archives
         shell: bash
         run: |
@@ -208,6 +252,28 @@ jobs:
       - name: Use available Python 3.13 runtime
         run: |
           if test -x /opt/homebrew/bin/python3.13; then echo "DVIR_PY=/opt/homebrew/bin/python3.13" >> "$GITHUB_ENV"; else echo "DVIR_PY=$(command -v python3)" >> "$GITHUB_ENV"; fi
+      - name: Verify and tighten only hosted runner runtime executable permissions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          "$DVIR_PY" - <<'PY'
+          import os, pathlib, stat, sys
+          p=pathlib.Path(sys.executable).resolve(strict=True)
+          st=p.stat()
+          print("runtime",p,"uid",st.st_uid,"current uid",os.getuid(),"mode",oct(stat.S_IMODE(st.st_mode)),flush=True)
+          assert stat.S_ISREG(st.st_mode)
+          assert st.st_uid in (os.getuid(),0), "untrusted interpreter owner"
+          if st.st_mode & 0o022:
+              if st.st_uid == os.getuid():
+                  p.chmod(stat.S_IMODE(st.st_mode) & ~0o022)
+              else:
+                  import subprocess
+                  subprocess.run(["/usr/bin/sudo","/bin/chmod","go-w",str(p)],check=True)
+          from workspaces.execution_containment import _file
+          assert _file(sys.executable)==p
+          print("trusted runtime",p,oct(stat.S_IMODE(p.stat().st_mode)),flush=True)
+          PY
       - name: Verify official pinned Dagu and Codex archives
         shell: bash
         run: |
