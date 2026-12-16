@@ -243,15 +243,22 @@ class Dispatcher:
                     return run
                 token=uuid.uuid4().hex
                 engine_ref=uuid.uuid4().hex
-                db.execute("UPDATE runs SET state='running',token=?,engine_ref=? WHERE id=?",(token,engine_ref,run))
-                event(db,run,"leased",{"engine_run_ref":engine_ref,"worker":"local-fixture"})
                 integrated=db.execute("SELECT 1 FROM integration_links WHERE run_id=?",(run,)).fetchone() is not None
                 pilot=guarded(db)
                 from .integrated_fixture import reserve_canonical
+                from dashboard.resource_admission import ResourceBusy
                 db.execute("SAVEPOINT canonical_admission")
                 try:
+                    # Tentative fence/event and reservation are one savepoint.
+                    # Resource contention must not consume a queued run.
+                    db.execute("UPDATE runs SET state='running',token=?,engine_ref=? WHERE id=?",(token,engine_ref,run))
+                    event(db,run,"leased",{"engine_run_ref":engine_ref,"worker":"local-fixture"})
                     reserve_canonical(self.ledger,db,run,token,engine_ref)
                     db.execute("RELEASE canonical_admission")
+                except ResourceBusy:
+                    db.execute("ROLLBACK TO canonical_admission")
+                    db.execute("RELEASE canonical_admission")
+                    return None
                 except (PermissionError,ImportError,sqlite3.Error):
                     db.execute("ROLLBACK TO canonical_admission")
                     db.execute("RELEASE canonical_admission")
