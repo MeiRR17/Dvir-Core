@@ -181,21 +181,28 @@ def recover_pending(root):
 
 def transaction(root,entries,verify,backup,recover):
     with guard(root):
+        return transaction_locked(root,entries,verify,backup,recover)
+
+def transaction_locked(root,entries,verify,backup,recover):
+    # Caller owns the exclusive guard for the entire transaction.
+    recover_locked(root)
+    for key in entries:validate_key(key)
+    before=previous(root,entries)
+    backup(before)
+    journal(root,before)
+    try:
+        for key,data in entries.items():write(root,key,data)
+        if previous(root,entries)!=entries:raise RuntimeError("Release hash mismatch")
+        checkpoint("before-health")
+        verify()
+        checkpoint("after-health")
+    except Exception:
         recover_locked(root)
-        for key in entries:validate_key(key)
-        before=previous(root,entries)
-        backup(before)
-        journal(root,before)
-        try:
-            for key,data in entries.items():write(root,key,data)
-            if previous(root,entries)!=entries:raise RuntimeError("Release hash mismatch")
-            verify()
-        except Exception:
-            recover_locked(root)
-            recover()
-            raise
-        clear_journal(root)
-        return before
+        recover()
+        raise
+    clear_journal(root)
+    return before
+
 
 def rollback_to(root,target):
     """A durable rollback intent: recovery always finishes the requested old release."""
@@ -274,12 +281,7 @@ def main():
     if args.action=="serve":serve(RUNTIME);return
     if args.action=="recover":recover_pending(RUNTIME);return
     if args.action=="apply":
-        require_guarded_launcher()
-        from validate import validate
-        from evidence import audit as audit_evidence
-        from shared_parity import audit as audit_parity
-        plan=json.loads((REPO/"planning/backlog.json").read_text())
-        validate(plan);audit_evidence(plan);audit_parity()
+        raise SystemExit("Production apply disabled pending A0/A9 guarded health commissioning; use isolated protected preview")
     entries=manifest(REPO)
     if not (RUNTIME/"server.py").is_file():raise SystemExit("Existing runtime required")
     STATE.mkdir(mode=0o700,parents=True,exist_ok=True)
@@ -302,35 +304,8 @@ def main():
             else:raise AssertionError("Failure was not injected")
             if previous(stage,entries)!=old:raise AssertionError("Rollback mismatch")
             rehearsal_ms=round((time.monotonic()-start)*1000)
-            if args.action=="apply":
-                # Persist a fixed-file backup before any runtime mutation; no data/config volumes.
-                backup_dir=STATE/"release-backups"/(time.strftime("%Y%m%dT%H%M%S",time.gmtime())+"-"+str(os.getpid()))
-                backup_dir.mkdir(mode=0o700,parents=True,exist_ok=False)
-                def backup(prior):
-                    for key,data in prior.items():
-                        if data is not None:write(backup_dir,key,data)
-                    write(backup_dir,"manifest.json",json.dumps({k:sha(v) if v is not None else None for k,v in prior.items()}).encode())
-                # Quiesce the dashboard before acquiring the runtime guard.
-                # A crash leaves it stopped or starting via the guarded launcher.
-                stop_dashboard()
-                try:
-                    transaction(RUNTIME,entries,lambda:None,backup,lambda:None)
-                except Exception:
-                    # A corrupt/unrecoverable journal must prevent startup.
-                    recover_pending(RUNTIME)
-                    start_dashboard();healthy(before_services)
-                    raise
-                try:
-                    start_dashboard();healthy(before_services)
-                    subprocess.run(["/opt/homebrew/bin/node",str(REPO/"dashboard-refine/tests/browser.cjs")],cwd=REPO,timeout=180,check=True)
-                except Exception:
-                    stop_dashboard()
-                    rollback_to(RUNTIME,old)
-                    start_dashboard();healthy(before_services)
-                    raise
-            else:
-                if previous(RUNTIME,entries)!=old:raise RuntimeError("Live runtime changed during rehearsal")
-                healthy(before_services)
+            if previous(RUNTIME,entries)!=old:raise RuntimeError("Live runtime changed during rehearsal")
+            healthy(before_services)
         result={"at":time.time(),"action":args.action,"status":"verified","files":len(entries),"rollback_rehearsal_ms":rehearsal_ms,"rollback_hashes_matched":True,"live_health_verified":True,"legacy_verified":True,"services_unchanged":True,"live_rollback_exercised":False,"commit":subprocess.check_output(["/usr/bin/git","-C",str(REPO),"rev-parse","HEAD"],text=True,timeout=5).strip()}
         record(result);print(json.dumps(result))
 if __name__=="__main__":main()
