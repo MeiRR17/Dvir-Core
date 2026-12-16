@@ -22,6 +22,7 @@ from workflows.library import fixture
 from workflows.ledger import Ledger
 from workflows.runtime import Dispatcher
 from dashboard.resource_final_admission import CanonicalAdmission
+from dashboard.qualification_pwa import staged_pwa
 import re
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -56,6 +57,10 @@ def make_catalog(root):
     return p
 
 async def qualify(dagu):
+    with staged_pwa(ROOT):
+        await _qualify(dagu)
+
+async def _qualify(dagu):
     with tempfile.TemporaryDirectory(prefix="dvir-a4-c003-") as directory:
         root=Path(directory)
         state=root/"runs"
@@ -231,6 +236,7 @@ async def qualify(dagu):
                     with Ledger(state).connection() as db:
                         assert db.execute("SELECT count(*) FROM runs").fetchone()[0]==2
                         assert db.execute("SELECT count(*) FROM synthetic_tasks").fetchone()[0]==1
+                        assert db.execute("SELECT count(*) FROM leases WHERE state='reserved'").fetchone()[0]==0
                     print(json.dumps({"product_handler":True,"loopback_only":True,"http_mcp_same_run":True,
                         "protocol":init.protocolVersion,"canonical_run_id":run,"integrated_fixture":True,
                         "a2_fixture_linked":True,"a6_reservation_released":True,"a10_scoped":True,
