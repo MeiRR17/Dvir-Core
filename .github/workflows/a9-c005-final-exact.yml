@@ -1,0 +1,268 @@
+name: A9 C005 final exact independent acceptance
+on:
+  push:
+    branches: [workstream/dvir-core-a9-c005-final-exact]
+permissions:
+  contents: read
+env:
+  PYTHONPATH: .:gateway:workspaces:dashboard:planning:integrations/mcp:shared:maintenance:maintenance/workspaces-planning
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  darwin-gates:
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '03fe925d2c3f5759473951e8b2c7a9bc1a53e31b'
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assert exact product checkout (not qualification workflow commit)
+        run: |
+          test "$(git rev-parse HEAD)" = '03fe925d2c3f5759473951e8b2c7a9bc1a53e31b'
+          git diff --exit-code HEAD -- .
+          git rev-parse HEAD
+          sw_vers
+          uname -m
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Use available Python 3.13 runtime
+        run: |
+          if test -x /opt/homebrew/bin/python3.13; then echo "DVIR_PY=/opt/homebrew/bin/python3.13" >> "$GITHUB_ENV"; else echo "DVIR_PY=$(command -v python3)" >> "$GITHUB_ENV"; fi
+      - name: Verify official pinned Dagu and Codex archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$(uname -m)" in
+            arm64) da=arm64; ca=aarch64; ds=d919f5f6fd8d3ebfb5d5b85bd703b453f73edda96714dfbd3b5eb8fd1b55ecd2; cs=256570f8e2078e860bf28b03edd0f4494f30423a7ac87dfd6c4ea1263b263c3d ;;
+            x86_64) da=amd64; ca=x86_64; ds=c34102b3d6e9225560e771e0e94ca5a172e76ff270ec7a472bd9260af0bc7b52; cs=35674209c472b04fb458ca4d02f46652b29de25d537cd7eea3cf21b8031e3356 ;;
+            *) exit 2 ;;
+          esac
+          curl -fLsS --max-time 180 "https://github.com/dagucloud/dagu/releases/download/v2.27.0/dagu_2.27.0_darwin_$da.tar.gz" -o "$RUNNER_TEMP/dagu.tar.gz"
+          printf '%s  %s\n' "$ds" "$RUNNER_TEMP/dagu.tar.gz" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/dagu-bin"
+          tar -xzf "$RUNNER_TEMP/dagu.tar.gz" -C "$RUNNER_TEMP/dagu-bin"
+          binary=$(find "$RUNNER_TEMP/dagu-bin" -type f -name dagu -print -quit)
+          test -x "$binary"
+          test "$("$binary" version)" = 2.27.0
+          echo "DVIR_TEST_DAGU=$binary" >> "$GITHUB_ENV"
+          curl -fLsS --max-time 180 "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-$ca-apple-darwin.tar.gz" -o "$RUNNER_TEMP/codex.tar.gz"
+          printf '%s  %s\n' "$cs" "$RUNNER_TEMP/codex.tar.gz" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/codex-bin"
+          tar -xzf "$RUNNER_TEMP/codex.tar.gz" -C "$RUNNER_TEMP/codex-bin"
+          test -x "$RUNNER_TEMP/codex-bin/codex-$ca-apple-darwin"
+          # Disposable hosted runner, never the owner's installation.
+          mkdir -p "$HOME/.local/bin"
+          test ! -e "$HOME/.local/bin/codex"
+          install -m 0755 "$RUNNER_TEMP/codex-bin/codex-$ca-apple-darwin" "$HOME/.local/bin/codex"
+          test "$("$HOME/.local/bin/codex" --version)" = "codex-cli 0.175.0"
+          "$DVIR_PY" --version
+      - name: Original independent gates (unchanged, no skips)
+        if: ${{ always() && !cancelled() }}
+        run: |
+          "$DVIR_PY" - <<'PY'
+          import unittest
+          s=unittest.defaultTestLoader.loadTestsFromNames(["planning.test_a9_integrated_c005.IntegratedControls","planning.test_a9_integrated_c005.MandatoryReleaseGates","planning.test_a9_integrated_c005.AdditionalRemediationGates","planning.test_a9_integrated_c005.ProtectedPreviewGates","planning.test_a9_integrated_c005.ClosureControls.test_production_apply_is_explicitly_disabled"])
+          r=unittest.TextTestRunner(verbosity=2).run(s)
+          if r.skipped or not r.wasSuccessful():raise SystemExit(1)
+          PY
+      - name: Original Darwin nine process and independent escape tests
+        if: ${{ always() && !cancelled() }}
+        run: |
+          "$DVIR_PY" - <<'PY'
+          import unittest
+          s=unittest.defaultTestLoader.loadTestsFromNames(["workspaces.test_owned_process_tree","workspaces.test_execution_containment","workflows.test_terminal_domain"])
+          r=unittest.TextTestRunner(verbosity=2).run(s)
+          if r.skipped or not r.wasSuccessful():raise SystemExit(1)
+          PY
+      - name: Canonical resource and receipt tests real Dagu no skips
+        if: ${{ always() && !cancelled() }}
+        run: |
+          "$DVIR_PY" - <<'PY'
+          import unittest
+          s=unittest.defaultTestLoader.loadTestsFromNames(["dashboard.test_resource_admission","dashboard.test_final_resource_admission","planning.test_a9_integrated_c005.ClosureControls.test_actual_canonical_slot_cancel_and_reuse"])
+          r=unittest.TextTestRunner(verbosity=2).run(s)
+          if r.skipped or not r.wasSuccessful():raise SystemExit(1)
+          PY
+      - name: Actual synthetic TERM KILL and native admission
+        if: ${{ always() && !cancelled() }}
+        run: |
+          "$DVIR_PY" - <<'PY'
+          import unittest
+          s=unittest.defaultTestLoader.loadTestsFromNames(["planning.test_a9_integrated_c005.CanonicalStopControls.test_revoked_execution_real_term_sentinel_alive","planning.test_a9_integrated_c005.CanonicalStopControls.test_revoked_execution_real_kill_escalation_sentinel_alive","gateway.test_a2_mandatory_native","workspaces.test_native_grant"])
+          r=unittest.TextTestRunner(verbosity=2).run(s)
+          if r.skipped or not r.wasSuccessful():raise SystemExit(1)
+          PY
+      - name: Original pinned Sentinel legacy and restrictive profile
+        if: ${{ always() && !cancelled() }}
+        run: |
+          set +e
+          "$DVIR_PY" gateway/a2_sentinel_qualification.py --binary "$HOME/.local/bin/codex" --legacy
+          rc=$?
+          set -e
+          test "$rc" = 1
+          "$DVIR_PY" gateway/a2_sentinel_qualification.py --binary "$HOME/.local/bin/codex"
+      - name: Exact source unchanged
+        if: ${{ always() && !cancelled() }}
+        run: git diff --exit-code HEAD -- .
+  workflow-repeat:
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '03fe925d2c3f5759473951e8b2c7a9bc1a53e31b'
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assert exact product checkout (not qualification workflow commit)
+        run: |
+          test "$(git rev-parse HEAD)" = '03fe925d2c3f5759473951e8b2c7a9bc1a53e31b'
+          git diff --exit-code HEAD -- .
+          git rev-parse HEAD
+          sw_vers
+          uname -m
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Use available Python 3.13 runtime
+        run: |
+          if test -x /opt/homebrew/bin/python3.13; then echo "DVIR_PY=/opt/homebrew/bin/python3.13" >> "$GITHUB_ENV"; else echo "DVIR_PY=$(command -v python3)" >> "$GITHUB_ENV"; fi
+      - name: Verify official pinned Dagu and Codex archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$(uname -m)" in
+            arm64) da=arm64; ca=aarch64; ds=d919f5f6fd8d3ebfb5d5b85bd703b453f73edda96714dfbd3b5eb8fd1b55ecd2; cs=256570f8e2078e860bf28b03edd0f4494f30423a7ac87dfd6c4ea1263b263c3d ;;
+            x86_64) da=amd64; ca=x86_64; ds=c34102b3d6e9225560e771e0e94ca5a172e76ff270ec7a472bd9260af0bc7b52; cs=35674209c472b04fb458ca4d02f46652b29de25d537cd7eea3cf21b8031e3356 ;;
+            *) exit 2 ;;
+          esac
+          curl -fLsS --max-time 180 "https://github.com/dagucloud/dagu/releases/download/v2.27.0/dagu_2.27.0_darwin_$da.tar.gz" -o "$RUNNER_TEMP/dagu.tar.gz"
+          printf '%s  %s\n' "$ds" "$RUNNER_TEMP/dagu.tar.gz" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/dagu-bin"
+          tar -xzf "$RUNNER_TEMP/dagu.tar.gz" -C "$RUNNER_TEMP/dagu-bin"
+          binary=$(find "$RUNNER_TEMP/dagu-bin" -type f -name dagu -print -quit)
+          test -x "$binary"
+          test "$("$binary" version)" = 2.27.0
+          echo "DVIR_TEST_DAGU=$binary" >> "$GITHUB_ENV"
+          curl -fLsS --max-time 180 "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-$ca-apple-darwin.tar.gz" -o "$RUNNER_TEMP/codex.tar.gz"
+          printf '%s  %s\n' "$cs" "$RUNNER_TEMP/codex.tar.gz" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/codex-bin"
+          tar -xzf "$RUNNER_TEMP/codex.tar.gz" -C "$RUNNER_TEMP/codex-bin"
+          test -x "$RUNNER_TEMP/codex-bin/codex-$ca-apple-darwin"
+          # Disposable hosted runner, never the owner's installation.
+          mkdir -p "$HOME/.local/bin"
+          test ! -e "$HOME/.local/bin/codex"
+          install -m 0755 "$RUNNER_TEMP/codex-bin/codex-$ca-apple-darwin" "$HOME/.local/bin/codex"
+          test "$("$HOME/.local/bin/codex" --version)" = "codex-cli 0.175.0"
+          "$DVIR_PY" --version
+      - name: Full actual Dagu suite first attempt no skips
+        if: ${{ always() && !cancelled() }}
+        run: |
+          "$DVIR_PY" - <<'PY'
+          import unittest
+          s=unittest.defaultTestLoader.loadTestsFromNames(["workflows.test_workflows","workflows.test_integrated_fixture","workflows.test_authoritative_runtime"])
+          r=unittest.TextTestRunner(verbosity=2).run(s)
+          if r.skipped or not r.wasSuccessful():raise SystemExit(1)
+          PY
+      - name: Full actual Dagu suite second independent attempt no skips
+        if: ${{ always() && !cancelled() }}
+        run: |
+          "$DVIR_PY" - <<'PY'
+          import unittest
+          s=unittest.defaultTestLoader.loadTestsFromNames(["workflows.test_workflows","workflows.test_integrated_fixture","workflows.test_authoritative_runtime"])
+          r=unittest.TextTestRunner(verbosity=2).run(s)
+          if r.skipped or not r.wasSuccessful():raise SystemExit(1)
+          PY
+      - name: Repeat cancellation and crash regression separately no skips
+        if: ${{ always() && !cancelled() }}
+        run: |
+          "$DVIR_PY" - <<'PY'
+          import unittest
+          s=unittest.defaultTestLoader.loadTestsFromNames(["workflows.test_integrated_fixture.IntegratedTests.test_real_cancellation_releases_after_confirmed_terminal","workflows.test_integrated_fixture.IntegratedTests.test_real_crash_after_a2_submission_recovers_one_task","workflows.test_authoritative_runtime.AuthoritativeTests.test_guarded_dispatch_crash_preserves_effect_boundary"])
+          r=unittest.TextTestRunner(verbosity=2).run(s)
+          if r.skipped or not r.wasSuccessful():raise SystemExit(1)
+          PY
+      - name: Exact source unchanged
+        if: ${{ always() && !cancelled() }}
+        run: git diff --exit-code HEAD -- .
+  product:
+    runs-on: macos-15
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '03fe925d2c3f5759473951e8b2c7a9bc1a53e31b'
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assert exact product checkout (not qualification workflow commit)
+        run: |
+          test "$(git rev-parse HEAD)" = '03fe925d2c3f5759473951e8b2c7a9bc1a53e31b'
+          git diff --exit-code HEAD -- .
+          git rev-parse HEAD
+          sw_vers
+          uname -m
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Use available Python 3.13 runtime
+        run: |
+          if test -x /opt/homebrew/bin/python3.13; then echo "DVIR_PY=/opt/homebrew/bin/python3.13" >> "$GITHUB_ENV"; else echo "DVIR_PY=$(command -v python3)" >> "$GITHUB_ENV"; fi
+      - name: Verify official pinned Dagu and Codex archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$(uname -m)" in
+            arm64) da=arm64; ca=aarch64; ds=d919f5f6fd8d3ebfb5d5b85bd703b453f73edda96714dfbd3b5eb8fd1b55ecd2; cs=256570f8e2078e860bf28b03edd0f4494f30423a7ac87dfd6c4ea1263b263c3d ;;
+            x86_64) da=amd64; ca=x86_64; ds=c34102b3d6e9225560e771e0e94ca5a172e76ff270ec7a472bd9260af0bc7b52; cs=35674209c472b04fb458ca4d02f46652b29de25d537cd7eea3cf21b8031e3356 ;;
+            *) exit 2 ;;
+          esac
+          curl -fLsS --max-time 180 "https://github.com/dagucloud/dagu/releases/download/v2.27.0/dagu_2.27.0_darwin_$da.tar.gz" -o "$RUNNER_TEMP/dagu.tar.gz"
+          printf '%s  %s\n' "$ds" "$RUNNER_TEMP/dagu.tar.gz" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/dagu-bin"
+          tar -xzf "$RUNNER_TEMP/dagu.tar.gz" -C "$RUNNER_TEMP/dagu-bin"
+          binary=$(find "$RUNNER_TEMP/dagu-bin" -type f -name dagu -print -quit)
+          test -x "$binary"
+          test "$("$binary" version)" = 2.27.0
+          echo "DVIR_TEST_DAGU=$binary" >> "$GITHUB_ENV"
+          curl -fLsS --max-time 180 "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-$ca-apple-darwin.tar.gz" -o "$RUNNER_TEMP/codex.tar.gz"
+          printf '%s  %s\n' "$cs" "$RUNNER_TEMP/codex.tar.gz" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/codex-bin"
+          tar -xzf "$RUNNER_TEMP/codex.tar.gz" -C "$RUNNER_TEMP/codex-bin"
+          test -x "$RUNNER_TEMP/codex-bin/codex-$ca-apple-darwin"
+          # Disposable hosted runner, never the owner's installation.
+          mkdir -p "$HOME/.local/bin"
+          test ! -e "$HOME/.local/bin/codex"
+          install -m 0755 "$RUNNER_TEMP/codex-bin/codex-$ca-apple-darwin" "$HOME/.local/bin/codex"
+          test "$("$HOME/.local/bin/codex" --version)" = "codex-cli 0.175.0"
+          "$DVIR_PY" --version
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Build exact PWA and pinned browser dependencies
+        run: |
+          node dashboard-refine/tests/a1-recovery.mjs
+          node dashboard-refine/tests/a10-portfolio.mjs
+          npm ci --prefix dashboard-refine --ignore-scripts --no-audit --no-fund
+          npm run build --prefix dashboard-refine
+          npm ci --prefix integrations/mcp --ignore-scripts --no-audit --no-fund
+          mkdir -p dashboard/refine
+          cp -R dashboard-refine/dist/. dashboard/refine/
+          git diff --exit-code HEAD -- .
+      - name: Actual same-run HTTP MCP under Darwin containment
+        run: |
+          "$DVIR_PY" -m venv "$RUNNER_TEMP/mcp-venv"
+          "$RUNNER_TEMP/mcp-venv/bin/python" -m pip install --disable-pip-version-check 'mcp==1.30.0'
+          "$RUNNER_TEMP/mcp-venv/bin/python" dashboard/qualification_shared_backend.py "$DVIR_TEST_DAGU"
+      - name: Real Playwright direct product (success and cancel)
+        if: ${{ always() && !cancelled() }}
+        run: CI=true "$DVIR_PY" dashboard-refine/tests/a1-shared-qualification.py '03fe925d2c3f5759473951e8b2c7a9bc1a53e31b' "$DVIR_TEST_DAGU" product
+      - name: Real Playwright protected generation (success and cancel)
+        if: ${{ always() && !cancelled() }}
+        run: CI=true "$DVIR_PY" dashboard-refine/tests/a1-shared-qualification.py '03fe925d2c3f5759473951e8b2c7a9bc1a53e31b' "$DVIR_TEST_DAGU" preview
+      - name: Recovery readiness and cross-SHA rollback
+        if: ${{ always() && !cancelled() }}
+        run: |
+          "$DVIR_PY" planning/a5_local_preview_delivery.py --source "$PWD" --commit '03fe925d2c3f5759473951e8b2c7a9bc1a53e31b'
+          "$DVIR_PY" -m unittest -v planning.test_protected_preview
+          git diff --exit-code HEAD -- .
