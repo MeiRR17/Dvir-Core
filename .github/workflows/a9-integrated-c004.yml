@@ -32,6 +32,11 @@ jobs:
       - name: Native admission and owned child fixture
         if: ${{ always() && !cancelled() }}
         run: PYTHONPATH=gateway:shared python3 -m unittest discover -s gateway -p 'test_a2_native*.py' -v
+      - name: Canonical A6 admission and terminal verifier
+        if: ${{ always() && !cancelled() }}
+        env:
+          PYTHONPATH: .:dashboard:gateway:shared
+        run: python3 -m unittest -v dashboard.test_final_resource_admission
   dagu:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
