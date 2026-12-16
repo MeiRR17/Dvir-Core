@@ -82,6 +82,15 @@ def generation(root,pointer,expected):
     if release.sha(raw)!=pointer["manifest_sha256"]:raise ValueError("manifest digest mismatch")
     m=json.loads(raw)
     if m["schema"]!=1 or m["commit"]!=expected or not m["files"]:raise ValueError("manifest commit mismatch")
+    actual=set()
+    for current,dirs,files in os.walk(directory,followlinks=False):
+        for name in dirs:
+            if (Path(current)/name).is_symlink():raise ValueError("symlink in generation")
+        for name in files:
+            member=Path(current)/name
+            if member.is_symlink():raise ValueError("symlink in generation")
+            actual.add(member.relative_to(directory).as_posix())
+    if actual!=set(m["files"])|{MANIFEST}:raise ValueError("unmanifested generation member")
     for path,h in m["files"].items():
         release.validate_key(path)
         if release.sha(release.regular(release.scoped(directory,path)))!=h:raise ValueError("member digest mismatch")
@@ -101,7 +110,10 @@ def start_product(root,directory,m):
     home=state/"home";home.mkdir(mode=0o700)
     tmp=state/"tmp";tmp.mkdir(mode=0o700)
     # Separate fixture HOME and cwd. Not an OS security sandbox.
-    os.environ["HOME"]=str(home);os.environ["TMPDIR"]=str(tmp)
+    # Do not inherit provider credentials or application configuration.
+    preserved={k:os.environ[k] for k in ("PATH","LANG","LC_ALL","LC_CTYPE") if k in os.environ}
+    os.environ.clear();os.environ.update(preserved)
+    os.environ.update(HOME=str(home),TMPDIR=str(tmp),PYTHONDONTWRITEBYTECODE="1")
     os.chdir(directory)
     standard=[x for x in sys.path if x and any(Path(x).resolve().is_relative_to(Path(prefix).resolve()) for prefix in (sys.base_prefix,sys.prefix))]
     sys.path[:]=[str(directory/"dashboard"),str(directory),str(directory/"integrations/mcp"),str(directory/"integrations/portfolio")]+standard
@@ -130,6 +142,8 @@ def start_product(root,directory,m):
         if status!=200 or "no-store" not in cache or b["execution_mode"]!="synthetic" or b["schema_version"]!="2.0" or b["capabilities"]["approve"] or b["resources"]["reserved_jobs"]!=0:
             raise RuntimeError("product health denied")
         if not b["capabilities"]["submit"] or len(b["projects"]["projects"])!=1:raise RuntimeError("fixture not commissioned")
+        if any(agent.get("available") for agent in b["agents"] if agent["id"]!="fixture-engine"):
+            raise RuntimeError("unexpected native capability")
         for path,want in (("/api/v2/command-center",401),("/api/status",403),("/api/control-token",403)):
             if request(http,path)[0]!=want:raise RuntimeError("denied path exposed")
         for path,h in m["files"].items():
