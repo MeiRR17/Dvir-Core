@@ -120,11 +120,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - name: Actual product HTTP and MCP on same source
-        run: |
-          python3 -m venv "$RUNNER_TEMP/a9-venv"
-          "$RUNNER_TEMP/a9-venv/bin/python" -m pip install --disable-pip-version-check 'mcp==1.30.0'
-          "$RUNNER_TEMP/a9-venv/bin/python" planning/a9_c004_harness.py http "$DVIR_TEST_DAGU"
       - name: Build and JS regression
         if: ${{ always() && !cancelled() }}
         run: |
@@ -133,6 +128,11 @@ jobs:
           npm ci --prefix dashboard-refine --ignore-scripts --no-audit --no-fund
           npm run build --prefix dashboard-refine
           npm ci --prefix integrations/mcp --ignore-scripts --no-audit --no-fund
+      - name: Actual product HTTP and MCP on same source
+        run: |
+          python3 -m venv "$RUNNER_TEMP/a9-venv"
+          "$RUNNER_TEMP/a9-venv/bin/python" -m pip install --disable-pip-version-check 'mcp==1.30.0'
+          "$RUNNER_TEMP/a9-venv/bin/python" planning/a9_c004_harness.py http "$DVIR_TEST_DAGU"
       - name: Actual product Playwright acceptance
         if: ${{ always() && !cancelled() }}
         run: |
