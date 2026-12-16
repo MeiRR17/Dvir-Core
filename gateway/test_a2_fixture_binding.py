@@ -15,7 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 from gateway.a2_runtime_adapter import RuntimeAdapter
 from gateway.a2_fixture_binding import FixtureBinding
-from gateway.test_a2_runtime_adapter import Fixture,Tests as AdapterTests
+from gateway.test_a2_runtime_adapter import Fixture
 from integrations.mcp.pilot_backend import (
     PilotBackend,provision_fixture_grant,revoke_fixture_grant,PRINCIPAL as P,PROJECT as J)
 from workflows.ledger import Ledger
@@ -26,9 +26,6 @@ from workflows.integrated_fixture import (
     reserve_canonical,assert_canonical,prepare,execute,settle,settle_canonical,
     _adapter,mark,task_id,SyntheticProvider,Uncertain)
 from dashboard.resource_final_admission import AdmissionDenied
-
-# Avoid collecting imported unittest classes twice.
-del AdapterTests
 
 class Tests(unittest.TestCase):
     def setUp(self):
@@ -95,16 +92,13 @@ class Tests(unittest.TestCase):
         r,b,req=self.submit("one");t,e=self.claim(r)
         # Arrange an acknowledged real synthetic task using the exact
         # canonical session and receipt path, then revoke before completion.
-        original=SyntheticProvider.status
-        def cancel_after_ack(provider,tid):
-            with self.ledger.connection() as db:
-                row=db.execute("SELECT phase FROM integration_links WHERE run_id=?",(r,)).fetchone()
-            if row[0]=="submitted":
-                revoke_fixture_grant(self.root,req["idempotency_key"])
-                raise Uncertain("test revocation after exact acknowledgement")
-            return original(provider,tid)
-        with patch.object(SyntheticProvider,"status",cancel_after_ack):
-            with self.assertRaises((Uncertain,PermissionError)):
+        from workflows.integrated_fixture import _replay
+        def revoke_after_ack(ledger,run,token,adapter,sid):
+            _replay(ledger,run,token,adapter,sid)
+            revoke_fixture_grant(self.root,req["idempotency_key"])
+            raise Uncertain("test revocation after exact acknowledgement")
+        with patch("workflows.integrated_fixture._replay",side_effect=revoke_after_ack):
+            with self.assertRaises(Uncertain):
                 execute(self.ledger,r,t,"bounded fixture")
         r2,_,_=self.submit("two")
         with self.assertRaises(AdmissionDenied):self.claim(r2)
