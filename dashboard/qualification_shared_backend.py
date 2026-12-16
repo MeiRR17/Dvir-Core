@@ -21,6 +21,7 @@ from workflows.contract import digest
 from workflows.library import fixture
 from workflows.ledger import Ledger
 from workflows.runtime import Dispatcher
+from dashboard import resource_admission
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
@@ -67,6 +68,10 @@ async def qualify(dagu):
         catalog=make_catalog(root)
         http=create_server(0,state,catalog,"gh:1")
         assert http.RequestHandlerClass is Handler
+        try:
+            PilotBackend(state,token,integrated=False)
+        except PermissionError:pass
+        else:raise AssertionError("standalone guarded mode accepted")
         assert http.server_address[0]=="127.0.0.1"
         thread=threading.Thread(target=http.serve_forever,daemon=True);thread.start()
         host=f"127.0.0.1:{http.server_port}"
@@ -154,7 +159,8 @@ async def qualify(dagu):
                     assert s["state"]=="succeeded",s
                     m=await mcp("runtime_status",{"run_id":run})
                     assert m==s
-                    assert s["integration"]["phase"]=="completed" and s["integration"]["resource_contract"]=="a6-shared-fixture"
+                    expected_contract="a6-canonical-v1" if hasattr(resource_admission,"CanonicalAdmission") else "a6-shared-fixture"
+                    assert s["integration"]["phase"]=="completed" and s["integration"]["resource_contract"]==expected_contract
                     assert s["integration"]["release_state"]=="released"
                     assert s["integration"]["provider_state"]=="completed" and s["integration"]["session_id"]
                     e=request("GET",base+"/"+run+"/events?after=0&limit=2")

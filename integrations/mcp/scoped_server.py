@@ -24,7 +24,7 @@ def capability_catalog()->dict:
     """Read public candidate metadata; no authorization or execution is granted."""
     from capability_registry import catalog_summary
     return catalog_summary()
-def build_pilot_server(root, token, *, integrated=False):
+def build_pilot_server(root, token, *, integrated=True):
     """The existing stdio entrypoint, explicit isolated pilot mode only."""
     import sys
     from pathlib import Path
@@ -73,7 +73,7 @@ if __name__=="__main__":
     if len(sys.argv)==3 and sys.argv[1] in ("--pilot-root","--shared-root"):
         # The trusted local launcher supplies the session secret, not a tool argument.
         token = os.environ.pop("DVIR_PILOT_SESSION_TOKEN", None)
-        build_pilot_server(sys.argv[2], token, integrated=sys.argv[1]=="--shared-root").run(transport="stdio")
+        build_pilot_server(sys.argv[2], token, integrated=True).run(transport="stdio")
     elif len(sys.argv)==1:
         mcp.run(transport="stdio")
     else:

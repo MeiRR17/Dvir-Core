@@ -11,6 +11,10 @@ import json
 import re
 import socket
 import sqlite3
+import os
+import stat
+import time
+import contextlib
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
@@ -18,7 +22,7 @@ from urllib.parse import urlsplit, parse_qs
 REPO=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(REPO))
 sys.path.insert(0,str(REPO/"integrations/mcp"))
-from pilot_backend import PilotBackend, PRINCIPAL, PROJECT, TOKEN
+from pilot_backend import PilotBackend, PRINCIPAL, PROJECT, TOKEN, session_hash
 from runtime_bridge import RuntimeBridge
 from workflows.contract import digest
 from workflows.library import fixture
@@ -109,10 +113,20 @@ class SharedRoutes:
             or not self.catalog.is_absolute() or not PROJECT_ID.fullmatch(project_id)):
             raise ValueError("trusted local paths and scoped project required")
         self.project_id=project_id
+        # Only commissioned private state: unauthenticated requests cannot create a ledger.
+        self.state=self.root/"state.sqlite3"
+        for path,kind in ((self.root,stat.S_ISDIR),(self.state,stat.S_ISREG)):
+            s=path.lstat()
+            if not kind(s.st_mode) or s.st_uid!=os.getuid() or s.st_mode&0o077:
+                raise PermissionError("private commissioned ledger required")
 
     def _authenticate(self,h,host):
         token=cookie_token(h.headers)
         try:
+            if self.state.is_symlink():raise PermissionError("ledger unavailable")
+            with contextlib.closing(sqlite3.connect(self.state.as_uri()+"?mode=ro",uri=True,timeout=3)) as db:
+                if not db.execute("SELECT 1 FROM mcp_pilot_grants WHERE session_hash=? AND principal=? AND project=? AND revoked=0 AND expires>?",(session_hash(token),PRINCIPAL,PROJECT,time.time())).fetchone():
+                    raise PermissionError("session unavailable")
             backend=PilotBackend(self.root,token,integrated=True)
         except PermissionError:
             raise HTTPError(401,"authentication_required") from None
@@ -241,6 +255,7 @@ class SharedRoutes:
                 raise HTTPError(400,"unexpected_body")
             backend,csrf=self._authenticate(h,host)
             code,data=self._route(h,host,path,q,backend,csrf)
+            backend.require_session()
             respond(h,code,data)
         except HTTPError as e:respond(h,e.status,{"error":e.code})
         except PermissionError:respond(h,403,{"error":"denied"})

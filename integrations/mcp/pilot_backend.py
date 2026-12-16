@@ -74,7 +74,9 @@ def session_hash(token):
         raise PermissionError("pilot session unavailable")
     return hashlib.sha256(token.encode("ascii")).hexdigest()
 
-def validate_request(req, *, integrated=False):
+def validate_request(req, *, integrated=True):
+    if integrated is not True:
+        raise PermissionError("guarded pilot requires integrated execution")
     if type(req) is not dict or set(req) != FIELDS:
         raise ValueError("exact bound submission required")
     definition = fixture()
@@ -92,9 +94,9 @@ def validate_request(req, *, integrated=False):
         raise ValueError("invalid fixture goal")
     if req["input_digest"] != digest(inputs):
         raise PermissionError("input digest mismatch")
-    return digest({"definition": definition, "goal": goal, **({"mode":"integrated-fixture"} if integrated else {})})
+    return digest({"definition": definition, "goal": goal, "mode":"integrated-fixture"})
 
-def provision_fixture_grant(root, token, req, expires, *, integrated=False):
+def provision_fixture_grant(root, token, req, expires, *, integrated=True):
     """Trusted launcher/test only, not exposed by the MCP server."""
     fingerprint = validate_request(req, integrated=integrated)
     hashed = session_hash(token)
@@ -117,7 +119,7 @@ def revoke_fixture_grant(root, key):
         db.execute("UPDATE mcp_pilot_grants SET revoked=1 WHERE request_key=?", (key,))
         # A queued revoked request is never leased. This is policy denial,
         # not a user cancellation or proof of stopping an active process.
-        for row in db.execute("SELECT id FROM runs WHERE request_key=? AND state='queued'",(key,)).fetchall():
+        for row in db.execute("SELECT r.id FROM runs r LEFT JOIN integration_links i ON i.run_id=r.id WHERE r.request_key=? AND r.state='queued' AND (i.phase IS NULL OR i.phase='new')",(key,)).fetchall():
             db.execute("UPDATE runs SET state='failed',reason='pilot grant revoked' WHERE id=?",(row["id"],))
             event(db,row["id"],"failed",{"reason":"pilot grant revoked"})
 
@@ -138,9 +140,9 @@ class GuardedLedger(Ledger):
             check(db)
 
 class PilotBackend:
-    def __init__(self, root, token, *, integrated=False):
-        if type(integrated) is not bool:
-            raise ValueError("invalid pilot mode")
+    def __init__(self, root, token, *, integrated=True):
+        if integrated is not True:
+            raise PermissionError("guarded pilot requires integrated execution")
         self.integrated = integrated
         self._hash = session_hash(token)
         self.ledger = GuardedLedger(root)
@@ -153,8 +155,7 @@ class PilotBackend:
         self.api = WorkflowAPI(self.ledger, self.authorize, integrated=integrated)
 
     def _fingerprint(self, goal):
-        return digest({"definition":fixture(),"goal":goal,
-                       **({"mode":"integrated-fixture"} if self.integrated else {})})
+        return digest({"definition":fixture(),"goal":goal,"mode":"integrated-fixture"})
 
     def _session_rows(self, db):
         rows=db.execute("""SELECT * FROM mcp_pilot_grants
