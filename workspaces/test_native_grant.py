@@ -82,6 +82,43 @@ print(json.dumps(a('native_dispatch',x['check'])))
             plans.approve(db,self.pid,new,approval_ref="fixture");plans.activate(db,self.pid,new,expected_base=self.rev)
         finally:db.close()
         self.assertFalse(self.child(exact))
+    def test_actual_a6_claim_with_persisted_grant(self):
+        from dashboard.resource_admission import SharedAdmission
+        from dashboard.resource_final_admission import NativeGate
+        from dashboard.resource_intelligence import VERSION
+        now=time.time()
+        registry_data={"schema_version":VERSION,
+            "workers":[{"id":self.context["worker"],"authorized":True,"available":True,
+                "observed_at":now,"capabilities":["coding"],"data_classes":["synthetic"],
+                "disk_free_bytes":100*1024**3,"memory_free_percent":90,"cpu_busy_percent":5}],
+            "providers":[{"id":"codex","authorized":True,"auth_mode":"subscription",
+                "observed_at":now,"billing_observed_at":now,"extra_billing_disabled":True,
+                "quota_pool_id":"codex","capabilities":["coding"],"data_classes":["synthetic"]}],
+            "approvals":[{"approved":True,"project":self.pid,"worker":self.context["worker"],
+                "provider":"codex","capability":"coding","data_class":"synthetic",
+                "expires_at":now+60,"extra_spend_usd":0}]}
+        usage={"schema_version":"usage.v1","auth_mode":"chatgpt","plan":"plus",
+            "credit_state":{"hasCredits":False,"unlimited":False},"observations":[
+                {"provider":"codex","scope":"account","source":"codex_app_server",
+                 "quota_pool_id":"codex","metric":"used_percent","unit":"percent",
+                 "evidence":"quota","observed_at":now,"window_minutes":m,
+                 "window_end":now+600,"value":5} for m in (300,10080)]}
+        # Synthetic account facts only; real broker authority and real A6 DB.
+        shared=SharedAdmission(self.root/"a6.sqlite",lambda:registry_data,lambda:usage,self.auth)
+        gate=NativeGate(shared,self.task,self.context,self.request,self.auth,
+                        lambda provider:provider=="codex",lambda _:False)
+        self.assertTrue(gate(self.request))
+        tid=str(uuid.uuid4())
+        self.assertFalse(gate.claim("provider",self.request,tid))
+        self.assertTrue(gate.claim("launch",self.request,tid))
+        self.assertFalse(gate.claim("launch",self.request,tid))
+        self.assertTrue(self.child({**self.context,"request":self.request}))
+        db=sqlite3.connect(self.path)
+        try:self.assertTrue(broker.revoke(db,self.gid,now=time.time()))
+        finally:db.close()
+        self.assertFalse(gate.claim("worker",self.request,tid))
+        self.assertFalse(gate.claim("provider",self.request,tid))
+        self.assertEqual(len(shared.active()),1)
     def test_private_db_boundary(self):
         self.path.chmod(0o644)
         self.assertFalse(self.auth("native_dispatch",{**self.context,"request":self.request}))
