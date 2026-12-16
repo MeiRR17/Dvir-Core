@@ -263,7 +263,7 @@ class Dispatcher:
                 home=work/"home"
                 home.mkdir(mode=0o700)
                 dag=work/"workflow.yaml"
-                dag.write_text(compile_dag(definition,self.ledger.root,run,token),encoding="utf-8")
+                dag.write_text(compile_dag(definition,self.ledger.root,run,token,python=str(pathlib.Path(sys.executable).resolve(strict=True))),encoding="utf-8")
                 env={"PATH":"/opt/homebrew/bin:/usr/bin:/bin","HOME":str(home),
                      "DAGU_HOME":str(home),"TMPDIR":str(work),
                      "PYTHONPATH":str(pathlib.Path(__file__).resolve().parents[1]),
@@ -277,8 +277,12 @@ class Dispatcher:
                             raise PermissionError(denied or "launch authority lost")
                         from .integrated_fixture import assert_canonical
                         assert_canonical(self.ledger,db,run,token)
-                        p=subprocess.Popen([self.dagu,"start","--dagu-home",str(home),"--run-id",engine_ref,str(dag)],
-                            cwd=work,env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
+                        from workspaces.execution_containment import engine_command
+                        command,sandbox_env=engine_command(
+                            [self.dagu,"start","--dagu-home",str(home),"--run-id",engine_ref,str(dag)],
+                            self.ledger.root,work,env)
+                        p=subprocess.Popen(command,cwd=work,env=sandbox_env,stdin=subprocess.DEVNULL,
+                            stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
                     while p.poll() is None:
                         with self.ledger.connection() as db:
                             state=db.execute("SELECT state FROM runs WHERE id=?",(run,)).fetchone()[0]
