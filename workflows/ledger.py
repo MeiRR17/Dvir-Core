@@ -52,11 +52,11 @@ def guarded(db):
 def policy_denial(db, run):
     """Trusted local worker check, using the same exact grant as A4.
 
-    Unguarded disposable regression fixtures remain separate. A pilot DB
-    requires the integrated route and an unexpired exact immutable grant.
+    All dispatch requires an integrated route and exact unexpired grant.
+    Historical unguarded records are inert.
     """
     if not guarded(db):
-        return None
+        return "pilot grant schema missing"
     row=db.execute("""SELECT r.*,i.run_id AS integrated_run,i.stop_requested
         FROM runs r LEFT JOIN integration_links i ON i.run_id=r.id WHERE r.id=?""",(run,)).fetchone()
     if row is None or row["integrated_run"] is None or row["stop_requested"]:
@@ -79,16 +79,14 @@ def policy_denial(db, run):
 
 def deny_pending(db):
     """Sweep invalid grants before leasing or crash recovery; never revive them."""
-    if not guarded(db):
-        return
     rows=db.execute("""SELECT r.id,r.state,r.token,i.phase FROM runs r
         LEFT JOIN integration_links i ON i.run_id=r.id
-        WHERE r.state IN ('queued','paused','running','pause_requested','outcome_unknown','cancel_requested')""").fetchall()
+        WHERE r.state IN ('queued','running','pause_requested','outcome_unknown','cancel_requested')""").fetchall()
     for r in rows:
         reason=policy_denial(db,r["id"])
         if not reason:
             continue
-        if r["state"]=="outcome_unknown" and r["phase"]=="unknown":
+        if r["state"]=="outcome_unknown":
             continue # retain unknown effect and reservation; no blind retry
         # A known active lease/agent needs independent stop, even if grant expired.
         needs_stop=r["phase"] not in (None,"new","denied","stopped") or r["token"] is not None
@@ -211,6 +209,10 @@ class Ledger:
         with self.tx() as db:
             row = self.scoped(db,run,principal,project)
             state = row["state"]
+            if action=="resume" and db.execute("SELECT 1 FROM integration_links WHERE run_id=? AND lease_id IS NOT NULL",(run,)).fetchone():
+                raise PermissionError("canonical lease transfer unqualified")
+            if action=="pause" and state=="running":
+                raise PermissionError("active pause unqualified; use cancel")
             transitions = {("queued","pause"):"paused",("running","pause"):"pause_requested",
                            ("paused","resume"):"queued",("queued","cancel"):"canceled",
                            ("paused","cancel"):"canceled",("running","cancel"):"cancel_requested",
@@ -229,52 +231,12 @@ class Ledger:
             return target
 
     def reconcile(self, db):
-        # Called only by exclusive dispatcher. A stale child is fenced on every commit.
-        # No external effects are admitted by C001, so pure uncommitted steps can be retried.
-        rows = db.execute("SELECT id,state,token,deadline FROM runs WHERE token IS NOT NULL OR state='outcome_unknown'").fetchall()
-        for row in rows:
-            run = row["id"]
-            resource=db.execute("SELECT resource_contract,release_state FROM integration_links WHERE run_id=?",(run,)).fetchone()
-            if resource and resource["resource_contract"]=="a6-canonical-v1" and resource["release_state"]=="reserved":
-                # No fence transfer without independent old-engine quiescence.
-                # Keep the binding and reservation; state fences old children.
-                if row["state"]!="outcome_unknown":
-                    db.execute("UPDATE nodes SET state='outcome_unknown' WHERE run_id=? AND state='running'",(run,))
-                    db.execute("UPDATE integration_links SET phase='unknown' WHERE run_id=?",(run,))
-                    db.execute("UPDATE runs SET state='outcome_unknown',reason='old engine quiescence unverified' WHERE id=?",(run,))
-                    event(db,run,"outcome_unknown",{"reason":"canonical lease requires old engine quiescence"})
+        # No replay or fence transfer without independent old-process proof.
+        for row in db.execute("SELECT id,state FROM runs WHERE token IS NOT NULL OR state='outcome_unknown'").fetchall():
+            if row["state"] in TERMINAL or row["state"]=="outcome_unknown":
                 continue
-            if policy_denial(db,run):
-                continue # sweep/stop owns denied work; no replay
+            run=row["id"]
             db.execute("UPDATE nodes SET state='outcome_unknown' WHERE run_id=? AND state='running'",(run,))
-            db.execute("UPDATE runs SET state='outcome_unknown',token=NULL,reason='dispatcher interrupted' WHERE id=?",(run,))
-            if row["token"] is not None:
-                event(db,run,"outcome_unknown",{"previous":row["state"]})
-            exhausted = db.execute("SELECT id,attempts FROM nodes WHERE run_id=? AND state='outcome_unknown'",(run,)).fetchall()
-            definition = json.loads(db.execute("SELECT definition FROM runs WHERE id=?",(run,)).fetchone()[0])
-            qualified = digest(definition) == digest(fixture())
-            limits = {n["id"]:n["max_attempts"] for n in definition["nodes"]}
-            if not qualified:
-                continue
-            integration=db.execute("SELECT phase,release_state FROM integration_links WHERE run_id=?",(run,)).fetchone()
-            safe = all(n["attempts"] < limits[n["id"]] for n in exhausted)
-            if integration is not None:
-                phase=integration["phase"]
-                if phase in ("admission_started","session_creating","unknown"):
-                    continue
-                if (row["state"]=="cancel_requested" or not safe or time.time()>=row["deadline"]) and phase not in ("new","denied","completed","stopped"):
-                    continue
-            if row["state"]=="cancel_requested":
-                target="canceled"
-            elif not safe or time.time()>=row["deadline"]:
-                target="failed"
-            else:
-                target="paused" if row["state"]=="pause_requested" else "queued"
-            if target in ("failed","canceled"):
-                db.execute("UPDATE nodes SET state='interrupted' WHERE run_id=? AND state='outcome_unknown'",(run,))
-                db.execute("UPDATE runs SET state=?,reason=? WHERE id=?",(target,"fixture reconciliation; deadline or attempt limit" if target=="failed" else "fixture cancellation reconciled",run))
-                event(db,run,"reconciled",{"state":target,"basis":"fixture atomic ledger; no external effect"})
-                continue
-            db.execute("UPDATE nodes SET state='retry_pending' WHERE run_id=? AND state='outcome_unknown'",(run,))
-            db.execute("UPDATE runs SET state=?,reason=NULL WHERE id=?",(target,run))
-            event(db,run,"reconciled",{"state":target,"basis":"fixture atomic ledger only; stale token fenced"})
+            db.execute("UPDATE integration_links SET phase='unknown' WHERE run_id=? AND lease_id IS NOT NULL",(run,))
+            db.execute("UPDATE runs SET state='outcome_unknown',reason='old engine quiescence unverified' WHERE id=?",(run,))
+            event(db,run,"outcome_unknown",{"reason":"old engine quiescence unverified"})

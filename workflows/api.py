@@ -38,6 +38,10 @@ class WorkflowAPI:
         request=json.loads(canonical(request))
         exact(request["inputs"],("goal",))
         self._check(principal,project,"submit",request)
+        from .ledger import guarded
+        with self.ledger.connection() as db:
+            if not self.integrated or not guarded(db):
+                raise PermissionError("guarded integrated submission required")
         d=fixture()
         if request["workflow_id"]!=d["id"] or request["definition_digest"]!=digest(d):
             raise PermissionError("provider and resource admission not qualified")
