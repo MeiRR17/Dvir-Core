@@ -20,6 +20,16 @@ const base=origin.origin+'/refine/#/command/',storageKey='dvir-a1-pending-reques
  const response=await ctx.request.get(origin.origin+'/api/v2/command-center');
   assert.equal(response.status(),200);assert.match(response.headers()['cache-control']||'',/\bno-store\b/i);
   const initial=await response.json();assert.equal(initial.schema_version,'2.0');assert.equal(initial.execution_mode,'synthetic');assert.equal(initial.capabilities.approve,false);assert.equal(initial.approvals.length,0);assert.equal(initial.projects.projects.length,1);assert.deepEqual(initial.projects.edges,[]);assert.equal(initial.resources.reserved_jobs,0);assert.equal(initial.capabilities.submit,true);
+  // Exact built static assets must be served, not routed into the API guard.
+  phase='static assets and denied routes';
+  const html=await ctx.request.get(origin.origin+'/refine/');assert.equal(html.status(),200);
+  const assets=[...(await html.text()).matchAll(/(?:src|href)="(\/refine\/assets\/[A-Za-z0-9_.-]+\.(?:js|css))"/g)].map(m=>m[1]);
+  assert.ok(assets.some(a=>a.endsWith('.js'))&&assets.some(a=>a.endsWith('.css')));
+  for(const asset of assets){const res=await ctx.request.get(origin.origin+asset);assert.equal(res.status(),200);assert.match(res.headers()['content-type']||'',asset.endsWith('.js')?/javascript/:/text\/css/);assert.ok((await res.body()).length>0)}
+  for(const path of ['/refine/assets/bad%2Fname.js','/refine/assets/index.js?alias=1','/api/status','/api/control-token','/api%2Fv2/command-center']){
+    const res=await ctx.request.get(origin.origin+path);assert.ok([400,403,404].includes(res.status()),'unexpected allowed route '+path);
+  }
+  console.log('PASS built JS/CSS and malformed static/legacy route rejection');
   const workflow=initial.workflows.find(w=>w.id==='P01-fixture'&&w.enabled);
   assert.ok(workflow);const project=initial.projects.projects.find(p=>workflow.project_ids.includes(p.project_id));
   const agent=initial.agents.find(a=>a.available&&workflow.agent_ids.includes(a.id));assert.ok(project&&agent);
@@ -53,16 +63,22 @@ const base=origin.origin+'/refine/#/command/',storageKey='dvir-a1-pending-reques
   await ctx.setOffline(true);await p.getByText('הנתונים אינם עדכניים; פעולות שינוי מושבתות.').waitFor({timeout:15000});
   assert.equal(await p.getByRole('button',{name:'בקש ביטול'}).isDisabled(),true);
   await ctx.setOffline(false);
+  phase='terminal '+mode;
   if(mode==='cancel'){
    const b=p.getByRole('button',{name:'בקש ביטול'});await b.waitFor();await b.click({timeout:15000});
    await p.locator('.dc-panel .dc-item').first().getByText('canceled',{exact:true}).waitFor({timeout:90000});
   }else{
    await p.locator('.dc-panel .dc-item').first().getByText('succeeded',{exact:true}).waitFor({timeout:90000});
-   assert.ok(await p.locator('details').count()>0,'expected authoritative artifact receipts');
+   await p.locator('details').nth(5).waitFor({timeout:15000});assert.equal(await p.locator('details').count(),6);
+   const status=await ctx.request.get(origin.origin+'/api/v2/workflow-runs/'+canonical);assert.equal(status.status(),200);
+   const run=await status.json();const receipt=await ctx.request.get(origin.origin+'/api/v2/workflow-runs/'+canonical+'/artifacts?after=0&limit=50');assert.equal(receipt.status(),200);
+   const items=(await receipt.json()).items;assert.equal(items.length,6);
+   for(const item of items){const node=run.nodes.find(n=>n.id===item.node_id);assert.equal(node.output_digest,item.sha256);const row=p.locator('details').filter({hasText:item.node_id+' · SHA-256'});await row.locator('summary').click();assert.ok((await row.innerText()).includes(item.sha256));assert.notEqual(await row.locator('pre').innerText(),'לא זמין')}
+   console.log('PASS six authoritative artifact receipts rendered');
   }
   const events=await p.locator('.dc-events li').allTextContents();assert.ok(events.length>0);assert.equal(new Set(events.map(x=>x.split(' · ')[0])).size,events.length);
   const final=await ctx.request.get(origin.origin+'/api/v2/command-center');assert.equal(final.status(),200);
-  const runs=(await final.json()).runs.filter(r=>r.run_id===canonical);assert.equal(runs.length,1);
+  const finalData=await final.json();const runs=finalData.runs.filter(r=>r.run_id===canonical);assert.equal(runs.length,1);assert.equal(finalData.runs.length,1);assert.equal(finalData.resources.reserved_jobs,0);
   assert.deepEqual(await p.evaluate(()=>caches.keys()),[]);
   console.log('PASS shared A4 HTTP pilot '+mode+', dropped real acknowledgment, one POST, scoped recovery, reload, reconnect, authoritative event receipts');
  }finally{await browser.close()}
