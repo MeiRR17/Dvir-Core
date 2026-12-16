@@ -39,6 +39,19 @@ def _schema(db):
         definition_digest TEXT NOT NULL, worker TEXT NOT NULL, provider TEXT NOT NULL,
         lease TEXT NOT NULL UNIQUE, native_task TEXT UNIQUE, turn TEXT,
         state TEXT NOT NULL CHECK(state IN ('reserved','dispatching','submitted','unknown','released')))""")
+    db.execute("""CREATE TABLE IF NOT EXISTS canonical_terminal_receipts(
+        task TEXT PRIMARY KEY, lease TEXT UNIQUE NOT NULL, run TEXT NOT NULL,
+        fence TEXT NOT NULL, engine TEXT NOT NULL, terminal_state TEXT NOT NULL,
+        verified_at REAL NOT NULL)""")
+    db.execute("""CREATE TRIGGER IF NOT EXISTS canonical_release_guard
+        BEFORE UPDATE OF state ON leases
+        WHEN OLD.state='reserved' AND NEW.state<>'reserved'
+        AND EXISTS(SELECT 1 FROM resource_run_bindings b WHERE b.lease=OLD.lease)
+        AND NOT EXISTS(SELECT 1 FROM canonical_terminal_receipts t
+            JOIN resource_run_bindings b ON b.task=t.task AND b.lease=t.lease
+            AND b.run=t.run AND b.fence=t.fence AND b.engine=t.engine
+            WHERE t.lease=OLD.lease)
+        BEGIN SELECT RAISE(ABORT,'independent canonical terminal receipt required'); END""")
 
 def _canonical(db,run,fence,engine,*,execution=True):
     if not _uuid(run) or not isinstance(fence,str) or not HEX.fullmatch(fence) or not isinstance(engine,str) or not HEX.fullmatch(engine):
@@ -137,10 +150,15 @@ class CanonicalAdmission(SharedAdmission):
         if link["phase"] in ("unknown","admission_started","session_creating","session_ready","submitted"):
             return False
         if row["state"]=="succeeded" and (link["phase"]!="completed" or syn is None or syn[0]!="completed"):return False
+        if not db.execute("SELECT 1 FROM leases WHERE task=? AND lease=? AND worker=? AND provider='fixture' AND state='reserved'",
+                          (b["task"],b["lease"],b["worker"])).fetchone():return False
         if verify({**dict(b),"terminal_state":row["state"]}) is not True:return False
+        _schema(db)
+        db.execute("INSERT INTO canonical_terminal_receipts VALUES(?,?,?,?,?,?,?)",
+                   (b["task"],b["lease"],run,fence,engine,row["state"],time.time()))
         changed=db.execute("UPDATE leases SET state='released' WHERE task=? AND lease=? AND state='reserved'",
                            (b["task"],b["lease"])).rowcount
-        if changed!=1:return False
+        if changed!=1:raise AdmissionDenied("canonical settlement lost reservation")
         db.execute("UPDATE resource_run_bindings SET state='released' WHERE task=?",(b["task"],))
         db.execute("UPDATE integration_links SET release_state='released' WHERE run_id=?",(run,))
         event(db,run,"resource_released",{"task_id":b["task"],"terminal_state":row["state"],"engine_ref":engine})

@@ -136,9 +136,10 @@ class Router:
         try:
             # Native receipts have a dedicated independently verified settlement
             # path. A legacy boolean or SharedAdmission callback cannot release.
-            has=self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='resource_native_receipts'").fetchone()
-            if has and self.db.execute("SELECT 1 FROM resource_native_receipts WHERE lease=?",(lease,)).fetchone():
-                self.db.rollback();return False
+            for table in ("resource_native_receipts","resource_run_bindings"):
+                has=self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone()
+                if has and self.db.execute("SELECT 1 FROM "+table+" WHERE lease=?",(lease,)).fetchone():
+                    self.db.rollback();return False
             changed=self.db.execute("UPDATE leases SET state='released' WHERE lease=? AND state='reserved'",(lease,)).rowcount==1
             self.db.commit();return changed
         except BaseException:

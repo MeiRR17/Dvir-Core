@@ -89,6 +89,24 @@ class CanonicalTests(unittest.TestCase):
             self.assertTrue(reopened.settle_fixture_in_transaction(db,self.r,self.f,self.e,lambda _:True))
         self.assertEqual(reopened.active(),[])
         self.assertEqual(self.reserve(self.make_run())["status"],"reserved")
+    def test_canonical_generic_release_denied(self):
+        from dashboard.resource_intelligence import Router
+        import sqlite3
+        decision=self.reserve()
+        r=Router(self.ledger.path)
+        try:
+            self.assertFalse(r.release(decision["lease"],confirmed_terminal=True))
+            self.assertFalse(self.gate.settle(decision["task"],{},lambda _:True))
+            with self.assertRaises(sqlite3.IntegrityError):
+                r.db.execute("UPDATE leases SET state='released' WHERE lease=?",(decision["lease"],))
+        finally:r.close()
+        with self.ledger.tx() as db:
+            db.execute("UPDATE runs SET state='canceled' WHERE id=?",(self.r,))
+            self.assertFalse(self.gate.settle_fixture_in_transaction(db,self.r,self.f,self.e,lambda _:False))
+            self.assertTrue(self.gate.settle_fixture_in_transaction(db,self.r,self.f,self.e,lambda _:True))
+            receipt=db.execute("SELECT lease,run,fence,engine FROM canonical_terminal_receipts").fetchone()
+            self.assertEqual(tuple(receipt),(decision["lease"],self.r,self.f,self.e))
+        self.assertEqual(self.gate.active(),[])
     def test_cancel_requested_holds(self):
         self.reserve()
         with self.ledger.tx() as db:
