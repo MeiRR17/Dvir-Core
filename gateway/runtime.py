@@ -262,10 +262,25 @@ def verified_resume(task_id,provider,scope):
         raise ValueError("invalid resume workspace")
     return prev
 
+def require_native_execution():
+    """SEC-004/005 commissioning boundary, not a configurable allow switch.
+
+    At this source pin no cross-process verifier of the authenticated native
+    grant and A6 reservation exists. The synthetic pilot grant is NOT a native
+    grant, a NativeGate callback/receipt alone is NOT revocation proof, and the
+    legacy CLI read-only sandbox has failed the outside-read sentinel.
+    Do not enable until A0/A6/A8/A3 integrate and independently qualify an exact
+    durable grant, active lease, worker fence and supported isolation.
+    No caller input, environment variable or billing observation can open it.
+    """
+    raise PermissionError("native execution uncommissioned: verified grant, A6 lease and isolation required")
+
 def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=None, _task_id=None):
     if provider not in MODEL or effort not in EFFORT[provider]:raise ValueError("unsupported provider or effort; no fallback")
     if scope not in ("public","synthetic") or not reason.strip() or not 0<len(prompt)<=24000:raise ValueError("explicit reason and approved context required")
     if any(os.environ.get(k) for k in BAD_ENV):raise ValueError("credential/provider override present")
+    # Deny before any provider subprocess, quota probe, task write or lock.
+    require_native_execution()
     if _task_id and cancellation_requested(_task_id):return {"status":"cancelled"}
     # One concurrent turn per provider, across MCP and CLI invocations.
     with open(ROOT/"locks"/provider,"a") as lock:
@@ -297,6 +312,8 @@ def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=No
             if prev:args+=[prev["session_id"]]
         args+=["-"]
         try:
+            # Mandatory recheck at the actual provider process creation boundary.
+            require_native_execution()
             p=subprocess.Popen(args,cwd=cwd,env=env(),stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True)
             out=collect_output(p, "Text-only consultation. Do not use tools or access files.\n"+prompt, d)
             texts=[];observed=set();sid=None;done=False;unexpected=False;quota=[];provider_error=None

@@ -1,0 +1,62 @@
+name: A2 CYCLE-004 mandatory native safety
+on:
+  pull_request:
+    branches: [integration/cycle-003-qualification]
+    paths:
+      - 'gateway/**'
+      - '.github/workflows/a2-cycle004.yml'
+permissions:
+  contents: read
+jobs:
+  gateway:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      PYTHONPATH: gateway:dashboard:.
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Exact checkout and no-inference regressions
+        run: |
+          git rev-parse HEAD
+          python3 -m unittest discover -s gateway -p 'test_*.py' -v
+          python3 gateway/budget_policy.py -v
+          python3 -m unittest dashboard.test_final_resource_admission.NativeTests -v
+  sentinel:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Download pinned official CLI into disposable runner temp only
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$(uname -m)" in
+            arm64) arch=aarch64; sha=256570f8e2078e860bf28b03edd0f4494f30423a7ac87dfd6c4ea1263b263c3d ;;
+            x86_64) arch=x86_64; sha=35674209c472b04fb458ca4d02f46652b29de25d537cd7eea3cf21b8031e3356 ;;
+            *) exit 2 ;;
+          esac
+          f="$RUNNER_TEMP/codex-pinned.tar.gz"
+          curl -fLsS --max-time 180 "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-$arch-apple-darwin.tar.gz" -o "$f"
+          printf '%s  %s\n' "$sha" "$f" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/codex-pinned"
+          tar -xzf "$f" -C "$RUNNER_TEMP/codex-pinned"
+          test -x "$RUNNER_TEMP/codex-pinned/codex-$arch-apple-darwin"
+          echo "CODEX_BINARY=$RUNNER_TEMP/codex-pinned/codex-$arch-apple-darwin" >> "$GITHUB_ENV"
+      - name: Exact same legacy negative then restrictive native permission profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          set +e
+          python3 gateway/a2_sentinel_qualification.py --binary "$CODEX_BINARY" --legacy
+          code=$?
+          set -e
+          test "$code" = 1
+          python3 gateway/a2_sentinel_qualification.py --binary "$CODEX_BINARY"

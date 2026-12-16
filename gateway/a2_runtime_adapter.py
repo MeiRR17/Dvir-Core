@@ -59,6 +59,9 @@ class ExistingGateway:
     def model(self, provider):
         return self.runtime.MODEL[provider]
     def submit(self, provider, prompt, reason, scope, effort, previous):
+        # Before read-only account probes or consuming an A6 lease: the actual
+        # native process boundary must be commissioned. Fixture backends unchanged.
+        self.runtime.require_native_execution()
         if not self.admission(provider):
             raise PermissionError("native subscription admission denied")
         exact_request = {"provider": provider, "model": self.model(provider), "scope": scope,

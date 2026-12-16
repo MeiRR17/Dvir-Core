@@ -12,6 +12,8 @@ def agent_submit(provider, prompt, reason, scope, effort="xhigh", resume_task=No
         raise ValueError("credential/provider override present")
     if resume_task:
         r.verified_resume(resume_task,provider,scope)
+    # Never allocate/launch a worker from an unverified direct request.
+    r.require_native_execution()
     tid=str(uuid.uuid4())
     d={"task_id":tid,"provider":provider,"requested_model":r.MODEL[provider],
        "scope":scope,"effort":effort,"reason":reason,"status":"queued","execution_kind":"queued_worker","submitted_at":time.time()}
@@ -19,6 +21,7 @@ def agent_submit(provider, prompt, reason, scope, effort="xhigh", resume_task=No
     args={"provider":provider,"prompt":prompt,"reason":reason,"scope":scope,"effort":effort,
           "resume_task":resume_task,"_task_id":tid}
     try:
+        r.require_native_execution()
         p=subprocess.Popen([sys.executable,str(pathlib.Path(__file__).resolve()),"worker",tid],
             stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
             start_new_session=True,env=r.env())
@@ -29,6 +32,8 @@ def agent_submit(provider, prompt, reason, scope, effort="xhigh", resume_task=No
     return {"task_id":tid,"status":"submitted","provider":provider}
 
 def worker(tid):
+    # Standalone worker CLI / forged queued record is not authority.
+    r.require_native_execution()
     r.setup()
     with open(r.ROOT/"locks"/("job-"+str(uuid.UUID(tid))),"a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -36,6 +41,7 @@ def worker(tid):
         try:
             a=json.load(sys.stdin)
             if a.get("_task_id")!=tid:raise ValueError("task mismatch")
+            r.require_native_execution()
             result=r.agent_prompt(**a)
             # Blocked/pre-start cancelled results do not create a runtime record.
             if "task_id" not in result:
