@@ -108,10 +108,9 @@ class PilotTests(unittest.TestCase):
         with Ledger(self.root).tx() as db:
             db.execute("UPDATE mcp_pilot_grants SET expires=0")
         with patch("workflows.runtime.subprocess.Popen") as launch:
-            with self.assertRaises(sqlite3.IntegrityError):
-                Dispatcher(Ledger(self.root),"/usr/bin/true").run_next()
+            self.assertIsNone(Dispatcher(Ledger(self.root),"/usr/bin/true").run_next())
             launch.assert_not_called()
-        self.assertEqual(Ledger(self.root).state(run)["state"],"queued")
+        self.assertEqual(Ledger(self.root).state(run)["state"],"failed")
 
     def test_revoked_worker_cannot_start_or_commit(self):
         run=self.submit()
@@ -120,8 +119,8 @@ class PilotTests(unittest.TestCase):
         with ledger.tx() as db:
             db.execute("UPDATE runs SET state='running',token=? WHERE id=?",(token,run))
         revoke_fixture_grant(self.root,self.req["idempotency_key"])
-        with self.assertRaises(sqlite3.IntegrityError):
-            execute_step(ledger,run,token,"plan")
+        from workflows.runtime import BLOCKED
+        self.assertEqual(execute_step(ledger,run,token,"plan"),BLOCKED)
         self.assertEqual(ledger.state(run)["nodes"][0]["attempts"],0)
         with self.assertRaises(sqlite3.IntegrityError):
             with ledger.tx() as db:

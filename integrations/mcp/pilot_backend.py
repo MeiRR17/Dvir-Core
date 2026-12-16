@@ -92,7 +92,7 @@ def validate_request(req):
         raise ValueError("invalid fixture goal")
     if req["input_digest"] != digest(inputs):
         raise PermissionError("input digest mismatch")
-    return digest({"definition": definition, "goal": goal})
+    return digest({"definition": definition, "goal": goal, "mode":"integrated-fixture"})
 
 def provision_fixture_grant(root, token, req, expires):
     """Trusted launcher/test only, not exposed by the MCP server."""
@@ -117,7 +117,8 @@ def revoke_fixture_grant(root, key):
         db.execute("UPDATE mcp_pilot_grants SET revoked=1 WHERE request_key=?", (key,))
         # A queued revoked request is never leased. This is policy denial,
         # not a user cancellation or proof of stopping an active process.
-        for row in db.execute("SELECT id FROM runs WHERE request_key=? AND state='queued'",(key,)).fetchall():
+        for row in db.execute("""SELECT r.id FROM runs r LEFT JOIN integration_links i ON i.run_id=r.id
+            WHERE r.request_key=? AND r.state='queued' AND (i.phase IS NULL OR i.phase='new')""",(key,)).fetchall():
             db.execute("UPDATE runs SET state='failed',reason='pilot grant revoked' WHERE id=?",(row["id"],))
             event(db,row["id"],"failed",{"reason":"pilot grant revoked"})
 
@@ -148,7 +149,7 @@ class PilotBackend:
             if not db.execute("SELECT 1 FROM mcp_pilot_grants WHERE session_hash=? AND principal=? AND project=? AND revoked=0 AND expires>?",
                               (self._hash, PRINCIPAL, PROJECT, time.time())).fetchone():
                 raise PermissionError("pilot session unavailable")
-        self.api = WorkflowAPI(self.ledger, self.authorize)
+        self.api = WorkflowAPI(self.ledger, self.authorize, integrated=True)
 
     def authorize(self, principal, project, operation, target):
         # This callback is only a structural preflight. Authority is checked
@@ -185,7 +186,7 @@ class PilotBackend:
             definition = json.loads(row["definition"])
             if (row["definition_digest"], digest(definition), definition["version"],
                 digest({"goal": row["goal"]}), row["request_digest"],
-                digest({"definition":definition,"goal":row["goal"]})) != (
+                digest({"definition":definition,"goal":row["goal"],"mode":"integrated-fixture"})) != (
                 grant["definition_digest"],grant["definition_digest"],grant["workflow_version"],
                 grant["input_digest"],grant["request_digest"],grant["request_digest"]):
                 raise PermissionError("run binding invalid")
