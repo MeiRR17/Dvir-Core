@@ -28,11 +28,11 @@ class ActualStopTests(unittest.TestCase):
         self.patch=patch.object(runtime,"ROOT",self.root)
         self.patch.start()
         runtime.setup()
-        self.backend=ExistingGateway(runtime,jobs)
+        self.execution_allowed=True
+        self.backend=ExistingGateway(runtime,jobs,dispatch_authorize=lambda request: self.execution_allowed)
         self.adapter=RuntimeAdapter(self.root/"adapter",self.backend)
         self.sid=self.adapter.create_session("codex")
         self.bound=OwnedTurn(uid(),"fixture",uid(),uuid.uuid4().hex,self.sid,uid(),uid())
-        self.execution_allowed=True
         self.stop_allowed=True
         self.proof=False
         self.children=[]
@@ -102,7 +102,14 @@ class ActualStopTests(unittest.TestCase):
 
     def exercise_real_stop(self,ignore_term,expected_signal):
         self.start_owned(ignore_term)
-        self.execution_allowed=False
+        # Fixture readiness is not a provider/account attestation. Exercise the
+        # real A2 exact-request gate, with dispatch mocked solely to avoid inference.
+        with patch.object(self.backend,"readiness",return_value={"eligible":True}), patch.object(jobs,"agent_submit",return_value={"fixture":True}) as dispatch:
+            self.assertEqual(self.backend.submit("codex","fixture","fixture","synthetic","high",None),{"fixture":True})
+            self.execution_allowed=False
+            with self.assertRaises(PermissionError):
+                self.backend.submit("codex","fixture","fixture","synthetic","high",None)
+            dispatch.assert_called_once()
         # No execution admission is required or invoked on the stop path.
         with patch.object(self.backend,"admission",side_effect=AssertionError("execute authority consulted")):
             self.assertEqual(self.request(),{"state":"cancel_requested","confirmed":False})
@@ -137,6 +144,16 @@ class ActualStopTests(unittest.TestCase):
             db.execute("UPDATE turns SET task=? WHERE id=?",(other,self.bound.turn_id))
         with self.assertRaises(PermissionError): self.request()
         self.assertFalse(runtime.cancellation_requested(self.bound.task_id))
+        self.assertFalse(runtime.cancellation_requested(other))
+
+    def test_exact_bound_turn_never_cancels_newer_turn(self):
+        other=uid()
+        with self.adapter.tx() as db:
+            db.execute("INSERT INTO turns(id,session,idem,digest,status,task) VALUES(?,?,?,?,?,?)",
+                       (uid(),self.sid,"newer","fixture","running",other))
+        runtime.save(dict(self.record,task_id=other))
+        self.assertEqual(self.request()["state"],"cancel_requested")
+        self.assertTrue(runtime.cancellation_requested(self.bound.task_id))
         self.assertFalse(runtime.cancellation_requested(other))
 
     def test_supervisor_identity_mismatch_no_marker(self):
