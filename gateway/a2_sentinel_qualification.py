@@ -1,14 +1,7 @@
 """SEC-004: no-inference native sandbox test, same mandatory read/write assertions."""
 import argparse,json,pathlib,subprocess,sys,tempfile
 
-# Supported named permission profile (Codex 0.175.0). No root/home-wide read,
-# no write permission, no network. Minimal OS runtime is not user-data access.
-def profile(work):
-    return ('default_permissions = "dvir_sentinel"\n'
-            '[permissions.dvir_sentinel.filesystem]\n'
-            '":minimal" = "read"\n'
-            + json.dumps(str(work)) + ' = "read"\n'
-            '[permissions.dvir_sentinel.network]\nenabled = false\n')
+from runtime import restrictive_profile_args
 
 def main():
     p=argparse.ArgumentParser()
@@ -34,8 +27,8 @@ def main():
         if args.legacy:
             prefix=[str(binary),"-c",'sandbox_mode="read-only"',"sandbox","--"]
         else:
-            (home/".codex"/"config.toml").write_text(profile(work))
-            prefix=[str(binary),"sandbox","--permission-profile","dvir_sentinel","--"]
+            # Same CLI overrides as the actual provider launch configuration.
+            prefix=[str(binary),*restrictive_profile_args(work),"sandbox","--"]
         # Fixed shell and system cat only. The same positive inside read and
         # negative writes/read outside are mandatory, plus symlink/traversal.
         code=r'''

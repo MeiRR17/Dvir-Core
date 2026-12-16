@@ -273,6 +273,21 @@ def verified_resume(task_id,provider,scope):
         raise ValueError("invalid resume workspace")
     return prev
 
+def restrictive_profile_args(work):
+    """Exact Codex named tool-sandbox profile, shared with the sentinel probe.
+
+    This restricts tool file access; it does not certify outer CLI or credential
+    containment. A commissioned native controller is still required.
+    """
+    work=pathlib.Path(work)
+    st=work.lstat()
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077:
+        raise PermissionError("private owned workspace required")
+    path=json.dumps(str(work.resolve(strict=True)),ensure_ascii=False)
+    return ["-c",'default_permissions="dvir_sentinel"',
+            "-c",'permissions.dvir_sentinel.filesystem={":minimal"="read",'+path+'="read"}',
+            "-c","permissions.dvir_sentinel.network.enabled=false"]
+
 def exact_native_request(provider,prompt,reason,scope,effort,previous):
     from hashlib import sha256
     raw=json.dumps((prompt,reason,scope,effort,previous),ensure_ascii=False,separators=(",",":"))
@@ -330,7 +345,7 @@ def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=No
         reasons=denial_reasons(evidence,entitlement_probe=True)
         if not a.get("ok") or reasons:return {"status":"blocked","reasons":list(reasons),"subscription_auth":a.get("ok")}
         # Admission is a bounded explicit entitlement probe until exact response metadata verified.
-        # Never grants automatic project/filesystem access; CLI native sandbox is not full read isolation.
+        # Named tool sandbox does not certify outer CLI/credential containment.
         prev=verified_resume(resume_task,provider,scope) if resume_task else None
         task_id=str(uuid.UUID(_task_id)) if _task_id else str(uuid.uuid4()); cwd=ROOT/"work"/(prev["work_id"] if prev else task_id);cwd.mkdir(mode=0o700,exist_ok=True)
         d={"task_id":task_id,"provider":provider,"requested_model":MODEL[provider],"effort":effort,"reason":reason,"scope":scope,"work_id":cwd.name,"status":"running","execution_kind":"queued_worker" if _task_id else "synchronous","started_at":time.time(),"quota_source":u.get("source"),"billing_evidence":"provider-specific official UI observation; expires after 24 hours"}
@@ -340,7 +355,7 @@ def agent_prompt(provider, prompt, reason, scope, effort="xhigh", resume_task=No
             args=[BIN[provider],"--safe-mode","--setting-sources","","--strict-mcp-config","--mcp-config",'{"mcpServers":{}}',"--no-chrome","--tools","","--permission-mode","dontAsk","--model",MODEL[provider],"--effort",effort,"--output-format","stream-json","--verbose","--print"]
             if prev:args+=["--resume",prev["session_id"]]
         else:
-            args=[BIN[provider],"-a","never","-s","read-only","exec"]
+            args=[BIN[provider],"-a","never",*restrictive_profile_args(cwd),"exec"]
             if prev:args+=["resume"]
             args+=["--ignore-user-config","--ignore-rules","--skip-git-repo-check","-m",MODEL[provider],"-c",'model_reasoning_effort="'+effort+'"',"--json"]
             if prev:args+=[prev["session_id"]]

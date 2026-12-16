@@ -4,7 +4,7 @@ from unittest.mock import patch,Mock
 import runtime as r
 import jobs
 from a2_runtime_adapter import ExistingGateway
-from a2_sentinel_qualification import profile
+from runtime import restrictive_profile_args
 
 class MandatoryNative(unittest.TestCase):
     def setUp(self):
@@ -63,10 +63,12 @@ class MandatoryNative(unittest.TestCase):
         req=r.exact_native_request("codex","fixture","test","synthetic","high",None)
         self.assertEqual(req["request_digest"],digest("fixture","test","synthetic","high",None))
     def test_profile_minimum_read_only_no_network(self):
-        s=profile(self.root/"workspace")
-        self.assertIn('":minimal" = "read"',s)
-        self.assertIn(json.dumps(str(self.root/"workspace"))+' = "read"',s)
-        self.assertIn('enabled = false',s)
+        work=self.root/"workspace";work.mkdir(mode=0o700)
+        s=" ".join(restrictive_profile_args(work))
+        self.assertIn('default_permissions="dvir_sentinel"',s)
+        self.assertIn('":minimal"="read"',s)
+        self.assertIn(json.dumps(str(work.resolve()))+'="read"',s)
+        self.assertIn('network.enabled=false',s)
         self.assertNotIn('":root"',s)
-        self.assertNotIn('= "write"',s)
+        self.assertNotIn('="write"',s)
 if __name__=="__main__":unittest.main()
