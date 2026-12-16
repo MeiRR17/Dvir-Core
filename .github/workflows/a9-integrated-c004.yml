@@ -13,14 +13,14 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - name: Verify exact source and test-only diff
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = "12a711fc9f059ba11cbb6e0c13b108a6025a75e2"
-          git diff --name-only HEAD^ HEAD
-          test -z "$(git diff --name-only HEAD^ HEAD | grep -v -E '^planning/(test_a9_integrated_c004.py|a9_c004_harness.py|A9_CYCLE_004_QUALIFICATION.md)$|^\.github/workflows/a9-integrated-c004.yml$' || true)"
+          git merge-base --is-ancestor "12a711fc9f059ba11cbb6e0c13b108a6025a75e2" HEAD
+          git diff --name-only 12a711fc9f059ba11cbb6e0c13b108a6025a75e2 HEAD
+          test -z "$(git diff --name-only 12a711fc9f059ba11cbb6e0c13b108a6025a75e2 HEAD | grep -v -E '^planning/(test_a9_integrated_c004.py|a9_c004_harness.py|A9_CYCLE_004_QUALIFICATION.md)$|^\.github/workflows/a9-integrated-c004.yml$' || true)"
       - name: Original seven plus C003 independent gates and protected preview gates
         run: python3 -m unittest -v planning.test_a9_integrated_c004
       - name: Release crash and recovery tests
@@ -34,21 +34,21 @@ jobs:
         run: PYTHONPATH=gateway:shared python3 -m unittest discover -s gateway -p 'test_a2_native*.py' -v
       - name: Resource reservation regression
         if: ${{ always() && !cancelled() }}
-        run: PYTHONPATH=.:dashboard:shared python3 -m unittest discover -s dashboard -p 'test_resource_admission.py' -v
+        run: PYTHONPATH=.:dashboard:gateway:shared python3 -m unittest discover -s dashboard -p 'test_resource_admission.py' -v
   dagu:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - name: Verify exact source and test-only diff
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = "12a711fc9f059ba11cbb6e0c13b108a6025a75e2"
-          git diff --name-only HEAD^ HEAD
-          test -z "$(git diff --name-only HEAD^ HEAD | grep -v -E '^planning/(test_a9_integrated_c004.py|a9_c004_harness.py|A9_CYCLE_004_QUALIFICATION.md)$|^\.github/workflows/a9-integrated-c004.yml$' || true)"
+          git merge-base --is-ancestor "12a711fc9f059ba11cbb6e0c13b108a6025a75e2" HEAD
+          git diff --name-only 12a711fc9f059ba11cbb6e0c13b108a6025a75e2 HEAD
+          test -z "$(git diff --name-only 12a711fc9f059ba11cbb6e0c13b108a6025a75e2 HEAD | grep -v -E '^planning/(test_a9_integrated_c004.py|a9_c004_harness.py|A9_CYCLE_004_QUALIFICATION.md)$|^\.github/workflows/a9-integrated-c004.yml$' || true)"
       - name: Verify official Dagu 2.27.0 archive and binary
         run: |
           curl --fail --location --silent --show-error --max-time 120 'https://github.com/dagucloud/dagu/releases/download/v2.27.0/dagu_2.27.0_linux_amd64.tar.gz' -o "$RUNNER_TEMP/dagu.tar.gz"
@@ -76,14 +76,14 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - name: Verify exact source and test-only diff
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = "12a711fc9f059ba11cbb6e0c13b108a6025a75e2"
-          git diff --name-only HEAD^ HEAD
-          test -z "$(git diff --name-only HEAD^ HEAD | grep -v -E '^planning/(test_a9_integrated_c004.py|a9_c004_harness.py|A9_CYCLE_004_QUALIFICATION.md)$|^\.github/workflows/a9-integrated-c004.yml$' || true)"
+          git merge-base --is-ancestor "12a711fc9f059ba11cbb6e0c13b108a6025a75e2" HEAD
+          git diff --name-only 12a711fc9f059ba11cbb6e0c13b108a6025a75e2 HEAD
+          test -z "$(git diff --name-only 12a711fc9f059ba11cbb6e0c13b108a6025a75e2 HEAD | grep -v -E '^planning/(test_a9_integrated_c004.py|a9_c004_harness.py|A9_CYCLE_004_QUALIFICATION.md)$|^\.github/workflows/a9-integrated-c004.yml$' || true)"
       - name: Verify official Dagu 2.27.0 archive and binary
         run: |
           curl --fail --location --silent --show-error --max-time 120 'https://github.com/dagucloud/dagu/releases/download/v2.27.0/dagu_2.27.0_linux_amd64.tar.gz' -o "$RUNNER_TEMP/dagu.tar.gz"
