@@ -74,7 +74,7 @@ def session_hash(token):
         raise PermissionError("pilot session unavailable")
     return hashlib.sha256(token.encode("ascii")).hexdigest()
 
-def validate_request(req):
+def validate_request(req, *, integrated=False):
     if type(req) is not dict or set(req) != FIELDS:
         raise ValueError("exact bound submission required")
     definition = fixture()
@@ -92,11 +92,11 @@ def validate_request(req):
         raise ValueError("invalid fixture goal")
     if req["input_digest"] != digest(inputs):
         raise PermissionError("input digest mismatch")
-    return digest({"definition": definition, "goal": goal})
+    return digest({"definition": definition, "goal": goal, **({"mode":"integrated-fixture"} if integrated else {})})
 
-def provision_fixture_grant(root, token, req, expires):
+def provision_fixture_grant(root, token, req, expires, *, integrated=False):
     """Trusted launcher/test only, not exposed by the MCP server."""
-    fingerprint = validate_request(req)
+    fingerprint = validate_request(req, integrated=integrated)
     hashed = session_hash(token)
     now = time.time()
     if type(expires) not in (int, float) or not math.isfinite(expires) or not now < expires <= now + 3600:
@@ -138,17 +138,74 @@ class GuardedLedger(Ledger):
             check(db)
 
 class PilotBackend:
-    def __init__(self, root, token):
+    def __init__(self, root, token, *, integrated=False):
+        if type(integrated) is not bool:
+            raise ValueError("invalid pilot mode")
+        self.integrated = integrated
         self._hash = session_hash(token)
         self.ledger = GuardedLedger(root)
         # Fail closed if an approved launcher has not created the grant schema.
         with self.ledger.connection() as db:
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='mcp_pilot_grants'").fetchone() is None:
                 raise PermissionError("pilot not provisioned")
-            if not db.execute("SELECT 1 FROM mcp_pilot_grants WHERE session_hash=? AND principal=? AND project=? AND revoked=0 AND expires>?",
-                              (self._hash, PRINCIPAL, PROJECT, time.time())).fetchone():
+            if not self._session_rows(db):
                 raise PermissionError("pilot session unavailable")
-        self.api = WorkflowAPI(self.ledger, self.authorize)
+        self.api = WorkflowAPI(self.ledger, self.authorize, integrated=integrated)
+
+    def _fingerprint(self, goal):
+        return digest({"definition":fixture(),"goal":goal,
+                       **({"mode":"integrated-fixture"} if self.integrated else {})})
+
+    def _session_rows(self, db):
+        rows=db.execute("""SELECT * FROM mcp_pilot_grants
+             WHERE session_hash=? AND principal=? AND project=? AND revoked=0 AND expires>?
+             ORDER BY request_key LIMIT 1001""",(self._hash,PRINCIPAL,PROJECT,time.time())).fetchall()
+        if len(rows)>1000:
+            raise PermissionError("pilot scope exceeds limit")
+        d=fixture()
+        return [r for r in rows if r["workflow_id"]==d["id"] and
+                r["workflow_version"]==d["version"] and r["definition_digest"]==digest(d)
+                and r["input_digest"]==digest({"goal":r["goal"]})
+                and r["request_digest"]==self._fingerprint(r["goal"])]
+
+    def require_session(self):
+        with self.ledger.connection() as db:
+            if not self._session_rows(db):
+                raise PermissionError("pilot session unavailable")
+
+    def list_owned(self):
+        # Read grant and run in one snapshot; never list unrelated sessions.
+        with self.ledger.connection() as db:
+            db.execute("BEGIN")
+            grants=self._session_rows(db)
+            if not grants: raise PermissionError("pilot session unavailable")
+            runs=[]; approved=[]
+            for g in grants:
+                key=g["request_key"]
+                row=db.execute("SELECT id,state,created FROM runs WHERE principal=? AND project=? AND request_key=?",
+                               (PRINCIPAL,PROJECT,key)).fetchone()
+                if row is not None:
+                    self._run_guard(row["id"])(db)
+                    runs.append({"run_id":row["id"],"project":PROJECT,"state":row["state"],"created":row["created"]})
+                else:
+                    approved.append({"idempotency_key":key,"goal":g["goal"],"workflow_id":g["workflow_id"],
+                                     "definition_digest":g["definition_digest"],"expires_at":g["expires"]})
+            if not self._session_rows(db): raise PermissionError("pilot session unavailable")
+            return {"runs":sorted(runs,key=lambda x:x.pop("created"),reverse=True),
+                    "approved_submissions":approved}
+
+    def lookup(self, key):
+        if not isinstance(key,str) or KEY.fullmatch(key) is None:
+            raise ValueError("invalid request key")
+        with self.ledger.connection() as db:
+            db.execute("BEGIN")
+            self._grant(db,key)
+            row=db.execute("SELECT id,state FROM runs WHERE principal=? AND project=? AND request_key=?",
+                           (PRINCIPAL,PROJECT,key)).fetchone()
+            if row is None:
+                return None
+            self._run_guard(row["id"])(db)
+            return {"run_id":row["id"],"state":row["state"]}
 
     def authorize(self, principal, project, operation, target):
         # This callback is only a structural preflight. Authority is checked
@@ -166,12 +223,12 @@ class PilotBackend:
             raise PermissionError("pilot grant unavailable")
         definition = fixture()
         if (row["workflow_id"],row["workflow_version"],row["definition_digest"]) != (
-                definition["id"],definition["version"],digest(definition)):
+                definition["id"],definition["version"],digest(definition)) or row["request_digest"]!=self._fingerprint(row["goal"]) or row["input_digest"]!=digest({"goal":row["goal"]}):
             raise PermissionError("pilot workflow unavailable")
         return row
 
     def _submission_guard(self, req):
-        fingerprint = validate_request(req)
+        fingerprint = validate_request(req, integrated=self.integrated)
         def check(db):
             grant = self._grant(db, req["idempotency_key"])
             if (grant["input_digest"],grant["request_digest"]) != (req["input_digest"],fingerprint):
@@ -185,10 +242,13 @@ class PilotBackend:
             definition = json.loads(row["definition"])
             if (row["definition_digest"], digest(definition), definition["version"],
                 digest({"goal": row["goal"]}), row["request_digest"],
-                digest({"definition":definition,"goal":row["goal"]})) != (
+                self._fingerprint(row["goal"])) != (
                 grant["definition_digest"],grant["definition_digest"],grant["workflow_version"],
                 grant["input_digest"],grant["request_digest"],grant["request_digest"]):
                 raise PermissionError("run binding invalid")
+            linked=db.execute("SELECT 1 FROM integration_links WHERE run_id=?",(run,)).fetchone() is not None
+            if linked != self.integrated:
+                raise PermissionError("run mode mismatch")
         return check
 
     def _write(self, check, action):

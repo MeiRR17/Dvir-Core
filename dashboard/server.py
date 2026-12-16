@@ -141,13 +141,27 @@ def cached():
         return CACHE[1]
 
 class Handler(BaseHTTPRequestHandler):
+    def _shared_api(self):
+        shared=getattr(self.server,"shared_routes",None)
+        if shared is None:return False
+        # Only exact known static asset paths reach the legacy GET dispatcher.
+        # All other paths (including malformed or encoded API aliases) enter
+        # the strict shared router; legacy API actions cannot fall through.
+        if self.command=="GET" and (self.path in ("/","/refine/","/legacy/","/app.js","/tabler.min.css",
+            "/refine/manifest.webmanifest","/refine/sw.js","/refine/icon.svg","/refine/icon-192.png",
+            "/refine/icon-512.png","/refine/version.json") or
+            re.fullmatch(r"/refine/assets/[A-Za-z0-9_.-]+\\.(js|css)",self.path)):
+            return False
+        shared.handle(self)
+        return True
     def do_GET(self):
+        if self._shared_api():return
         route=urlsplit(self.path).path
         # Permit ordinary top-level navigation from an external link, not
         # cross-origin API requests, frames, or subresources.
         navigation=(route in ("/","/refine/","/legacy/") and self.headers.get("Sec-Fetch-Mode")=="navigate"
                     and self.headers.get("Sec-Fetch-Dest")=="document")
-        if self.headers.get("Host") not in HOSTS or (self.headers.get("Sec-Fetch-Site")=="cross-site" and not navigation):
+        if self.headers.get("Host") not in getattr(self.server,"allowed_hosts",HOSTS) or (self.headers.get("Sec-Fetch-Site")=="cross-site" and not navigation):
             self.send_error(403);return
         if route=="/" and (HERE/"refine/index.html").is_file():
             self.send_response(302);self.send_header("Location","/refine/");self.send_header("Cache-Control","no-store");self.end_headers();return
@@ -178,6 +192,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers();self.wfile.write(data)
     def do_POST(self):
+        if self._shared_api():return
         global CACHE
         if self.path not in ("/api/service-action","/api/project-refresh","/api/knowledge-action","/api/workflow-action"):self.send_error(404);return
         if not service_actions.permitted(self.headers,HOSTS):self.send_error(403);return
@@ -210,9 +225,41 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Content-Length",str(len(data)))
         self.end_headers();self.wfile.write(data)
+    def do_HEAD(self):
+        if not self._shared_api():self.send_error(405)
+    do_PUT=do_HEAD
+    do_DELETE=do_HEAD
+    do_PATCH=do_HEAD
+    do_OPTIONS=do_HEAD
     def log_message(self,*args):pass
+
+def create_server(port=PORT,shared_root=None,portfolio=None,project_id=None):
+    if type(port) is not int or not 0<=port<=65535:raise ValueError("invalid port")
+    shared=None
+    if any(x is not None for x in (shared_root,portfolio,project_id)):
+        if not all(x is not None for x in (shared_root,portfolio,project_id)):
+            raise ValueError("complete shared configuration required")
+        from shared_routes import SharedRoutes
+        shared=SharedRoutes(shared_root,portfolio,project_id)
+    elif port!=PORT:
+        raise ValueError("alternate port only for explicit shared mode")
+    http=ThreadingHTTPServer(("127.0.0.1",port),Handler)
+    http.shared_routes=shared
+    http.allowed_hosts={f"127.0.0.1:{http.server_port}",f"localhost:{http.server_port}"}
+    return http
+
 if __name__=="__main__":
-    p=argparse.ArgumentParser();p.add_argument("--snapshot",action="store_true");a=p.parse_args()
-    if a.snapshot:print(json.dumps(snapshot(),indent=2))
-    else:ThreadingHTTPServer(("127.0.0.1",PORT),Handler).serve_forever()
+    p=argparse.ArgumentParser()
+    p.add_argument("--snapshot",action="store_true")
+    p.add_argument("--shared-root")
+    p.add_argument("--portfolio")
+    p.add_argument("--project-id")
+    p.add_argument("--port",type=int,default=PORT)
+    a=p.parse_args()
+    if a.snapshot:
+        if any(x is not None for x in (a.shared_root,a.portfolio,a.project_id)):p.error("snapshot is legacy-only")
+        print(json.dumps(snapshot(),indent=2))
+    else:
+        with create_server(a.port,a.shared_root,a.portfolio,a.project_id) as http:
+            http.serve_forever()
 
