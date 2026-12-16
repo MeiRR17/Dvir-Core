@@ -55,10 +55,12 @@ def qualify(source,sha,previous_sha):
         work=Path(temp).resolve()
         home=work/"home";home.mkdir(mode=0o700)
         env={k:os.environ[k] for k in ("PATH","LANG","LC_ALL","LC_CTYPE") if k in os.environ}
+        userconfig=work/"npm-user.conf";userconfig.touch(mode=0o600)
+        globalconfig=work/"npm-global.conf";globalconfig.touch(mode=0o600)
         env.update(HOME=str(home),TMPDIR=str(work),PYTHONDONTWRITEBYTECODE="1",
                    GIT_CONFIG_NOSYSTEM="1",GIT_CONFIG_GLOBAL="/dev/null",
-                   GIT_TERMINAL_PROMPT="0",NPM_CONFIG_USERCONFIG="/dev/null",
-                   NPM_CONFIG_GLOBALCONFIG="/dev/null",NPM_CONFIG_CACHE=str(work/"npm-cache"))
+                   GIT_TERMINAL_PROMPT="0",NPM_CONFIG_USERCONFIG=str(userconfig),
+                   NPM_CONFIG_GLOBALCONFIG=str(globalconfig),NPM_CONFIG_CACHE=str(work/"npm-cache"))
         prior=work/"prior";current=work/"candidate"
         old_assets=build(source,prior,previous_sha,env,npm)
         new_assets=build(source,current,sha,env,npm)
