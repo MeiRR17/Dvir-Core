@@ -1,0 +1,63 @@
+name: A5 CYCLE-004 protected preview readiness
+on:
+  pull_request:
+    branches: [integration/cycle-003-qualification]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      PYTHONPATH: .:planning:dashboard:gateway:workspaces:maintenance:maintenance/workspaces-planning:integrations/mcp
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact baseline ancestry
+        run: |
+          git rev-parse HEAD
+          git merge-base --is-ancestor 12a711fc9f059ba11cbb6e0c13b108a6025a75e2 HEAD
+          git diff --name-only 12a711fc9f059ba11cbb6e0c13b108a6025a75e2 HEAD
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: dashboard-refine/package-lock.json
+      - name: Exact source build
+        run: |
+          (cd dashboard-refine && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
+          git diff --exit-code
+      - name: Mandatory release and protected product readiness
+        run: |
+          python3 -m unittest discover -s planning -p 'test_release*.py' -v
+          python3 -m unittest -v planning.test_a9_integrated_c002.MandatoryReleaseGates.test_REL001_abrupt_release_death_recovers_prior
+          python3 -m unittest discover -s planning -p 'test_protected_preview.py' -v
+      - name: Prepare verified real Dagu and MCP test dependencies
+        if: ${{ always() && !cancelled() }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/a5-venv"
+          "$RUNNER_TEMP/a5-venv/bin/python" -m pip install --disable-pip-version-check 'mcp==1.30.0'
+          mkdir -p "$RUNNER_TEMP/dagu-bin"
+          curl --fail --location --silent --show-error --retry 2 'https://github.com/dagucloud/dagu/releases/download/v2.27.0/dagu_2.27.0_linux_amd64.tar.gz' -o "$RUNNER_TEMP/dagu.tar.gz"
+          echo "a9045768c9777d0b938585696e0491bc0ce46fbeb0419989b34fde63a0cc6f85  $RUNNER_TEMP/dagu.tar.gz" | sha256sum --check -
+          tar -xzf "$RUNNER_TEMP/dagu.tar.gz" -C "$RUNNER_TEMP/dagu-bin" dagu
+          test -x "$RUNNER_TEMP/dagu-bin/dagu"
+          echo "DVIR_TEST_DAGU=$RUNNER_TEMP/dagu-bin/dagu" >> "$GITHUB_ENV"
+      - name: Actual A4 HTTP MCP and Dagu qualification
+        if: ${{ always() && !cancelled() && env.DVIR_TEST_DAGU != '' }}
+        run: |
+          "$RUNNER_TEMP/a5-venv/bin/python" dashboard/qualification_shared_backend.py "$DVIR_TEST_DAGU"
+      - name: Required Dagu suite no skips
+        if: ${{ always() && !cancelled() }}
+        run: |
+          python3 - <<'PY'
+          import unittest
+          from workflows import test_workflows,test_integrated_fixture
+          suite=unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromModule(m) for m in (test_workflows,test_integrated_fixture))
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.skipped or not result.wasSuccessful():raise SystemExit(1)
+          PY

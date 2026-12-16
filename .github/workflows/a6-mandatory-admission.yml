@@ -1,0 +1,56 @@
+name: A6 mandatory native admission
+on:
+  push:
+    branches: [workstream/a6-mandatory-native-admission-cycle-004]
+  pull_request:
+    branches: [integration/cycle-003-qualification]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Exact source and isolated admission tests
+        env:
+          PYTHONPATH: ".:dashboard:gateway:workspaces:maintenance"
+        run: |
+          git rev-parse HEAD
+          python3 -m unittest dashboard.test_final_resource_admission dashboard.test_resource_intelligence dashboard.test_resource_registry gateway.test_a2_native_gate -v
+  peer-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Apply exact peer files in disposable checkout only
+        run: |
+          set -eu
+          git rev-parse HEAD
+          git fetch --no-tags --depth=1 origin 0cb692fea767b543f81ed48a11a72b6b7b6e38f0 cc7d4af5b1b92a1d44f8aba29a75e0a1f7a64563
+          git show -s --format=%H 0cb692fea767b543f81ed48a11a72b6b7b6e38f0
+          git show -s --format=%H cc7d4af5b1b92a1d44f8aba29a75e0a1f7a64563
+          for f in gateway/jobs.py gateway/runtime.py gateway/a2_runtime_adapter.py gateway/a2_sentinel_qualification.py gateway/test_a2_mandatory_native.py; do
+            git show 0cb692fea767b543f81ed48a11a72b6b7b6e38f0:"$f" > "$f"
+          done
+          for f in workspaces/owned_process_tree.py workspaces/test_owned_process_tree.py; do
+            git show cc7d4af5b1b92a1d44f8aba29a75e0a1f7a64563:"$f" > "$f"
+          done
+          git diff --stat
+      - name: Actual owned fixture processes and native entry negatives
+        env:
+          PYTHONPATH: ".:dashboard:gateway:workspaces:maintenance:planning:integrations/mcp"
+        run: |
+          python3 -m unittest dashboard.test_final_resource_admission gateway.test_a2_mandatory_native workspaces.test_owned_process_tree -v
+      - name: Original A9 SEC-005 assertion, unchanged
+        if: always()
+        env:
+          PYTHONPATH: ".:dashboard:gateway:workspaces:maintenance:planning:integrations/mcp"
+        run: |
+          python3 -m unittest planning.test_a9_integrated_c003.AdditionalRemediationGates.test_SEC005_direct_jobs_path_denies_before_process_without_grant -v

@@ -2,8 +2,8 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from registry import validate, project_projection, load_private, from_apex, corpora_links
-from upstream import discover, prepare, review_plan, git
+from integrations.portfolio.registry import validate, project_projection, load_private, from_apex, corpora_links
+from integrations.portfolio.upstream import discover, prepare, review_plan, git
 
 def row(i):
     return {"schema_version":1,"project_id":"gh:"+str(i),"repository":{"id":str(i),"full_name":"example/repo"+str(i),"visibility":"private","default_branch":"main","archived":False,"size_kib":1},"division":"software","tags":[],"status":"unverified","maturity":"unknown","priority":None,"workflow_refs":[{"id":"P01","version":None}],"resources":{"additional_spend_limit":0,"max_concurrency":1},"data_classification":"private","allowed_tools":[],"allowed_workers":[],"policy":{"execution":"deny","external_publication":"approval_required"},"evidence":[]}

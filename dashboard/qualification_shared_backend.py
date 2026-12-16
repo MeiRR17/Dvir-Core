@@ -21,7 +21,8 @@ from workflows.contract import digest
 from workflows.library import fixture
 from workflows.ledger import Ledger
 from workflows.runtime import Dispatcher
-from dashboard import resource_admission
+from dashboard.resource_final_admission import CanonicalAdmission
+import re
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
@@ -97,7 +98,50 @@ async def qualify(dagu):
                 return json.loads(content) if content else None
             finally:c.close()
         base="/api/v2/workflow-runs"
+        def static_get(path,expected=200,*,extra_headers=(),raw_target=None):
+            nonlocal negatives
+            c=http_client.HTTPConnection("127.0.0.1",http.server_port,timeout=20)
+            try:
+                c.putrequest("GET",raw_target or path,skip_host=True)
+                c.putheader("Host",host)
+                for k,v in extra_headers:c.putheader(k,v)
+                c.endheaders()
+                response=c.getresponse();data=response.read()
+                assert response.status==expected,(path,response.status,expected)
+                assert "no-store" in response.getheader("Cache-Control",""),path
+                if expected>=400:negatives+=1
+                return data,response.getheader("Content-Type","")
+            finally:c.close()
         try:
+            built=ROOT/"dashboard/refine"
+            html,mime=static_get("/refine/")
+            assert "text/html" in mime and html==(built/"index.html").read_bytes()
+            refs=re.findall(r"""["'](/refine/assets/[A-Za-z0-9_.-]+\.(?:js|css))["']""",html.decode())
+            assert any(x.endswith(".js") for x in refs) and any(x.endswith(".css") for x in refs)
+            assets=set(refs)|{"/refine/"+str(p.relative_to(built)) for p in (built/"assets").iterdir() if p.suffix in (".js",".css")}
+            assets.update("/refine/"+x for x in ("manifest.webmanifest","sw.js","icon.svg","icon-192.png","icon-512.png","version.json"))
+            for path in sorted(assets):
+                data,mime=static_get(path)
+                assert data==(built/path.removeprefix("/refine/")).read_bytes(),path
+                if path.endswith(".js"):assert "javascript" in mime,path
+                if path.endswith(".css"):assert "text/css" in mime,path
+                if path.endswith(".png"):assert "image/png" in mime,path
+            manifest=json.loads(static_get("/refine/manifest.webmanifest")[0])
+            assert manifest["scope"]=="/refine/" and manifest["start_url"].startswith("/refine/")
+            asset=refs[0]
+            static_get(asset,400,raw_target="/"+asset)
+            static_get(asset,400,extra_headers=(("Host",host),))
+            static_get(asset,403,extra_headers=(("X-Forwarded-Host",host),))
+            static_get(asset,403,extra_headers=(("Origin","http://evil.invalid"),))
+            static_get(asset,403,extra_headers=(("Content-Length","1"),))
+            static_get(asset+"?x=1",403)
+            static_get("/refine/assets/../server.py",400)
+            static_get("/refine/assets/%2e%2e/server.py",400)
+            static_get("/refine/assets/secret.json",403)
+            static_get("/refine/assets/sub/nested.js",403)
+            static_get("/refine/assets/a.js.map",403)
+            print(json.dumps({"pwa_static_assets":len(assets)+1,"built_asset_bytes_verified":True,
+                              "static_negative_cases":11}),flush=True)
             request("GET","/api/v2/command-center",credential=None,expected=401)
             request("GET","/api/v2/command-center",credential=secrets.token_hex(32),expected=401)
             request("GET","/api/v2/resources",credential=None,expected=401)
@@ -108,6 +152,9 @@ async def qualify(dagu):
             request("GET","/api/v2/command-center",headers={"Cookie":"dvir_session="+token+"; dvir_session="+token},expected=401)
             boot=request("GET","/api/v2/command-center")
             csrf=boot["csrf_token"]
+            other_csrf=request("GET","/api/v2/command-center",credential=other)["csrf_token"]
+            assert other_csrf!=csrf
+            request("POST",base,body(req),headers={"X-Dvir-CSRF":other_csrf},expected=403)
             assert boot["schema_version"]=="2.0" and boot["execution_mode"]=="synthetic"
             assert boot["capabilities"]=={"submit":True,"cancel":True,"approve":False}
             assert boot["approvals"]==[] and len(boot["approved_submissions"])==2
@@ -159,9 +206,10 @@ async def qualify(dagu):
                     assert s["state"]=="succeeded",s
                     m=await mcp("runtime_status",{"run_id":run})
                     assert m==s
-                    expected_contract="a6-canonical-v1" if hasattr(resource_admission,"CanonicalAdmission") else "a6-shared-fixture"
-                    assert s["integration"]["phase"]=="completed" and s["integration"]["resource_contract"]==expected_contract
+                    assert s["integration"]["phase"]=="completed" and s["integration"]["resource_contract"]=="a6-canonical-v1",s["integration"]
                     assert s["integration"]["release_state"]=="released"
+                    with Ledger(state).connection() as db:
+                        assert db.execute("SELECT COUNT(*) FROM leases WHERE state='reserved'").fetchone()[0]==0
                     assert s["integration"]["provider_state"]=="completed" and s["integration"]["session_id"]
                     e=request("GET",base+"/"+run+"/events?after=0&limit=2")
                     assert e==await mcp("runtime_events",{"run_id":run,"after":0,"limit":2})
@@ -187,7 +235,7 @@ async def qualify(dagu):
                         "protocol":init.protocolVersion,"canonical_run_id":run,"integrated_fixture":True,
                         "a2_fixture_linked":True,"a6_reservation_released":True,"a10_scoped":True,
                         "artifact_digests":6,"idempotency_lookup":True,"replay":True,"cancel_cross_transport":True,
-                        "negative_http_calls":negatives,"negative_mcp_revocation":True,"real_provider_calls":0}))
+                        "resource_contract":s["integration"]["resource_contract"],"negative_http_calls":negatives,"negative_mcp_revocation":True,"real_provider_calls":0}))
         finally:
             http.shutdown();http.server_close();thread.join(timeout=10)
 

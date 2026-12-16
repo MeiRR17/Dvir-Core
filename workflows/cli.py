@@ -30,7 +30,7 @@ def main():
     if a.cmd=="step":
         return execute_step(ledger,a.run,a.token,a.node)
     if a.cmd=="submit":
-        out={"run_id":ledger.submit("fixture-owner","fixture",a.key,a.goal,fixture())}
+        raise PermissionError("use authenticated PilotBackend submission")
     elif a.cmd=="dispatch":
         out={"run_id":Dispatcher(ledger,a.dagu).run_next()}
     elif a.cmd=="drain":
