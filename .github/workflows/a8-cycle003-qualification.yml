@@ -1,0 +1,32 @@
+name: A8 C003 guarded native fixture qualification
+on:
+  push:
+    branches: [workstream/dvir-core-a8-cycle-003]
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify pinned native Dagu release
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          curl --fail --location --silent --show-error --max-time 120 https://github.com/dagucloud/dagu/releases/download/v2.27.0/dagu_2.27.0_linux_amd64.tar.gz -o "$RUNNER_TEMP/dagu.tar.gz"
+          echo "a9045768c9777d0b938585696e0491bc0ce46fbeb0419989b34fde63a0cc6f85  $RUNNER_TEMP/dagu.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/dagu-bin"
+          tar -xzf "$RUNNER_TEMP/dagu.tar.gz" -C "$RUNNER_TEMP/dagu-bin"
+          dagu="$(find "$RUNNER_TEMP/dagu-bin" -type f -name dagu -print -quit)"
+          test -x "$dagu"
+          "$dagu" version
+          echo "DVIR_TEST_DAGU=$dagu" >> "$GITHUB_ENV"
+      - name: Authoritative guarded and existing workflow cases
+        env:
+          PYTHONPATH: .:integrations/mcp:workspaces:maintenance:maintenance/workspaces-planning:shared
+        run: |
+          test -x "$DVIR_TEST_DAGU"
+          python3 -m unittest workflows.test_workflows workflows.test_integrated_fixture workflows.test_authoritative_runtime -v
+          python3 -m unittest discover -s integrations/mcp -p test_pilot_backend.py -v

@@ -15,7 +15,7 @@ import time
 import uuid
 
 from .contract import digest
-from .ledger import event
+from .ledger import event, guarded, policy_denial
 
 REPO = Path(__file__).resolve().parents[1]
 POLICY_SOURCE_PIN = "e9a35dcac650e945e7e45072269c867bd7808bb3"
@@ -50,6 +50,8 @@ def current(db, run, token, *, allow_cancel=False):
     if row is None or row["token"] != token or row["state"] not in states:
         raise Uncertain("stale execution fence or stopped run")
     if not allow_cancel:
+        denied=policy_denial(db,run)
+        if denied: raise Uncertain(denied)
         l=link(db,run)
         if l and l["policy_digest"] is not None and l["stop_requested"]:
             raise Uncertain("fixture stop requested after admission")
@@ -186,6 +188,9 @@ def _reserve(ledger, run, token):
                      "policy_digest":l["policy_digest"]}
         gate=_shared_gate(ledger,run,token)
         return gate.reserve_fixture(task_id(run),context),"a6-shared-fixture"
+    with ledger.connection() as db:
+        if guarded(db):
+            raise PermissionError("guarded pilot requires SharedAdmission")
     # Exact e9a35dc source-intake baseline lacks SharedAdmission. This path
     # exercises Router against isolated synthetic data only, not native usage.
     _,a6,*_=_peer_modules()
@@ -336,6 +341,45 @@ def _release(ledger, run, token, *, terminal):
     if recorded!="released":
         mark(ledger,run,token,"resource_released",allow_cancel=True,release_state="released",provider_state=terminal)
 
+def _prepare(ledger,run,token,row,l):
+    if l["phase"]=="new":
+        mark(ledger,run,token,"admission_started",phase="admission_started")
+        try:
+            approval=_policy_probe(ledger,run,row,bool(l["stop_requested"]))
+        except PermissionError:
+            mark(ledger,run,token,"policy_fixture_denied",phase="denied")
+            raise
+        mark(ledger,run,token,"policy_fixture_qualified",policy_digest=approval)
+        try:
+            decision,resource_contract=_reserve(ledger,run,token)
+        except PermissionError:
+            mark(ledger,run,token,"resource_denied",phase="denied")
+            raise
+        if decision.get("status")!="reserved":
+            mark(ledger,run,token,"resource_denied",phase="denied")
+            raise PermissionError("fixture resource denied")
+        mark(ledger,run,token,"resource_reserved",phase="reserved",
+             lease_id=decision["lease"],release_state="reserved",resource_contract=resource_contract)
+        with ledger.connection() as db:
+            l=link(db,run)
+
+def prepare(ledger,run,token):
+    """Guarded launch preflight; same stable lease on a known recovery."""
+    with run_lock(ledger,run):
+        with ledger.connection() as db:
+            row=current(db,run,token)
+            l=link(db,run)
+        if l is None:
+            raise PermissionError("integrated run required")
+        if l["phase"]=="new":
+            _prepare(ledger,run,token,row,l)
+        elif l["phase"] not in ("reserved","session_ready","submitted","completed"):
+            raise Uncertain("unreconciled admission")
+
+def release_completed(ledger,run,token):
+    with run_lock(ledger,run):
+        _release(ledger,run,token,terminal="completed")
+
 def execute(ledger, run, token, goal):
     with run_lock(ledger,run):
         with ledger.connection() as db:
@@ -344,23 +388,7 @@ def execute(ledger, run, token, goal):
         if l is None:
             raise PermissionError("not an integrated run")
         if l["phase"]=="new":
-            mark(ledger,run,token,"admission_started",phase="admission_started")
-            try:
-                approval=_policy_probe(ledger,run,row,bool(l["stop_requested"]))
-            except PermissionError:
-                mark(ledger,run,token,"policy_fixture_denied",phase="denied")
-                raise
-            mark(ledger,run,token,"policy_fixture_qualified",policy_digest=approval)
-            try:
-                decision,resource_contract=_reserve(ledger,run,token)
-            except PermissionError:
-                mark(ledger,run,token,"resource_denied",phase="denied")
-                raise
-            if decision.get("status")!="reserved":
-                mark(ledger,run,token,"resource_denied",phase="denied")
-                raise PermissionError("fixture resource denied")
-            mark(ledger,run,token,"resource_reserved",phase="reserved",
-                 lease_id=decision["lease"],release_state="reserved",resource_contract=resource_contract)
+            _prepare(ledger,run,token,row,l)
             with ledger.connection() as db:
                 l=link(db,run)
         if l["phase"]=="reserved":
@@ -378,7 +406,9 @@ def execute(ledger, run, token, goal):
             # Dagu checkpoint loss after terminal receipt: reproduce only
             # the verified local output, never re-dispatch.
             result=a.output(sid)["output"]
-            if digest(result)!=l["result_digest"] or l["release_state"]!="released":
+            with ledger.connection() as db:
+                pilot=guarded(db)
+            if digest(result)!=l["result_digest"] or l["release_state"] not in (("reserved","released") if pilot else ("released",)):
                 raise Uncertain("artifact receipt mismatch")
             return {"goal":goal,"checks":[],"content":result,"task_id":task_id(run)}
         turn=a.reconcile(sid)["turn"]
@@ -401,7 +431,10 @@ def execute(ledger, run, token, goal):
                 result=a.output(sid)["output"]
                 if result!="Synthetic draft from A2 fixture":
                     raise Uncertain("fixture output mismatch")
-                _release(ledger,run,token,terminal="completed")
+                with ledger.connection() as db:
+                    pilot=guarded(db)
+                if not pilot:
+                    _release(ledger,run,token,terminal="completed")
                 mark(ledger,run,token,"agent_artifact_verified",phase="completed",
                      provider_state="completed",result_digest=digest(result))
                 return {"goal":goal,"checks":[],"content":result,"task_id":task_id(run)}
@@ -421,7 +454,10 @@ def settle(ledger, run, token):
     with run_lock(ledger,run):
         with ledger.connection() as db:
             l=link(db,run)
-        if l is None or l["phase"] in ("new","denied","completed"):
+        if l is None or l["phase"] in ("new","denied"):
+            return True
+        if l["phase"]=="completed":
+            _release(ledger,run,token,terminal="completed")
             return True
         if l["phase"]=="reserved":
             _release(ledger,run,token,terminal="never_submitted")

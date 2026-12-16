@@ -46,6 +46,59 @@ def event(db, run, kind, payload):
     db.execute("INSERT INTO events SELECT ?,COALESCE(MAX(seq),0)+1,?,?,? FROM events WHERE run_id=?",
                (run, time.time(), kind, canonical(payload), run))
 
+def guarded(db):
+    return db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='mcp_pilot_grants'").fetchone() is not None
+
+def policy_denial(db, run):
+    """Trusted local worker check, using the same exact grant as A4.
+
+    Unguarded disposable regression fixtures remain separate. A pilot DB
+    requires the integrated route and an unexpired exact immutable grant.
+    """
+    if not guarded(db):
+        return None
+    row=db.execute("""SELECT r.*,i.run_id AS integrated_run,i.stop_requested
+        FROM runs r LEFT JOIN integration_links i ON i.run_id=r.id WHERE r.id=?""",(run,)).fetchone()
+    if row is None or row["integrated_run"] is None or row["stop_requested"]:
+        return "pilot stopped or not integrated"
+    grant=db.execute("""SELECT 1 FROM mcp_pilot_grants WHERE request_key=?
+        AND principal=? AND project=? AND definition_digest=? AND request_digest=?
+        AND goal=? AND definition_json=? AND revoked=0 AND expires>?""",
+        (row["request_key"],row["principal"],row["project"],row["definition_digest"],
+         row["request_digest"],row["goal"],row["definition"],time.time()+.01)).fetchone()
+    if not grant:
+        return "pilot grant expired or revoked"
+    try:
+        d=json.loads(row["definition"])
+        fp=digest({"definition":d,"goal":row["goal"],"mode":"integrated-fixture"})
+        if digest(d)!=row["definition_digest"] or digest(d)!=digest(fixture()) or fp!=row["request_digest"]:
+            return "pilot binding invalid"
+    except (ValueError,TypeError,KeyError):
+        return "pilot binding invalid"
+    return None
+
+def deny_pending(db):
+    """Sweep invalid grants before leasing or crash recovery; never revive them."""
+    if not guarded(db):
+        return
+    rows=db.execute("""SELECT r.id,r.state,r.token,i.phase FROM runs r
+        LEFT JOIN integration_links i ON i.run_id=r.id
+        WHERE r.state IN ('queued','paused','running','pause_requested','outcome_unknown','cancel_requested')""").fetchall()
+    for r in rows:
+        reason=policy_denial(db,r["id"])
+        if not reason:
+            continue
+        if r["state"]=="outcome_unknown" and r["phase"]=="unknown":
+            continue # retain unknown effect and reservation; no blind retry
+        # A known active lease/agent needs independent stop, even if grant expired.
+        needs_stop=r["phase"] not in (None,"new","denied","stopped") or r["token"] is not None
+        target="cancel_requested" if needs_stop else "failed"
+        if r["state"]!=target:
+            db.execute("UPDATE runs SET state=?,reason=? WHERE id=?",(target,reason,r["id"]))
+            if target=="failed":
+                db.execute("UPDATE nodes SET state='interrupted' WHERE run_id=? AND state IN ('queued','retry_pending','running','outcome_unknown')",(r["id"],))
+            event(db,r["id"],"policy_denied",{"state":target,"reason":reason})
+
 class Ledger:
     def __init__(self, root):
         self.root = pathlib.Path(root).resolve()
@@ -105,6 +158,8 @@ class Ledger:
         # Preserve old fixture request identity; C002 mode is a distinct request.
         request = digest({"definition": definition, "goal": goal, **({"mode":"integrated-fixture"} if integrated else {})})
         with self.tx() as db:
+            if guarded(db) and not integrated:
+                raise PermissionError("guarded pilot requires integrated execution")
             old = db.execute("SELECT id,request_digest FROM runs WHERE principal=? AND project=? AND request_key=?",
                              (principal, project, key)).fetchone()
             if old:
@@ -179,6 +234,8 @@ class Ledger:
         rows = db.execute("SELECT id,state,token,deadline FROM runs WHERE token IS NOT NULL OR state='outcome_unknown'").fetchall()
         for row in rows:
             run = row["id"]
+            if policy_denial(db,run):
+                continue # sweep/stop owns denied work; no replay
             db.execute("UPDATE nodes SET state='outcome_unknown' WHERE run_id=? AND state='running'",(run,))
             db.execute("UPDATE runs SET state='outcome_unknown',token=NULL,reason='dispatcher interrupted' WHERE id=?",(run,))
             if row["token"] is not None:
