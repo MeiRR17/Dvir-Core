@@ -32,9 +32,6 @@ jobs:
       - name: Native admission and owned child fixture
         if: ${{ always() && !cancelled() }}
         run: PYTHONPATH=gateway:shared python3 -m unittest discover -s gateway -p 'test_a2_native*.py' -v
-      - name: Resource reservation regression
-        if: ${{ always() && !cancelled() }}
-        run: PYTHONPATH=.:dashboard:gateway:shared python3 -m unittest discover -s dashboard -p 'test_resource_admission.py' -v
   dagu:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -67,6 +64,18 @@ jobs:
           import unittest
           from workflows import test_workflows,test_integrated_fixture,test_authoritative_runtime
           suite=unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromModule(m) for m in (test_workflows,test_integrated_fixture,test_authoritative_runtime))
+          r=unittest.TextTestRunner(verbosity=2).run(suite)
+          if r.skipped or not r.wasSuccessful():raise SystemExit(1)
+          PY
+      - name: Resource reservation including real Dagu cancellation (no skips)
+        if: ${{ always() && !cancelled() }}
+        env:
+          PYTHONPATH: .:dashboard:gateway:shared
+        run: |
+          test -x "$DVIR_TEST_DAGU"
+          python3 - <<'PY'
+          import unittest
+          suite=unittest.defaultTestLoader.discover("dashboard",pattern="test_resource_admission.py")
           r=unittest.TextTestRunner(verbosity=2).run(suite)
           if r.skipped or not r.wasSuccessful():raise SystemExit(1)
           PY
