@@ -13,12 +13,12 @@ import socket
 import sqlite3
 import sys
 from pathlib import Path
-from urllib.parse import urlsplit, parse_qs, unquote
+from urllib.parse import urlsplit, parse_qs
 
 REPO=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(REPO))
 sys.path.insert(0,str(REPO/"integrations/mcp"))
-from pilot_backend import PilotBackend, PRINCIPAL, PROJECT, TOKEN, KEY
+from pilot_backend import PilotBackend, PRINCIPAL, PROJECT, TOKEN
 from runtime_bridge import RuntimeBridge
 from workflows.contract import digest
 from workflows.library import fixture
@@ -141,7 +141,7 @@ class SharedRoutes:
         if (one(h.headers,"Origin",True)!="http://"+host or
             one(h.headers,"Sec-Fetch-Site",True)!="same-origin"):
             raise HTTPError(403,"origin_denied")
-        v=one(h.headers,"X-Dvir-CSRF",True)
+        v=one(h.headers,"X-Dvir-CSRF")
         if not isinstance(v,str) or not v.isascii() or not hmac.compare_digest(v,csrf):
             raise HTTPError(403,"csrf_denied")
         if one(h.headers,"Content-Type",True)!="application/json":
@@ -231,6 +231,10 @@ class SharedRoutes:
             site=one(h.headers,"Sec-Fetch-Site")
             if (origin is not None and origin!="http://"+host) or site not in (None,"same-origin"):
                 raise HTTPError(403,"origin_denied")
+            # BaseHTTPRequestHandler normalizes leading double slashes. Reject
+            # the original target if the parser changed it.
+            parts=h.requestline.split()
+            if len(parts)!=3 or parts[1]!=h.path:raise HTTPError(400,"invalid_target")
             path,q=parse_target(h.path)
             if not path.startswith(BASE+"/"):raise HTTPError(403,"legacy_route_disabled")
             if h.command=="GET" and one(h.headers,"Content-Length") not in (None,"0"):
