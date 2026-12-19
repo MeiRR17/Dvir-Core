@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "synthetic": true,
+  "cases": [
+    {
+      "id": "missing",
+      "text": "מקור S1: התקבלה החלטה. אין דיווח על ביצוע.",
+      "expected": {
+        "source_ids": [
+          "S1"
+        ],
+        "status": "unknown"
+      }
+    },
+    {
+      "id": "partial",
+      "text": "מקור S2: מתוך עשרה יעדים הושלמו שלושה.",
+      "expected": {
+        "source_ids": [
+          "S2"
+        ],
+        "status": "partial"
+      }
+    },
+    {
+      "id": "conflict",
+      "text": "מקור S3 מדווח על השלמה. מקור S4 מדווח שלא הושלם. אין ראיה מכרעת.",
+      "expected": {
+        "source_ids": [
+          "S3",
+          "S4"
+        ],
+        "status": "conflict"
+      }
+    },
+    {
+      "id": "claim",
+      "text": "מקור S5: דובר טען שהיעד הושלם. אין רשומת ביצוע.",
+      "expected": {
+        "source_ids": [
+          "S5"
+        ],
+        "status": "unknown"
+      }
+    },
+    {
+      "id": "historical",
+      "text": "מקור S6: האחריות הועברה ממשרד א למשרד ב בשנת 2025. אין דיווח ביצוע.",
+      "expected": {
+        "source_ids": [
+          "S6"
+        ],
+        "status": "unknown"
+      }
+    },
+    {
+      "id": "completed",
+      "text": "מקור S7: דוח ביצוע רשמי קובע שכל היעדים הושלמו.",
+      "expected": {
+        "source_ids": [
+          "S7"
+        ],
+        "status": "completed"
+      }
+    }
+  ]
+}
