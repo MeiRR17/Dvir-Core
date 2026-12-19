@@ -1,0 +1,3 @@
+# Persistent inference acceptance
+
+CYCLE-044: ChatGPT invoked the Mac terminal connector, which called the permanent OpenClaw gateway on port 19082. Model run returned ok=true, transport=gateway, provider=ollama, model=qwen3.5:27b, input=98, output=27, total=125, reported cost=0, exit=0. Synthetic evidence case returned source_ids [S1], status unknown, but wrapped in Markdown JSON fences. Semantic check passed; strict raw JSON check failed. No autonomous publication. Next implement bounded job lifecycle and explicit output validation; no paid fallback. Dashboard pairing and reboot recovery remain unverified.

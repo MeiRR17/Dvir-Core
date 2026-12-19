@@ -1,0 +1,5 @@
+# Owner-directed operator workflow
+
+Owner instruction, 2026-12-19: ChatGPT and the owner both work on the Mac. Prefer executing authorized development, configuration, connection, diagnostics and verification directly using available local terminal and GitHub tools rather than delegating routine commands to the owner. Record changes and test evidence in GitHub. Ask only for unavailable access, necessary approvals or material decisions. Do not imply continuous execution between turns unless a real scheduled or running process exists.
+
+For IEA/OpenClaw, build a durable authenticated local control path, persistent runtime, bounded job submission/status/cancel, and inspectable results. Keep existing approval gates, least privilege, loopback binding, secret handling, no paid fallback and no autonomous merges. Do not disrupt the active benchmark or other agents' worktrees. This document records the owner's workflow preference; it does not override repository policy or grant additional OS permissions.
